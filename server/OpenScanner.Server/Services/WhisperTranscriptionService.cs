@@ -17,6 +17,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     private readonly ILogger<WhisperTranscriptionService> _logger;
     private readonly IConfiguration _config;
     private readonly RemoteTranscriptionClient _remoteClient;
+    private readonly ChannelPromptBuilder _channelPrompts;
 
     private readonly System.Threading.Channels.Channel<(CallLog Log, string AudioPath)> _queueChannel = System.Threading.Channels.Channel.CreateUnbounded<(CallLog Log, string AudioPath)>();
     private readonly List<TranscriptionWorker> _workers = new();
@@ -48,6 +49,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         _logger = logger;
         _config = config;
         _remoteClient = remoteClient;
+        _channelPrompts = new ChannelPromptBuilder(db, logger);
 
         // Initialize workers based on current setting
         var targetCount = GetTargetThreadCount();
@@ -204,7 +206,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         try
         {
             // Run transcription
-            var transcription = TranscribeAudio(job.AudioPath);
+            var transcription = TranscribeAudio(job.AudioPath, job.Log);
 
             // Update database
             await _db.UpdateTranscriptionAsync(job.Log.Id, transcription);
@@ -230,7 +232,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     {
         // Runs on the caller's (backfill) thread — it deliberately does not use the
         // live worker queue, so live transmissions keep priority.
-        var transcription = TranscribeAudio(audioPath);
+        var transcription = TranscribeAudio(audioPath, log);
         await _db.UpdateTranscriptionAsync(log.Id, transcription);
         log.Transcription = transcription;
         OnTranscriptionCompleted?.Invoke(log);
@@ -456,7 +458,30 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         return File.Exists(tempWavPath);
     }
 
-    public string? TranscribeAudio(string audioPath)
+    public string? TranscribeAudio(string audioPath) => TranscribeAudio(audioPath, null);
+
+    /// <summary>
+    /// The prompt sent to the remote server: the user's <c>Transcription:Prompt</c> when set,
+    /// otherwise the channel's own prompt (see <see cref="ChannelPromptBuilder"/>), otherwise
+    /// <see cref="DefaultPrompt"/> when the call has no channel or it could not be built.
+    /// </summary>
+    internal string ResolveRemotePrompt(CallLog? log)
+    {
+        var configured = _config["Transcription:Prompt"];
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+        if (log != null)
+        {
+            var channel = _channelPrompts.GetPromptAsync(log.AlphaTag, log.Frequency, log.Description).GetAwaiter().GetResult();
+            if (!string.IsNullOrWhiteSpace(channel)) return channel;
+        }
+        return DefaultPrompt;
+    }
+
+    /// <summary>
+    /// Transcribes one recording. <paramref name="log"/> is the call it belongs to, when known,
+    /// so the remote backend can use that channel's prompt.
+    /// </summary>
+    public string? TranscribeAudio(string audioPath, CallLog? log)
     {
         // Check setting
         var enabled = _db.GetSettingAsync("EnableTranscription").GetAwaiter().GetResult();
@@ -476,8 +501,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
             {
                 if (!ConvertTo16kWav(audioPath, tempWavPath)) return null;
                 var remoteModel = _db.GetSettingAsync("RemoteTranscriptionModel").GetAwaiter().GetResult() ?? string.Empty;
-                var remotePrompt = _config["Transcription:Prompt"];
-                if (string.IsNullOrWhiteSpace(remotePrompt)) remotePrompt = DefaultPrompt;
+                var remotePrompt = ResolveRemotePrompt(log);
                 return _remoteClient.TranscribeAsync(tempWavPath, remoteModel, remotePrompt).GetAwaiter().GetResult();
             }
             finally

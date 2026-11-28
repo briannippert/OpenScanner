@@ -158,6 +158,7 @@ var wsBroadcaster = app.Services.GetRequiredService<WebSocketBroadcaster>();
 // AI call analysis finishes after the transcript was already broadcast; re-send the log so
 // clients pick up its call type and incident location.
 app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsBroadcaster.BroadcastLog;
+app.Services.GetRequiredService<IncidentAnalysisService>().Summaries.OnSummaryReady += wsBroadcaster.BroadcastIncidentSummary;
 
 app.Map("/ws/control", async (HttpContext context) =>
 {

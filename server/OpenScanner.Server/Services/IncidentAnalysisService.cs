@@ -61,7 +61,11 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         _db = db;
         _remote = remote;
         _logger = logger;
+        Summaries = new IncidentSummaryService(db, remote, logger);
     }
+
+    /// <summary>Incident summaries, refreshed as calls join an incident.</summary>
+    public IncidentSummaryService Summaries { get; }
 
     /// <summary>Number of live transcripts waiting to be analyzed.</summary>
     public int QueuedCount => _queue.Reader.CanCount ? _queue.Reader.Count : 0;
@@ -190,6 +194,9 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             _groupLock.Release();
         }
 
+        // The incident has a new call: summarize it again once its calls go quiet.
+        if (insight.IncidentId is { } incidentId) Summaries.Schedule(incidentId);
+
         if (insight.IsIncident)
         {
             log.Insight = insight;
@@ -248,7 +255,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         Summary = summary,
     };
 
-    private static string? AliasName(IReadOnlyList<RadioAlias> aliases, string kind, int? value) =>
+    internal static string? AliasName(IReadOnlyList<RadioAlias> aliases, string kind, int? value) =>
         value is { } v
             ? aliases.FirstOrDefault(a => string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase) && a.Value == v)?.Name
             : null;
@@ -451,6 +458,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         _cts.Cancel();
         _cts.Dispose();
         _groupLock.Dispose();
+        Summaries.Dispose();
         GC.SuppressFinalize(this);
     }
 }

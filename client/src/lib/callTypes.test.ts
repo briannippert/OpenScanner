@@ -77,4 +77,19 @@ describe('callTypes', () => {
     expect(incidents[0].firstSeen).toBe('2026-11-11T12:00:00Z');
     expect(incidents[2].calls).toHaveLength(1);
   });
+
+  it('keeps the incident summary when the newest call arrived live without it', () => {
+    const summary = {
+      incidentId: 'd1', headline: 'Alarm at 16 Shepherd Ave', summary: 'Engine 1 on scene; nothing showing.',
+      units: ['Engine 1'], timeline: [], omitted: 0, callCount: 2, updatedAt: '2026-11-11T12:01:00Z',
+    };
+    const incidents = groupIncidents([
+      { ...call('d1', 'alarm', 'fire', '2026-11-11T12:00:00Z'), incidentId: 'd1', incidentSummary: summary },
+      { ...call('d2', 'alarm', 'fire', '2026-11-11T12:06:00Z'), incidentId: 'd1' },
+      { ...call('pd', 'theft', 'police', '2026-11-11T12:03:00Z'), incidentId: 'pd' },
+    ]);
+    expect(incidents[0].calls[0].id).toBe('d2');
+    expect(incidents[0].incidentSummary?.headline).toBe('Alarm at 16 Shepherd Ave');
+    expect(incidents[1].incidentSummary).toBeNull();
+  });
 });

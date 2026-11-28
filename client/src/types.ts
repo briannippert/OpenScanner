@@ -205,6 +205,33 @@ export interface MapCall {
     lon: number;
     /** Calls sharing this are the same incident (same service, same spot, close in time). */
     incidentId?: string | null;
+    /** The incident's AI summary, once it has 2+ calls and the AI server supports it. */
+    incidentSummary?: IncidentSummary | null;
+}
+
+/** One step of an incident, from the AI server. */
+export interface IncidentTimelineEntry {
+    callId: string;
+    time?: string | null;
+    unit?: string | null;
+    event: string;
+}
+
+/**
+ * An AI summary of a whole incident (also sent live as INCIDENT_SUMMARY). Shown as returned:
+ * the server has already dropped statements the transmissions don't support.
+ */
+export interface IncidentSummary {
+    incidentId: string;
+    headline?: string | null;
+    summary?: string | null;
+    callType?: string | null;
+    status?: string | null;
+    units: string[];
+    timeline: IncidentTimelineEntry[];
+    omitted: number;
+    callCount: number;
+    updatedAt: string;
 }
 
 /** GET /api/ai/capabilities */

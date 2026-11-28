@@ -827,7 +827,81 @@ public class MapCall
     /// shown as one marker.
     /// </summary>
     public string IncidentId { get; set; } = string.Empty;
+    /// <summary>The incident's AI summary, when one has been made (2+ calls and a server that supports it).</summary>
+    public IncidentSummary? IncidentSummary { get; set; }
 }
 
 /// <summary>Filter for <see cref="MapCall"/> queries.</summary>
 public record MapCallFilter(string SinceUtc, string? UntilUtc, IReadOnlyList<string>? CallTypes, string? Service, int Limit);
+
+/// <summary>How often a geocoded address was matched on a channel, for the Whisper prompt.</summary>
+public class AddressCount
+{
+    /// <summary>The geocoder's matched address, e.g. "16 SHEPARD AVE, SALEM, NH, 03079".</summary>
+    public string Address { get; set; } = string.Empty;
+    /// <summary>How many analyzed calls matched it.</summary>
+    public int Count { get; set; }
+}
+
+/// <summary>
+/// One call of an incident with its stored analysis, sent to <c>/v2/incident/summary</c>.
+/// </summary>
+public class IncidentCallRow
+{
+    public string Id { get; set; } = string.Empty;
+    public string Timestamp { get; set; } = string.Empty;
+    public double Frequency { get; set; }
+    public string AlphaTag { get; set; } = string.Empty;
+    public string? Transcription { get; set; }
+    public int? SourceID { get; set; }
+    public int? TargetID { get; set; }
+    public string? CallType { get; set; }
+    public string? Service { get; set; }
+    public string? Summary { get; set; }
+    public string? IncidentStatus { get; set; }
+    public string? Address { get; set; }
+    public string? MatchedAddress { get; set; }
+    public string? PlaceName { get; set; }
+}
+
+/// <summary>One step of an incident, from <c>/v2/incident/summary</c>.</summary>
+public class IncidentTimelineEntry
+{
+    /// <summary>The transmission this step was taken from.</summary>
+    public string CallId { get; set; } = string.Empty;
+    /// <summary>When it was said (as returned by the server).</summary>
+    public string? Time { get; set; }
+    /// <summary>The unit involved, when the call names it or is spoken by it.</summary>
+    public string? Unit { get; set; }
+    /// <summary>What happened.</summary>
+    public string Event { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// An AI summary of all the calls of one incident, from <c>/v2/incident/summary</c>. The text
+/// is stored and shown exactly as returned: the server has already dropped any statement the
+/// transmissions do not support.
+/// </summary>
+public class IncidentSummary
+{
+    /// <summary>The incident (see <see cref="TransmissionInsight.IncidentId"/>).</summary>
+    public string IncidentId { get; set; } = string.Empty;
+    /// <summary>A short title.</summary>
+    public string? Headline { get; set; }
+    /// <summary>One to three sentences.</summary>
+    public string? Summary { get; set; }
+    /// <summary>The incident's call type.</summary>
+    public string? CallType { get; set; }
+    /// <summary>The latest incident status supplied: dispatched, en_route, on_scene or cleared.</summary>
+    public string? Status { get; set; }
+    /// <summary>Units involved, without Dispatch.</summary>
+    public List<string> Units { get; set; } = new();
+    /// <summary>Each transmission that added information, oldest first.</summary>
+    public List<IncidentTimelineEntry> Timeline { get; set; } = new();
+    /// <summary>How many unsupported statements the server dropped.</summary>
+    public int Omitted { get; set; }
+    /// <summary>How many calls were summarized.</summary>
+    public int CallCount { get; set; }
+    /// <summary>When the summary was made (round-trip UTC).</summary>
+    public string UpdatedAt { get; set; } = string.Empty;
+}

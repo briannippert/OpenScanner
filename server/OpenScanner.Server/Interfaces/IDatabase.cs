@@ -335,6 +335,24 @@ public interface IDatabase
     Task<IEnumerable<ChannelHistoryCall>> GetChannelHistoryAsync(string alphaTag, double frequency, string sinceUtc, string untilUtc, string excludeTransmissionId, int limit);
 
     /// <summary>
+    /// Each geocoder-matched address on one channel (same alpha tag, frequency within 0.0005 MHz)
+    /// at or after <paramref name="sinceUtc"/> (round-trip UTC), with how many calls matched it.
+    /// </summary>
+    Task<IEnumerable<AddressCount>> GetChannelStreetsAsync(string alphaTag, double frequency, string sinceUtc);
+
+    /// <summary>
+    /// Up to <paramref name="limit"/> transcribed calls of one incident, newest first, with their
+    /// stored analysis.
+    /// </summary>
+    Task<IEnumerable<IncidentCallRow>> GetIncidentCallsAsync(string incidentId, int limit);
+
+    /// <summary>Inserts or replaces the AI summary of an incident.</summary>
+    Task SaveIncidentSummaryAsync(IncidentSummary summary);
+
+    /// <summary>The stored summaries of the given incidents, keyed by incident id; ids without one are absent.</summary>
+    Task<IReadOnlyDictionary<string, IncidentSummary>> GetIncidentSummariesAsync(IEnumerable<string> incidentIds);
+
+    /// <summary>
     /// Geolocated incidents saved before incident grouping existed (null incident id),
     /// oldest first.
     /// </summary>

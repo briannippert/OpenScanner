@@ -410,6 +410,85 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task GetChannelStreets_CountsMatchedAddressesOnThisChannelSince()
+    {
+        var now = new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc);
+        async Task Matched(string id, DateTime when, string? address, double freq = 154.0, string tag = "FD Dispatch")
+        {
+            await _db.SaveTransmissionAsync(new CallLog(id, when.ToString("o"), freq, tag, "", null, null, $"{id}.raw", 3, "Engine 2 respond"));
+            var insight = Incident(id, "fire", "fire");
+            insight.MatchedAddress = address;
+            await _db.SaveInsightAsync(insight);
+        }
+        await Matched("a", now.AddDays(-1), "16 SHEPARD AVE, SALEM, NH, 03079");
+        await Matched("b", now.AddDays(-2), "16 SHEPARD AVE, SALEM, NH, 03079");
+        await Matched("c", now.AddDays(-3), "1 LOWELL RD, SALEM, NH, 03079");
+        await Matched("old", now.AddDays(-40), "1 LOWELL RD, SALEM, NH, 03079");
+        await Matched("none", now.AddDays(-1), null);
+        await Matched("pd", now.AddDays(-1), "9 MAIN ST, SALEM, NH, 03079", tag: "PD Dispatch");
+        await Matched("freq", now.AddDays(-1), "9 MAIN ST, SALEM, NH, 03079", freq: 154.01);
+
+        var rows = (await _db.GetChannelStreetsAsync("FD Dispatch", 154.0, now.AddDays(-30).ToString("o")))
+            .OrderByDescending(r => r.Count).ToList();
+
+        Assert.Equal(new[] { ("16 SHEPARD AVE, SALEM, NH, 03079", 2), ("1 LOWELL RD, SALEM, NH, 03079", 1) },
+            rows.Select(r => (r.Address, r.Count)));
+    }
+
+    [Fact]
+    public async Task GetIncidentCalls_NewestFirstWithTheirAnalysis()
+    {
+        var start = new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc);
+        foreach (var (id, minute, incident) in new[] { ("c1", 0, "c1"), ("c2", 4, "c1"), ("c3", 6, "c1"), ("other", 5, "x") })
+        {
+            await _db.SaveTransmissionAsync(Tx(id, start.AddMinutes(minute)));
+            var insight = Incident(id, "fire", "fire");
+            insight.IncidentId = incident;
+            insight.IncidentStatus = "on_scene";
+            await _db.SaveInsightAsync(insight);
+        }
+        await _db.SaveTransmissionAsync(Tx("silent", start.AddMinutes(7), null));
+        var silent = Incident("silent", "fire", "fire");
+        silent.IncidentId = "c1";
+        await _db.SaveInsightAsync(silent);
+
+        var rows = (await _db.GetIncidentCallsAsync("c1", 20)).ToList();
+        Assert.Equal(new[] { "c3", "c2", "c1" }, rows.Select(r => r.Id));
+        Assert.Equal("Engine 2 respond", rows[0].Transcription);
+        Assert.Equal("on_scene", rows[0].IncidentStatus);
+        Assert.Equal("45 Main Street", rows[0].Address);
+        Assert.Equal("FD Dispatch", rows[0].AlphaTag);
+
+        Assert.Equal(new[] { "c3", "c2" }, (await _db.GetIncidentCallsAsync("c1", 2)).Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task IncidentSummary_SaveAndGet_RoundTrips()
+    {
+        var summary = new IncidentSummary
+        {
+            IncidentId = "c1", Headline = "Alarm at 16 Shepherd Ave", Summary = "Engine 1 on scene.", CallType = "alarm",
+            Status = "on_scene", Units = new() { "Engine 1", "Ladder 2" },
+            Timeline = new() { new IncidentTimelineEntry { CallId = "c1", Time = "2026-11-28T14:01:00Z", Unit = "Engine 1", Event = "Dispatched" } },
+            Omitted = 1, CallCount = 2, UpdatedAt = "2026-11-28T14:06:00.0000000Z",
+        };
+        await _db.SaveIncidentSummaryAsync(summary);
+        summary.Headline = "Alarm at 16 Shepherd Ave, cleared";
+        await _db.SaveIncidentSummaryAsync(summary);     // upsert replaces
+
+        var got = await _db.GetIncidentSummariesAsync(new[] { "c1", "missing", "c1" });
+
+        var s = Assert.Single(got).Value;
+        Assert.Equal("Alarm at 16 Shepherd Ave, cleared", s.Headline);
+        Assert.Equal(new[] { "Engine 1", "Ladder 2" }, s.Units);
+        var entry = Assert.Single(s.Timeline);
+        Assert.Equal(("c1", "Engine 1", "Dispatched"), (entry.CallId, entry.Unit, entry.Event));
+        Assert.Equal(1, s.Omitted);
+        Assert.Equal(2, s.CallCount);
+        Assert.Empty(await _db.GetIncidentSummariesAsync(Array.Empty<string>()));
+    }
+
+    [Fact]
     public async Task Insight_SaveAndGet_RoundTrips()
     {
         await _db.SaveTransmissionAsync(Tx("a", DateTime.UtcNow));
