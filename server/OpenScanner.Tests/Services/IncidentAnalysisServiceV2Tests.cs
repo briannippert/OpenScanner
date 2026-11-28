@@ -274,6 +274,41 @@ public partial class IncidentAnalysisServiceTests
         Assert.Null(await remote.ExtractTransmissionV2Async(Call("Engine 1 on scene"), Array.Empty<TransmissionV2Call>(), "fire"));
     }
 
+    // ---- History analysis range ----
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task Backfill_OnlyLooksBackTheChosenNumberOfDays(int? days)
+    {
+        var sinces = new List<string?>();
+        _db.Setup(d => d.CountUnanalyzedAsync(It.IsAny<string?>()))
+            .Callback<string?>(s => sinces.Add(s)).ReturnsAsync(0);
+        _db.Setup(d => d.GetUnanalyzedAsync(It.IsAny<int>(), It.IsAny<string?>()))
+            .Callback<int, string?>((_, s) => sinces.Add(s)).ReturnsAsync(Array.Empty<CallLog>());
+        var service = CreateService(out _);
+        _handler.Responses["/swagger/v1/swagger.json"] = (HttpStatusCode.OK, SwaggerWithTransmission);
+
+        var started = DateTime.UtcNow;
+        Assert.True(service.StartBackfill(days));
+        for (var i = 0; i < 100 && service.GetBackfillStatus().Running; i++) await Task.Delay(20);
+        Assert.False(service.GetBackfillStatus().Running);
+
+        Assert.Equal(2, sinces.Count);
+        if (days is null)
+        {
+            Assert.All(sinces, Assert.Null);
+        }
+        else
+        {
+            Assert.All(sinces, s =>
+            {
+                var since = DateTime.Parse(s!, null, System.Globalization.DateTimeStyles.RoundtripKind);
+                Assert.InRange(since, started.AddDays(-days.Value).AddSeconds(-5), DateTime.UtcNow.AddDays(-days.Value));
+            });
+        }
+    }
+
     // ---- Grouping by related call ----
 
     private IncidentAnalysisService V2ServiceWithHistory()

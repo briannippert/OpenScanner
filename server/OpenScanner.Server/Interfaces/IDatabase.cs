@@ -308,11 +308,14 @@ public interface IDatabase
     /// <summary>Geolocated incidents matching <paramref name="filter"/>, newest first.</summary>
     Task<IEnumerable<MapCall>> GetMapCallsAsync(MapCallFilter filter);
 
-    /// <summary>Transcribed transmissions that have not been analyzed yet, newest first.</summary>
-    Task<IEnumerable<CallLog>> GetUnanalyzedAsync(int limit);
+    /// <summary>
+    /// Transcribed transmissions that have not been analyzed yet, newest first; only those at or
+    /// after <paramref name="sinceUtc"/> (round-trip UTC) when it is set.
+    /// </summary>
+    Task<IEnumerable<CallLog>> GetUnanalyzedAsync(int limit, string? sinceUtc = null);
 
-    /// <summary>Number of transcribed transmissions that have not been analyzed yet.</summary>
-    Task<int> CountUnanalyzedAsync();
+    /// <summary>Number of transcribed transmissions not analyzed yet, optionally since <paramref name="sinceUtc"/>.</summary>
+    Task<int> CountUnanalyzedAsync(string? sinceUtc = null);
 
     /// <summary>
     /// Grouped incidents that may be the same incident as a new call: same

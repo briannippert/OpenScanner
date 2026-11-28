@@ -89,11 +89,12 @@ public class AiController : ControllerBase
     public BackfillStatus GetBackfillStatus() => _analysis.GetBackfillStatus();
 
     /// <summary>Starts analyzing past transcripts. No-op if it is already running.</summary>
+    /// <param name="days">Only calls from the last this-many days (1-3650). Omit for all history.</param>
     [HttpPost("backfill/start")]
     [ProducesResponseType(typeof(BackfillStatus), StatusCodes.Status200OK)]
-    public BackfillStatus StartBackfill()
+    public BackfillStatus StartBackfill([FromQuery] int? days = null)
     {
-        _analysis.StartBackfill();
+        _analysis.StartBackfill(days is null ? null : Math.Clamp(days.Value, 1, 3650));
         return _analysis.GetBackfillStatus();
     }
 

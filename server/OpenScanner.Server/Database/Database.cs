@@ -736,17 +736,17 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
-    public async Task<IEnumerable<CallLog>> GetUnanalyzedAsync(int limit)
+    public async Task<IEnumerable<CallLog>> GetUnanalyzedAsync(int limit, string? sinceUtc = null)
     {
         using var conn = GetConnection();
-        return await conn.QueryAsync<CallLog>(SqlLoader.GetSql("Insights/GetUnanalyzed.sql"), new { Limit = limit });
+        return await conn.QueryAsync<CallLog>(SqlLoader.GetSql("Insights/GetUnanalyzed.sql"), new { Limit = limit, Since = sinceUtc });
     }
 
     /// <inheritdoc />
-    public async Task<int> CountUnanalyzedAsync()
+    public async Task<int> CountUnanalyzedAsync(string? sinceUtc = null)
     {
         using var conn = GetConnection();
-        return await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Insights/CountUnanalyzed.sql"));
+        return await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Insights/CountUnanalyzed.sql"), new { Since = sinceUtc });
     }
 
     /// <inheritdoc />
