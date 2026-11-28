@@ -313,9 +313,16 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         }
     }
 
-    /// <summary>Starts analyzing past transcripts. No-op when already running.</summary>
-    public bool StartBackfill()
+    /// <summary>
+    /// Starts analyzing past transcripts: only those from the last <paramref name="days"/> days,
+    /// or all of them when null. No-op when already running.
+    /// </summary>
+    public bool StartBackfill(int? days = null)
     {
+        // Fixed at start, so calls that arrive while it runs are left to the live queue.
+        var sinceUtc = days is > 0
+            ? DateTime.UtcNow.AddDays(-days.Value).ToString("o", CultureInfo.InvariantCulture)
+            : null;
         lock (_lock)
         {
             if (_running) return false;
@@ -327,9 +334,9 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             _message = "Starting…";
             _backfillCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
             var token = _backfillCts.Token;
-            _ = Task.Run(() => RunBackfillAsync(token));
+            _ = Task.Run(() => RunBackfillAsync(sinceUtc, token));
         }
-        _logger.LogInformation("AI analysis backfill started.");
+        _logger.LogInformation("AI analysis backfill started ({Range}).", days is > 0 ? $"last {days} day(s)" : "all history");
         return true;
     }
 
@@ -344,7 +351,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         }
     }
 
-    private async Task RunBackfillAsync(CancellationToken ct)
+    private async Task RunBackfillAsync(string? sinceUtc, CancellationToken ct)
     {
         try
         {
@@ -354,11 +361,13 @@ public class IncidentAnalysisService : IHostedService, IDisposable
                 return;
             }
 
-            var total = await _db.CountUnanalyzedAsync();
+            var total = await _db.CountUnanalyzedAsync(sinceUtc);
             lock (_lock)
             {
                 _total = total;
-                _message = total == 0 ? "Every transcribed call has been analyzed." : $"Found {total} call(s) to analyze.";
+                _message = total == 0
+                    ? (sinceUtc == null ? "Every transcribed call has been analyzed." : "Every transcribed call in that range has been analyzed.")
+                    : $"Found {total} call(s) to analyze.";
             }
 
             // Rows that fail (server error) stay unanalyzed and would come back in the next
@@ -366,7 +375,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             var attempted = new HashSet<string>();
             while (!ct.IsCancellationRequested)
             {
-                var batch = (await _db.GetUnanalyzedAsync(BackfillBatchSize + attempted.Count))
+                var batch = (await _db.GetUnanalyzedAsync(BackfillBatchSize + attempted.Count, sinceUtc))
                     .Where(l => !attempted.Contains(l.Id))
                     .Take(BackfillBatchSize)
                     .ToList();

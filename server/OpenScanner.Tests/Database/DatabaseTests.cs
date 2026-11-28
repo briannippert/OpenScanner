@@ -560,6 +560,20 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task GetUnanalyzed_SinceLimitsItToRecentCalls()
+    {
+        var now = DateTime.UtcNow;
+        await _db.SaveTransmissionAsync(Tx("today", now.AddHours(-3)));
+        await _db.SaveTransmissionAsync(Tx("yesterday", now.AddHours(-30)));
+        await _db.SaveTransmissionAsync(Tx("lastWeek", now.AddDays(-6)));
+        var since = now.AddDays(-2).ToString("o");
+
+        Assert.Equal(new[] { "today", "yesterday" }, (await _db.GetUnanalyzedAsync(10, since)).Select(l => l.Id));
+        Assert.Equal(2, await _db.CountUnanalyzedAsync(since));
+        Assert.Equal(3, await _db.CountUnanalyzedAsync());
+    }
+
+    [Fact]
     public async Task History_CarriesIncidentInsights_ButNotRoutineOnes()
     {
         var now = DateTime.UtcNow;
