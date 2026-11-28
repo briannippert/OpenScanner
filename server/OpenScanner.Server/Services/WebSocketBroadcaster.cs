@@ -296,6 +296,15 @@ public class WebSocketBroadcaster
         _ = BroadcastJson(msg);
     }
 
+    /// <summary>
+    /// Sends an incident's new AI summary to control clients as <c>INCIDENT_SUMMARY</c>, so an
+    /// open map shows it without reloading.
+    /// </summary>
+    public void BroadcastIncidentSummary(IncidentSummary summary)
+    {
+        _ = BroadcastJson(new { type = "INCIDENT_SUMMARY", payload = summary });
+    }
+
     private void BroadcastEvent(RadioEvent e)
     {
         var msg = new { type = "NEW_EVENT", payload = e };

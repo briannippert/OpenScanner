@@ -131,6 +131,13 @@ function iconFor(call: MapIncident, selected: boolean, arrivedAt: number | undef
   });
 }
 
+/** A timeline time as a short local time; the server's text when it is not a date. */
+const timelineTime = (time?: string | null): string | null => {
+  if (!time) return null;
+  const ms = Date.parse(time);
+  return Number.isNaN(ms) ? time : new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+
 /**
  * Popup content built as DOM nodes, never HTML strings: summaries and transcripts come
  * from an LLM and the radio, so they are treated as untrusted text.
@@ -149,11 +156,41 @@ function popupFor(call: MapIncident, onPlay: (call: MapIncident) => void): HTMLE
   const group = CALL_GROUPS[groupOf(call.callType)];
   const type = add('div', 'os-popup__type', `${callTypeLabel(call.callType)}${call.incidentStatus ? ` · ${call.incidentStatus.replace(/_/g, ' ')}` : ''}`);
   if (type) type.style.setProperty('--marker-color', group.color);
-  add('div', 'os-popup__summary', call.summary);
+  // An incident with several calls has a summary of all of them; otherwise the latest call's own.
+  const incident = call.incidentSummary;
+  if (incident && (incident.headline || incident.summary)) {
+    add('div', 'os-popup__headline', incident.headline);
+    add('div', 'os-popup__summary', incident.summary);
+  } else {
+    add('div', 'os-popup__summary', call.summary);
+  }
   add('div', 'os-popup__address', call.matchedAddress || call.address || call.placeName);
   add('div', 'os-popup__meta', `${fmtTime(call.timestamp)} · ${call.alphaTag || `${call.frequency.toFixed(4)} MHz`}`);
   if (call.calls.length > 1) add('div', 'os-popup__meta', `${call.calls.length} calls since ${fmtTime(call.firstSeen)}`);
   add('div', 'os-popup__transcript', call.transcription ? `“${call.transcription}”` : null);
+  if (incident && incident.timeline.length > 0) {
+    const list = document.createElement('ol');
+    list.className = 'os-popup__timeline';
+    for (const entry of incident.timeline) {
+      const item = document.createElement('li');
+      const when = timelineTime(entry.time);
+      if (when) {
+        const time = document.createElement('span');
+        time.className = 'os-popup__timeline-time';
+        time.textContent = when;
+        item.appendChild(time);
+      }
+      if (entry.unit) {
+        const unit = document.createElement('span');
+        unit.className = 'os-popup__timeline-unit';
+        unit.textContent = entry.unit;
+        item.appendChild(unit);
+      }
+      item.appendChild(document.createTextNode(entry.event));
+      list.appendChild(item);
+    }
+    root.appendChild(list);
+  }
   if (call.audio_path) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -414,7 +451,14 @@ const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, on
           fontWeight: 700, textTransform: 'capitalize',
           '&::before': { content: '""', display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: 'var(--marker-color)', mr: 0.75 },
         },
+        '& .os-popup__headline': { fontWeight: 600, color: 'text.primary' },
         '& .os-popup__address': { color: 'text.primary' },
+        '& .os-popup__timeline': {
+          listStyle: 'none', m: 0, mt: 0.5, p: 0, pt: 0.5, borderTop: '1px solid', borderColor: 'divider',
+          display: 'flex', flexDirection: 'column', gap: '2px', fontSize: 12, maxHeight: 140, overflowY: 'auto',
+        },
+        '& .os-popup__timeline-time': { color: 'text.secondary', mr: 0.75, fontVariantNumeric: 'tabular-nums' },
+        '& .os-popup__timeline-unit': { fontWeight: 600, mr: 0.75 },
         '& .os-popup__meta': { color: 'text.secondary', fontSize: 12 },
         '& .os-popup__transcript': { color: 'text.secondary', fontStyle: 'italic', fontSize: 12, maxHeight: 96, overflowY: 'auto' },
         '& .os-popup__play': {

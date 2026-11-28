@@ -157,7 +157,9 @@ export function groupIncidents(calls: MapCall[]): MapIncident[] {
   for (const [key, list] of byKey) {
     list.sort((a, b) => timeOf(b) - timeOf(a));
     const latest = list[0];
-    incidents.push({ ...latest, id: key, calls: list, firstSeen: list[list.length - 1].timestamp });
+    // A live call arrives without the summary; the incident keeps the one its other calls carry.
+    const incidentSummary = list.find(c => c.incidentSummary)?.incidentSummary ?? null;
+    incidents.push({ ...latest, id: key, calls: list, firstSeen: list[list.length - 1].timestamp, incidentSummary });
   }
   return incidents.sort((a, b) => timeOf(b.calls[0]) - timeOf(a.calls[0]));
 }

@@ -784,6 +784,96 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
+    public async Task<IEnumerable<AddressCount>> GetChannelStreetsAsync(string alphaTag, double frequency, string sinceUtc)
+    {
+        using var conn = GetConnection();
+        return await conn.QueryAsync<AddressCount>(SqlLoader.GetSql("Insights/GetChannelStreets.sql"),
+            new { AlphaTag = alphaTag, Frequency = frequency, Since = sinceUtc });
+    }
+
+    /// <inheritdoc />
+    public async Task<IEnumerable<IncidentCallRow>> GetIncidentCallsAsync(string incidentId, int limit)
+    {
+        using var conn = GetConnection();
+        return await conn.QueryAsync<IncidentCallRow>(SqlLoader.GetSql("Insights/GetIncidentCalls.sql"),
+            new { IncidentId = incidentId, Limit = limit });
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions SummaryJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    // Row shape of incident_summaries: units and timeline are stored as JSON.
+    private sealed class IncidentSummaryRow
+    {
+        public string IncidentId { get; set; } = string.Empty;
+        public string? Headline { get; set; }
+        public string? Summary { get; set; }
+        public string? CallType { get; set; }
+        public string? Status { get; set; }
+        public string? Units { get; set; }
+        public string? Timeline { get; set; }
+        public int Omitted { get; set; }
+        public int CallCount { get; set; }
+        public string UpdatedAt { get; set; } = string.Empty;
+    }
+
+    private static T ParseJsonOr<T>(string? json, T fallback)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return fallback;
+        try { return System.Text.Json.JsonSerializer.Deserialize<T>(json, SummaryJson) ?? fallback; }
+        catch (System.Text.Json.JsonException) { return fallback; }
+    }
+
+    /// <inheritdoc />
+    public async Task SaveIncidentSummaryAsync(IncidentSummary summary)
+    {
+        using var conn = GetConnection();
+        await conn.ExecuteAsync(SqlLoader.GetSql("Insights/UpsertIncidentSummary.sql"), new
+        {
+            summary.IncidentId,
+            summary.Headline,
+            summary.Summary,
+            summary.CallType,
+            summary.Status,
+            Units = System.Text.Json.JsonSerializer.Serialize(summary.Units, SummaryJson),
+            Timeline = System.Text.Json.JsonSerializer.Serialize(summary.Timeline, SummaryJson),
+            summary.Omitted,
+            summary.CallCount,
+            summary.UpdatedAt,
+        });
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, IncidentSummary>> GetIncidentSummariesAsync(IEnumerable<string> incidentIds)
+    {
+        var result = new Dictionary<string, IncidentSummary>();
+        var ids = incidentIds.Where(id => !string.IsNullOrEmpty(id)).Distinct().ToList();
+        if (ids.Count == 0) return result;
+        using var conn = GetConnection();
+        // Chunked to stay well under SQLite's bound-parameter limit.
+        foreach (var chunk in ids.Chunk(500))
+        {
+            var rows = await conn.QueryAsync<IncidentSummaryRow>(SqlLoader.GetSql("Insights/GetIncidentSummaries.sql"), new { Ids = chunk });
+            foreach (var r in rows)
+            {
+                result[r.IncidentId] = new IncidentSummary
+                {
+                    IncidentId = r.IncidentId,
+                    Headline = r.Headline,
+                    Summary = r.Summary,
+                    CallType = r.CallType,
+                    Status = r.Status,
+                    Units = ParseJsonOr(r.Units, new List<string>()),
+                    Timeline = ParseJsonOr(r.Timeline, new List<IncidentTimelineEntry>()),
+                    Omitted = r.Omitted,
+                    CallCount = r.CallCount,
+                    UpdatedAt = r.UpdatedAt,
+                };
+            }
+        }
+        return result;
+    }
+
+    /// <inheritdoc />
     public async Task<IEnumerable<UngroupedIncident>> GetUngroupedIncidentsAsync()
     {
         using var conn = GetConnection();

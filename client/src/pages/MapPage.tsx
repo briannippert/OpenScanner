@@ -23,7 +23,7 @@ import {
   CALL_GROUPS, GROUP_ORDER, callTypeLabel, filterMapCalls, groupIncidents, groupOf, incidentKeyOf, mapCallFromLog,
   typesInGroup, type CallGroup, type MapIncident, type ServiceFilter,
 } from '../lib/callTypes';
-import type { AiCapabilities, CallLog, MapCall } from '../types';
+import type { AiCapabilities, CallLog, IncidentSummary, MapCall } from '../types';
 
 type RelativeRange = '1h' | '6h' | '24h' | '7d' | '30d';
 type Range = RelativeRange | 'all' | 'custom';
@@ -124,6 +124,8 @@ const MapPage: React.FC = () => {
   const [customAnchor, setCustomAnchor] = useState<HTMLElement | null>(null);
   const rangeRef = useRef<HTMLDivElement | null>(null);
   const [calls, setCalls] = useState<MapCall[]>([]);
+  // Incident summaries that arrived live, by incident id; newer than those loaded with the calls.
+  const [liveSummaries, setLiveSummaries] = useState<ReadonlyMap<string, IncidentSummary>>(new Map());
   // The query whose calls are loaded; loading while it differs from the selected one.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -223,7 +225,11 @@ const MapPage: React.FC = () => {
     }), FRESH_MS);
     if (followRef.current) setSelectedId(key);
   }, []);
-  const connected = useLiveLogs(onLiveLog);
+  const onLiveSummary = useCallback((summary: IncidentSummary) => {
+    if (!summary.incidentId) return;
+    setLiveSummaries(prev => new Map(prev).set(summary.incidentId, summary));
+  }, []);
+  const connected = useLiveLogs(onLiveLog, onLiveSummary);
 
   const visible = useMemo(() => {
     const shown = hiddenTypes.size === 0
@@ -231,8 +237,12 @@ const MapPage: React.FC = () => {
       : new Set(GROUP_ORDER.flatMap(typesInGroup).filter(t => !hiddenTypes.has(t)));
     // A hidden-set that hides everything shows nothing; express that as an impossible type.
     if (hiddenTypes.size > 0 && shown.size === 0) shown.add('\u0000none');
-    return groupIncidents(filterMapCalls(calls, { callTypes: shown, service, sinceMs: null }));
-  }, [calls, hiddenTypes, service]);
+    return groupIncidents(filterMapCalls(calls, { callTypes: shown, service, sinceMs: null }))
+      .map(i => {
+        const live = liveSummaries.get(i.id);
+        return live ? { ...i, incidentSummary: live } : i;
+      });
+  }, [calls, hiddenTypes, service, liveSummaries]);
 
   // Incidents per color group (by each incident's latest call), ignoring the type filter.
   const groupCounts = useMemo(() => {

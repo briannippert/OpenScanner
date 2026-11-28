@@ -33,6 +33,26 @@ public sealed record TransmissionV2Call
 }
 
 /// <summary>
+/// One call of an incident in a <c>/v2/incident/summary</c> request, with what its own
+/// <c>/v2/transmission</c> analysis returned.
+/// </summary>
+public sealed record IncidentSummaryCall
+{
+    public string Id { get; init; } = string.Empty;
+    public string Text { get; init; } = string.Empty;
+    /// <summary>ISO 8601; normalized to round-trip UTC when sent.</summary>
+    public string? Timestamp { get; init; }
+    public int? SourceId { get; init; }
+    public string? SourceAlias { get; init; }
+    public int? TalkgroupId { get; init; }
+    public string? TalkgroupAlias { get; init; }
+    public string? CallType { get; init; }
+    public string? Summary { get; init; }
+    public string? IncidentStatus { get; init; }
+    public string? Address { get; init; }
+}
+
+/// <summary>
 /// Talks to a remote <c>OpenScanner.WhisperServer</c> over HTTP so transcription can be
 /// offloaded from the Pi. The base URL is read from the <c>RemoteTranscriptionUrl</c> setting
 /// for the live transcribe path; the model/health probes take an explicit URL so the settings
@@ -173,8 +193,15 @@ public class RemoteTranscriptionClient
     public const int MaxShortFieldLength = 100;
     public const int MaxSummaryLength = 500;
 
+    /// <summary><c>/v2/incident/summary</c> limits; breaking one gets a 400, so requests are trimmed to fit.</summary>
+    public const int MaxIncidentCalls = 20;
+    public const int MaxIncidentTextLength = 8000;
+    public const int MaxAddressLength = 200;
+
     private static readonly TimeSpan CapabilityCacheTtl = TimeSpan.FromMinutes(5);
-    private readonly ConcurrentDictionary<string, (bool V1, bool V2, DateTime CheckedUtc)> _capabilityCache = new();
+    private readonly ConcurrentDictionary<string, (Capabilities Caps, DateTime CheckedUtc)> _capabilityCache = new();
+
+    private readonly record struct Capabilities(bool V1, bool V2, bool IncidentSummary);
 
     /// <summary>
     /// Whether the server at <paramref name="url"/> offers AI call analysis, detected by
@@ -192,15 +219,22 @@ public class RemoteTranscriptionClient
     public async Task<bool> HasTransmissionV2RouteAsync(string url, CancellationToken ct = default) =>
         (await ProbeTransmissionRoutesAsync(url, ct)).V2;
 
-    private async Task<(bool V1, bool V2)> ProbeTransmissionRoutesAsync(string url, CancellationToken ct)
+    /// <summary>
+    /// Whether the server at <paramref name="url"/> offers <c>POST /v2/incident/summary</c>.
+    /// Same probe and cache as <see cref="HasTransmissionRouteAsync"/>.
+    /// </summary>
+    public async Task<bool> HasIncidentSummaryRouteAsync(string url, CancellationToken ct = default) =>
+        (await ProbeTransmissionRoutesAsync(url, ct)).IncidentSummary;
+
+    private async Task<Capabilities> ProbeTransmissionRoutesAsync(string url, CancellationToken ct)
     {
         var baseUrl = Normalize(url);
         if (_capabilityCache.TryGetValue(baseUrl, out var cached) && DateTime.UtcNow - cached.CheckedUtc < CapabilityCacheTtl)
         {
-            return (cached.V1, cached.V2);
+            return cached.Caps;
         }
 
-        bool v1 = false, v2 = false;
+        bool v1 = false, v2 = false, summary = false;
         try
         {
             var client = _httpClientFactory.CreateClient();
@@ -214,6 +248,7 @@ public class RemoteTranscriptionClient
                 {
                     v1 = HasPost(paths, "/transmission");
                     v2 = HasPost(paths, "/v2/transmission");
+                    summary = HasPost(paths, "/v2/incident/summary");
                 }
             }
         }
@@ -226,8 +261,9 @@ public class RemoteTranscriptionClient
             _logger.LogDebug(ex, "Capability probe failed for {Url}", SafeForLog(baseUrl));
         }
 
-        _capabilityCache[baseUrl] = (v1, v2, DateTime.UtcNow);
-        return (v1, v2);
+        var caps = new Capabilities(v1, v2, summary);
+        _capabilityCache[baseUrl] = (caps, DateTime.UtcNow);
+        return caps;
     }
 
     private static bool HasPost(JsonElement paths, string route) =>
@@ -466,6 +502,163 @@ public class RemoteTranscriptionClient
         insight.IsIncident = !string.IsNullOrWhiteSpace(insight.CallType);
         return insight;
     }
+
+    // ---- Incident summaries (/v2/incident/summary) ----
+
+    private static readonly HashSet<string> IncidentStatuses = new() { "dispatched", "en_route", "on_scene", "cleared" };
+
+    /// <summary>
+    /// Summarizes one incident's calls with the configured server's <c>/v2/incident/summary</c>.
+    /// <paramref name="calls"/> may be in any order and is trimmed to the server's limits. Returns
+    /// null when nothing could be sent or the server failed; the text is returned as the server
+    /// gave it. <see cref="IncidentSummary.IncidentId"/> is left for the caller to fill in.
+    /// </summary>
+    public async Task<IncidentSummary?> SummarizeIncidentAsync(string? service, IReadOnlyList<IncidentSummaryCall> calls, CancellationToken ct = default)
+    {
+        var baseUrl = await GetConfiguredUrlAsync();
+        if (baseUrl == null) return null;
+
+        var request = BuildIncidentSummaryRequest(service, calls);
+        if (request == null) return null;
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync($"{baseUrl}/v2/incident/summary", content, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning("Incident summary failed (HTTP {Code}): {Body}", (int)resp.StatusCode, err);
+                return null;
+            }
+
+            var json = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            var summary = ParseIncidentSummary(json);
+            if (summary == null) return null;
+            summary.CallCount = (request["calls"] as JsonArray)?.Count ?? 0;
+            return summary;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error calling incident summary at {Url}", SafeForLog(baseUrl));
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Builds a <c>/v2/incident/summary</c> body that satisfies the server's limits: the 20 most
+    /// recent calls with unique ids (ids over 100 characters are left out rather than cut, which
+    /// could make two the same), texts trimmed to 2,000 characters and 8,000 in total (the oldest
+    /// calls are dropped first), aliases and call types to 100, summaries to 500 and addresses
+    /// to 200 characters, control characters removed and an unknown status sent as null. Calls
+    /// are sent oldest first. Returns null when no call has text.
+    /// </summary>
+    internal static JsonObject? BuildIncidentSummaryRequest(string? service, IReadOnlyList<IncidentSummaryCall> calls)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = new List<(IncidentSummaryCall Call, string Id, string Text, DateTime? Time)>();
+        foreach (var c in calls)
+        {
+            var id = CleanField(c.Id, int.MaxValue);
+            if (id == null || id.Length > MaxShortFieldLength || !seen.Add(id)) continue;
+            var text = CleanField(c.Text, MaxTransmissionTextLength);
+            if (text == null) continue;
+            candidates.Add((c, id, text, ParseUtc(c.Timestamp)));
+        }
+
+        // Newest first: when there is too much, the latest calls say the most about where things stand.
+        var ordered = candidates
+            .OrderByDescending(c => c.Time ?? DateTime.MinValue)
+            .Take(MaxIncidentCalls)
+            .ToList();
+        var total = 0;
+        var kept = new List<(IncidentSummaryCall Call, string Id, string Text, DateTime? Time)>();
+        foreach (var c in ordered)
+        {
+            if (total + c.Text.Length > MaxIncidentTextLength) break;
+            total += c.Text.Length;
+            kept.Add(c);
+        }
+        if (kept.Count == 0) return null;
+        kept.Reverse();
+
+        var items = kept.Select(c => (JsonNode?)new JsonObject
+        {
+            ["id"] = c.Id,
+            ["text"] = c.Text,
+            ["timestamp"] = c.Time?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            ["sourceId"] = c.Call.SourceId,
+            ["sourceAlias"] = CleanField(c.Call.SourceAlias, MaxShortFieldLength),
+            ["talkgroupId"] = c.Call.TalkgroupId,
+            ["talkgroupAlias"] = CleanField(c.Call.TalkgroupAlias, MaxShortFieldLength),
+            ["callType"] = CleanField(c.Call.CallType, MaxShortFieldLength),
+            ["summary"] = CleanField(c.Call.Summary, MaxSummaryLength),
+            ["incidentStatus"] = c.Call.IncidentStatus is { } s && IncidentStatuses.Contains(s) ? s : null,
+            ["address"] = CleanField(c.Call.Address, MaxAddressLength),
+        }).ToArray();
+
+        return new JsonObject
+        {
+            ["service"] = service is "police" or "fire" ? service : null,
+            ["calls"] = new JsonArray(items),
+        };
+    }
+
+    /// <summary>
+    /// Maps a <c>/v2/incident/summary</c> response. The headline, summary and timeline text are
+    /// kept exactly as returned. Null when the response has neither a headline nor a summary.
+    /// </summary>
+    internal static IncidentSummary? ParseIncidentSummary(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.Object) return null;
+        var summary = new IncidentSummary
+        {
+            Headline = Raw(json, "headline"),
+            Summary = Raw(json, "summary"),
+            CallType = Str(json, "callType"),
+            Status = Str(json, "status") is { } st && IncidentStatuses.Contains(st) ? st : null,
+            Omitted = json.TryGetProperty("omitted", out var o) && o.ValueKind == JsonValueKind.Number && o.TryGetInt32(out var n) && n > 0 ? n : 0,
+            UpdatedAt = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (summary.Headline == null && summary.Summary == null) return null;
+
+        if (json.TryGetProperty("units", out var units) && units.ValueKind == JsonValueKind.Array)
+        {
+            summary.Units = units.EnumerateArray()
+                .Where(u => u.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(u.GetString()))
+                .Select(u => u.GetString()!)
+                .ToList();
+        }
+        if (json.TryGetProperty("timeline", out var timeline) && timeline.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in timeline.EnumerateArray())
+            {
+                if (t.ValueKind != JsonValueKind.Object) continue;
+                var ev = Raw(t, "event");
+                if (ev == null) continue;
+                summary.Timeline.Add(new IncidentTimelineEntry
+                {
+                    CallId = Raw(t, "callId") ?? string.Empty,
+                    Time = Raw(t, "time"),
+                    Unit = Raw(t, "unit"),
+                    Event = ev,
+                });
+            }
+        }
+        return summary;
+    }
+
+    /// <summary>A string property exactly as sent (no trimming); null when missing or blank.</summary>
+    private static string? Raw(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString())
+            ? v.GetString()
+            : null;
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString())

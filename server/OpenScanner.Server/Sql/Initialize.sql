@@ -97,3 +97,18 @@ CREATE TABLE IF NOT EXISTS transmission_insights (
 );
 
 CREATE INDEX IF NOT EXISTS idx_insights_calltype ON transmission_insights(callType);
+
+-- AI summaries of whole incidents (/v2/incident/summary), one row per incidentId.
+-- units and timeline are JSON arrays.
+CREATE TABLE IF NOT EXISTS incident_summaries (
+    incidentId TEXT PRIMARY KEY,
+    headline TEXT,
+    summary TEXT,
+    callType TEXT,
+    status TEXT,
+    units TEXT,
+    timeline TEXT,
+    omitted INTEGER NOT NULL DEFAULT 0,
+    callCount INTEGER NOT NULL DEFAULT 0,
+    updatedAt TEXT NOT NULL
+);

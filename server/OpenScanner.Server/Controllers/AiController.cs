@@ -80,7 +80,14 @@ public class AiController : ControllerBase
             string.IsNullOrWhiteSpace(service) ? null : service.Trim().ToLowerInvariant(),
             Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit));
 
-        return Ok(await _db.GetMapCallsAsync(filter));
+        var calls = (await _db.GetMapCallsAsync(filter)).ToList();
+        // Each incident's AI summary rides along on its calls, for the map popup.
+        var summaries = await _db.GetIncidentSummariesAsync(calls.Select(c => c.IncidentId));
+        foreach (var call in calls)
+        {
+            if (summaries.TryGetValue(call.IncidentId, out var summary)) call.IncidentSummary = summary;
+        }
+        return Ok(calls);
     }
 
     /// <summary>Status of the job that analyzes past transcripts.</summary>
