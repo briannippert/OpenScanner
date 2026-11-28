@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Channel = System.Threading.Channels.Channel;
@@ -8,7 +9,8 @@ namespace OpenScanner.Server.Services;
 
 /// <summary>
 /// AI call analysis. Each finished transcript is sent to the remote WhisperServer's
-/// <c>/transmission</c> endpoint, which returns the call type, a summary, the incident
+/// <c>/v2/transmission</c> endpoint with the channel's recent calls as context, or to
+/// <c>/transmission</c> on servers without v2. It returns the call type, a summary, the incident
 /// status and a geocoded location (or <c>{}</c> for routine chatter). The result is stored
 /// in <c>transmission_insights</c> and re-broadcast on the live log so the map updates in
 /// real time.
@@ -134,7 +136,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase)) return false;
         var url = await _remote.GetConfiguredUrlAsync();
         if (url == null) return false;
-        return await _remote.HasTransmissionRouteAsync(url, ct);
+        return await _remote.HasTransmissionRouteAsync(url, ct) || await _remote.HasTransmissionV2RouteAsync(url, ct);
     }
 
     /// <summary>
@@ -149,15 +151,35 @@ public class IncidentAnalysisService : IHostedService, IDisposable
 
         // The channel's city/state grounds the geocoder when the call doesn't name a town.
         var channel = await _db.GetChannelByFrequencyAsync(log.Frequency);
-        var insight = await _remote.ExtractTransmissionAsync(log.Transcription!, ServiceHint(log.AlphaTag, log.Description),
-            channel?.City, channel?.State, ct);
+        var service = ServiceHint(log.AlphaTag, log.Description);
+        var url = await _remote.GetConfiguredUrlAsync();
+
+        TransmissionInsight? insight;
+        if (url != null && await _remote.HasTransmissionV2RouteAsync(url, ct))
+        {
+            var (current, history) = await BuildV2ContextAsync(log);
+            insight = await _remote.ExtractTransmissionV2Async(current, history, service, channel?.City, channel?.State, ct);
+        }
+        else
+        {
+            insight = await _remote.ExtractTransmissionAsync(log.Transcription!, service, channel?.City, channel?.State, ct);
+        }
         if (insight == null) return null;
 
         insight.TransmissionId = log.Id;
         await _groupLock.WaitAsync(ct);
         try
         {
-            if (insight.IsIncident && insight.Lat is { } lat && insight.Lon is { } lon)
+            // A call the server linked to an earlier one joins that call's incident directly,
+            // even when it has no coordinates of its own (e.g. "Engine 1 on scene").
+            var relatedIncident = insight.RelatedCallId is { } related
+                ? (await _db.GetInsightAsync(related))?.IncidentId
+                : null;
+            if (relatedIncident != null)
+            {
+                insight.IncidentId = relatedIncident;
+            }
+            else if (insight.IsIncident && insight.Lat is { } lat && insight.Lon is { } lon)
             {
                 insight.IncidentId = await IncidentGrouping.ResolveAsync(_db, log.Id, insight.Service, lat, lon, log.Timestamp);
             }
@@ -177,6 +199,59 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         }
         return insight;
     }
+
+    /// <summary>
+    /// The current call and its history for <c>/v2/transmission</c>: up to
+    /// <see cref="RemoteTranscriptionClient.MaxHistoryItems"/> earlier transcribed calls on the
+    /// same channel within <see cref="IncidentGrouping.Window"/> before it, oldest first, with
+    /// SRC/TG aliases and any stored call type and summary. History is bounded by the call's own
+    /// timestamp, so a backfilled call only sees the calls that came before it.
+    /// </summary>
+    internal async Task<(TransmissionV2Call Current, IReadOnlyList<TransmissionV2Call> History)> BuildV2ContextAsync(CallLog log)
+    {
+        var aliases = (await _db.GetAliasesAsync())
+            .Where(a => a.AlphaTag == log.AlphaTag && Math.Abs(a.Frequency - log.Frequency) < 0.0005)
+            .ToList();
+
+        var current = ToV2Call(null, log.Transcription, log.Timestamp, log.SourceID, log.TargetID, log.SpeakerChain, null, null, aliases);
+
+        var history = new List<TransmissionV2Call>();
+        if (DateTime.TryParse(log.Timestamp, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var when))
+        {
+            var rows = await _db.GetChannelHistoryAsync(log.AlphaTag, log.Frequency,
+                (when - IncidentGrouping.Window).ToString("o", CultureInfo.InvariantCulture),
+                when.ToString("o", CultureInfo.InvariantCulture),
+                log.Id, RemoteTranscriptionClient.MaxHistoryItems);
+            // Newest first from the database; the server reads history oldest first.
+            history.AddRange(rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.Transcription))
+                .OrderBy(r => r.Timestamp, StringComparer.Ordinal)
+                .Select(r => ToV2Call(r.Id, r.Transcription, r.Timestamp, r.SourceID, r.TargetID, r.SpeakerChain, r.CallType, r.Summary, aliases)));
+        }
+        return (current, history);
+    }
+
+    /// <summary>One call for <c>/v2/transmission</c>, with its SRC and TG named from the channel's aliases.</summary>
+    internal static TransmissionV2Call ToV2Call(string? id, string? text, string? timestamp, int? sourceId, int? talkgroupId,
+        string? speakerChain, string? callType, string? summary, IReadOnlyList<RadioAlias> channelAliases) => new()
+    {
+        Id = id,
+        Text = text ?? string.Empty,
+        Timestamp = timestamp,
+        SourceId = sourceId,
+        SourceAlias = AliasName(channelAliases, "SRC", sourceId),
+        TalkgroupId = talkgroupId,
+        TalkgroupAlias = AliasName(channelAliases, "TG", talkgroupId),
+        SpeakerChain = speakerChain,
+        CallType = callType,
+        Summary = summary,
+    };
+
+    private static string? AliasName(IReadOnlyList<RadioAlias> aliases, string kind, int? value) =>
+        value is { } v
+            ? aliases.FirstOrDefault(a => string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase) && a.Value == v)?.Name
+            : null;
 
     /// <summary>
     /// Assigns incident groups to geolocated incidents analyzed before grouping existed,

@@ -369,6 +369,47 @@ public class DatabaseTests : IDisposable
     };
 
     [Fact]
+    public async Task Insight_RelatedCallId_RoundTrips()
+    {
+        await _db.SaveTransmissionAsync(Tx("a", DateTime.UtcNow));
+        var insight = Incident("a", "alarm", "fire", null, null);
+        insight.RelatedCallId = "earlier";
+        insight.IncidentId = "earlier";
+        await _db.SaveInsightAsync(insight);
+
+        var got = await _db.GetInsightAsync("a");
+        Assert.Equal("earlier", got!.RelatedCallId);
+        Assert.Equal("earlier", got.IncidentId);
+    }
+
+    [Fact]
+    public async Task GetChannelHistory_SameChannelTranscribedAndInsideTheWindow()
+    {
+        var now = new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc);
+        await _db.SaveTransmissionAsync(Tx("in1", now.AddMinutes(-10)));
+        await _db.SaveTransmissionAsync(Tx("in2", now.AddMinutes(-2)));
+        await _db.SaveTransmissionAsync(Tx("old", now.AddMinutes(-20)));
+        await _db.SaveTransmissionAsync(Tx("blank", now.AddMinutes(-3), "  "));
+        await _db.SaveTransmissionAsync(Tx("none", now.AddMinutes(-4), null));
+        await _db.SaveTransmissionAsync(Tx("self", now));
+        await _db.SaveTransmissionAsync(Tx("later", now.AddMinutes(1)));
+        await _db.SaveTransmissionAsync(new CallLog("otherTag", now.AddMinutes(-1).ToString("o"), 154.0, "PD Dispatch", "", null, null, "x.raw", 3, "Unit 5 responding"));
+        await _db.SaveTransmissionAsync(new CallLog("otherFreq", now.AddMinutes(-1).ToString("o"), 154.01, "FD Dispatch", "", null, null, "x.raw", 3, "Unit 5 responding"));
+        await _db.SaveInsightAsync(Incident("in1", "fire", "fire"));
+
+        var rows = (await _db.GetChannelHistoryAsync("FD Dispatch", 154.0,
+            now.AddMinutes(-15).ToString("o"), now.ToString("o"), "self", 10)).ToList();
+
+        Assert.Equal(new[] { "in2", "in1" }, rows.Select(r => r.Id));
+        Assert.Equal("fire", rows[1].CallType);
+        Assert.Equal("s", rows[1].Summary);
+        Assert.Null(rows[0].CallType);
+
+        var limited = await _db.GetChannelHistoryAsync("FD Dispatch", 154.0, now.AddMinutes(-15).ToString("o"), now.ToString("o"), "self", 1);
+        Assert.Equal("in2", limited.Single().Id);
+    }
+
+    [Fact]
     public async Task Insight_SaveAndGet_RoundTrips()
     {
         await _db.SaveTransmissionAsync(Tx("a", DateTime.UtcNow));

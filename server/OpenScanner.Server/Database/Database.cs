@@ -99,6 +99,7 @@ public class Database : IDatabase
         try { conn.Execute("ALTER TABLE channels ADD COLUMN city TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: city column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN state TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: state column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: incidentId column already exists or failed"); }
+        try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: relatedCallId column already exists or failed"); }
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_insights_incident ON transmission_insights(incidentId);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the insights incident index"); }
 
         conn.Execute(@"
@@ -764,6 +765,21 @@ public class Database : IDatabase
             Since = sinceUtc,
             Until = untilUtc,
             ExcludeId = excludeTransmissionId,
+        });
+    }
+
+    /// <inheritdoc />
+    public async Task<IEnumerable<ChannelHistoryCall>> GetChannelHistoryAsync(string alphaTag, double frequency, string sinceUtc, string untilUtc, string excludeTransmissionId, int limit)
+    {
+        using var conn = GetConnection();
+        return await conn.QueryAsync<ChannelHistoryCall>(SqlLoader.GetSql("Insights/GetChannelHistory.sql"), new
+        {
+            AlphaTag = alphaTag,
+            Frequency = frequency,
+            Since = sinceUtc,
+            Until = untilUtc,
+            ExcludeId = excludeTransmissionId,
+            Limit = limit,
         });
     }
 

@@ -91,7 +91,9 @@ CREATE TABLE IF NOT EXISTS transmission_insights (
     lon REAL,
     -- Groups transmissions about the same incident (same service, same spot, close in
     -- time); the transmission id of the call that started the group.
-    incidentId TEXT
+    incidentId TEXT,
+    -- The earlier call this one continues, from /v2/transmission (one of the history ids sent).
+    relatedCallId TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_insights_calltype ON transmission_insights(callType);

@@ -724,9 +724,36 @@ public class TransmissionInsight
     public double? Lon { get; set; }
     /// <summary>
     /// Groups transmissions about the same incident: the transmission id of the call that
-    /// started the group. Null for routine chatter and incidents without a location.
+    /// started the group. Null for routine chatter and for incidents with neither a location
+    /// nor a related call in a group.
     /// </summary>
     public string? IncidentId { get; set; }
+    /// <summary>
+    /// The earlier call on the same channel that this one continues, as identified by the AI
+    /// server's <c>/v2/transmission</c> (always one of the history ids sent). Null under v1.
+    /// </summary>
+    public string? RelatedCallId { get; set; }
+    /// <summary>
+    /// Which call the location was spoken in: "transmission", "history" (inherited from the
+    /// related call) or null. Reported by <c>/v2/transmission</c>; not stored.
+    /// </summary>
+    public string? LocationSource { get; set; }
+}
+
+/// <summary>
+/// An earlier transcribed call on a channel, sent as context to <c>/v2/transmission</c>, with
+/// the call type and summary its own analysis stored (null when not analyzed yet).
+/// </summary>
+public class ChannelHistoryCall
+{
+    public string Id { get; set; } = string.Empty;
+    public string Timestamp { get; set; } = string.Empty;
+    public string? Transcription { get; set; }
+    public int? SourceID { get; set; }
+    public int? TargetID { get; set; }
+    public string? SpeakerChain { get; set; }
+    public string? CallType { get; set; }
+    public string? Summary { get; set; }
 }
 
 /// <summary>A geolocated incident saved before incident grouping existed.</summary>
