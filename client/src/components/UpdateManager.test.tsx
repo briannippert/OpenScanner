@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import UpdateManager from './UpdateManager';
+import { isAhead } from '../lib/versions';
 import type { UpdateStatus } from '../types';
 
 const fetchMock = vi.fn();
@@ -100,5 +101,47 @@ describe('UpdateManager — manual check', () => {
         await waitFor(() =>
             expect(screen.getByRole('button', { name: /Check now/ }).hasAttribute('disabled')).toBe(true),
         );
+    });
+});
+
+describe('UpdateManager — release channel', () => {
+    beforeEach(() => fetchMock.mockReset());
+
+    it('switches to beta and shows the beta release it found', async () => {
+        jsonOnce(status({ channel: 'stable', latestTag: 'v0.1.70' }));
+        renderDialog();
+        expect((await screen.findByRole('tab', { name: 'Stable' })).getAttribute('aria-selected')).toBe('true');
+
+        jsonOnce(status({
+            channel: 'beta', latestTag: 'v0.1.72', latestIsPrerelease: true, updateAvailable: true, state: 'available',
+        }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Beta' }));
+
+        await waitFor(() => {
+            const call = fetchMock.mock.calls.find(c => String(c[0]).includes('/api/update/channel'));
+            expect(call?.[1]?.method).toBe('POST');
+            expect(JSON.parse(String(call?.[1]?.body))).toEqual({ channel: 'beta' });
+        });
+        expect(await screen.findByText(/latest v0\.1\.72 \(beta\)/)).toBeDefined();
+        expect(screen.getByRole('tab', { name: 'Beta' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('button', { name: /Update to v0\.1\.72/ })).toBeDefined();
+    });
+
+    it('explains that a beta build waits for the next stable release', async () => {
+        jsonOnce(status({ channel: 'stable', currentVersion: '0.1.72', latestTag: 'v0.1.70' }));
+        renderDialog();
+        expect(await screen.findByText(/newer than the latest stable release/)).toBeDefined();
+    });
+
+    it('treats servers without release trains as stable', async () => {
+        jsonOnce(status({ latestTag: 'v0.1.70' }));
+        renderDialog();
+        expect((await screen.findByRole('tab', { name: 'Stable' })).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('compares versions numerically', () => {
+        expect(isAhead('0.1.72', 'v0.1.70')).toBe(true);
+        expect(isAhead('0.1.72+abc', 'v0.1.72')).toBe(false);
+        expect(isAhead('0.1.9', 'v0.1.10')).toBe(false);
     });
 });

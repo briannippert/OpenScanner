@@ -4,8 +4,10 @@ import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import FormDialog from './common/FormDialog';
+import SegmentedControl from './common/SegmentedControl';
+import { isAhead } from '../lib/versions';
 import { apiFetch, apiJson } from './common/apiBase';
-import type { UpdateStatus, UpdateState } from '../types';
+import type { UpdateChannel, UpdateStatus, UpdateState } from '../types';
 
 interface Props {
   open: boolean;
@@ -41,6 +43,7 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [restarted, setRestarted] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const logBoxRef = useRef<HTMLDivElement>(null);
 
   // Seed from the authoritative snapshot whenever the dialog opens.
@@ -98,10 +101,26 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
     }
   }, []);
 
+  // Switching trains saves the choice and checks the new train; the reply is the fresh snapshot.
+  const changeChannel = useCallback(async (channel: UpdateChannel) => {
+    setSwitching(true);
+    try {
+      const s = await apiJson<UpdateStatus>('/api/update/channel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel }),
+      });
+      if (s) setStatus(s);
+    } finally {
+      setSwitching(false);
+    }
+  }, []);
+
+  const channel: UpdateChannel = status?.channel ?? 'stable';
   const failed = state === 'failed';
   const updating = state === 'updating';
   const available = status?.updateAvailable ?? false;
-  const busyChecking = checking || state === 'checking';
+  const busyChecking = checking || switching || state === 'checking';
 
   const actionButton = (() => {
     if (state === 'success') {
@@ -144,6 +163,28 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
         </>
       }
     >
+      {/* Release train */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 2 }}>
+        <SegmentedControl<UpdateChannel>
+          aria-label="Release channel"
+          size="small"
+          value={channel}
+          onChange={(next) => { if (next !== channel && !updating && !switching) void changeChannel(next); }}
+          segments={[{ value: 'stable', label: 'Stable' }, { value: 'beta', label: 'Beta' }]}
+        />
+        <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 240px' }}>
+          {channel === 'beta'
+            ? 'Beta gets each new release first, before it is approved for stable.'
+            : 'Stable gets releases once they have been tested on beta.'}
+        </Typography>
+      </Box>
+      {channel === 'stable' && !available && status?.latestTag && status.currentVersion
+        && isAhead(status.currentVersion, status.latestTag) && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          You are on a beta build newer than the latest stable release. You will move to stable with the next stable release.
+        </Alert>
+      )}
+
       {/* Version summary */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
         <Chip
@@ -157,7 +198,7 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
             <Chip
               size="small"
               color={available ? 'warning' : 'default'}
-              label={`latest ${status.latestTag}`}
+              label={`latest ${status.latestTag}${status.latestIsPrerelease ? ' (beta)' : ''}`}
               sx={{ fontFamily: MONO }}
             />
           </>

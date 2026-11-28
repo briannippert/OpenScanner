@@ -285,10 +285,17 @@ export interface AliasCandidate {
 
 export type UpdateState = 'idle' | 'checking' | 'available' | 'updating' | 'success' | 'failed';
 
+/** Release train: stable follows promoted releases, beta gets each main build first. */
+export type UpdateChannel = 'stable' | 'beta';
+
 export interface UpdateStatus {
     state: UpdateState;
     currentVersion: string;
     currentCommit: string;
+    /** Missing from servers that predate release trains, which are always stable. */
+    channel?: UpdateChannel;
+    /** The latest release on the train is a beta not yet promoted to stable. */
+    latestIsPrerelease?: boolean;
     latestTag?: string;
     latestName?: string;
     releaseNotes?: string;

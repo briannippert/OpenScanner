@@ -22,4 +22,11 @@ public interface IUpdateService
     /// Returns false if an update is already in progress.
     /// </summary>
     bool TryStartUpdate();
+
+    /// <summary>
+    /// Switches the release train ("stable" or "beta"; anything else is stable), saves it, and
+    /// checks that train right away. Never downgrades: a device on a beta build that is newer
+    /// than the latest stable stays put until a newer stable release comes out.
+    /// </summary>
+    Task<UpdateStatus> SetChannelAsync(string channel);
 }
