@@ -17,6 +17,12 @@ namespace OpenScanner.Server.Services;
 /// <c>apply_update.sh</c>, which runs detached, swaps the app directory and restarts
 /// the systemd unit. Progress streams to clients over the control WebSocket as
 /// <c>UPDATE_PROGRESS</c>, and a snapshot is available via <see cref="GetStatus"/>.
+///
+/// Two release trains: <b>stable</b> follows GitHub's <c>releases/latest</c>, and <b>beta</b>
+/// follows the newest release built from main, pre-release or not. The release workflow
+/// publishes every main build as a pre-release (beta) and promotes it to stable after an
+/// approval, so beta devices get each build first and stable devices only get promoted ones.
+/// The train is the <c>UpdateChannel</c> setting.
 /// </summary>
 public class UpdateService : IUpdateService, IHostedService
 {
@@ -26,6 +32,11 @@ public class UpdateService : IUpdateService, IHostedService
     /// <summary>Top-level directory inside every release tarball.</summary>
     private const string ArchiveRoot = "openscanner";
     private const int MaxLogLines = 2000;
+
+    /// <summary>The setting that picks the release train: "stable" (default) or "beta".</summary>
+    public const string ChannelSetting = "UpdateChannel";
+    public const string StableChannel = "stable";
+    public const string BetaChannel = "beta";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(30);
 
@@ -33,7 +44,9 @@ public class UpdateService : IUpdateService, IHostedService
     private readonly WebSocketBroadcaster _broadcaster;
     private readonly ISupportService _support;
     private readonly IHttpClientFactory _httpFactory;
+    private readonly IDatabase _db;
     private readonly string _latestReleaseUrl;
+    private readonly string _releasesUrl;
 
     private readonly object _lock = new();
     private readonly List<string> _log = new();
@@ -48,6 +61,7 @@ public class UpdateService : IUpdateService, IHostedService
     private ReleaseInfo? _latest;
     private bool _updateAvailable;
     private string? _lastCheckedUtc;
+    private string _channel = StableChannel;
 
     private CancellationTokenSource? _periodicCts;
 
@@ -56,22 +70,50 @@ public class UpdateService : IUpdateService, IHostedService
         WebSocketBroadcaster broadcaster,
         ISupportService support,
         IHttpClientFactory httpFactory,
-        IConfiguration config)
+        IConfiguration config,
+        IDatabase db)
     {
         _logger = logger;
         _broadcaster = broadcaster;
         _support = support;
         _httpFactory = httpFactory;
+        _db = db;
         // Overridable so a fork or mirror can point devices at its own releases.
         var configured = config["Update:LatestReleaseUrl"];
         _latestReleaseUrl = string.IsNullOrWhiteSpace(configured)
             ? $"https://api.github.com/repos/{RepoSlug}/releases/latest"
             : configured;
+        var releases = config["Update:ReleasesUrl"];
+        _releasesUrl = string.IsNullOrWhiteSpace(releases)
+            ? $"https://api.github.com/repos/{RepoSlug}/releases?per_page=30"
+            : releases;
     }
 
     /// <summary>A GitHub release and its downloadable assets (name → URL).</summary>
     internal sealed record ReleaseInfo(
-        string? Tag, string? Name, string? Notes, string? Url, IReadOnlyDictionary<string, string> Assets);
+        string? Tag, string? Name, string? Notes, string? Url, IReadOnlyDictionary<string, string> Assets,
+        bool Prerelease = false, bool Draft = false);
+
+    /// <summary>"beta" or "stable"; anything else (including unset) is stable.</summary>
+    internal static string NormalizeChannel(string? channel) =>
+        string.Equals(channel?.Trim(), BetaChannel, StringComparison.OrdinalIgnoreCase) ? BetaChannel : StableChannel;
+
+    /// <summary>
+    /// The newest release on the beta train: any published release built from main, whether
+    /// it is still a pre-release or already promoted to stable. Drafts are skipped, and so are
+    /// tags with a SemVer pre-release suffix (<c>v0.1.80-g1a2b3c4</c>): those are test runs of the
+    /// release workflow from other branches. Null when there is none.
+    /// </summary>
+    internal static ReleaseInfo? PickBetaRelease(IEnumerable<ReleaseInfo> releases)
+    {
+        ReleaseInfo? best = null;
+        foreach (var r in releases)
+        {
+            if (r.Draft || string.IsNullOrWhiteSpace(r.Tag) || r.Tag.Contains('-')) continue;
+            if (best == null || IsNewerRelease(best.Tag, r.Tag)) best = r;
+        }
+        return best;
+    }
 
     // MARK: - Pure helpers
 
@@ -142,7 +184,20 @@ public class UpdateService : IUpdateService, IHostedService
     internal static ReleaseInfo ParseRelease(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
+        return ParseRelease(doc.RootElement);
+    }
+
+    /// <summary>Parses the GitHub "list releases" response.</summary>
+    internal static IReadOnlyList<ReleaseInfo> ParseReleases(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return Array.Empty<ReleaseInfo>();
+        return doc.RootElement.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(ParseRelease).ToList();
+    }
+
+    private static ReleaseInfo ParseRelease(JsonElement root)
+    {
+        bool Bool(string prop) => root.TryGetProperty(prop, out var e) && e.ValueKind == JsonValueKind.True;
         string? Str(string prop) => root.TryGetProperty(prop, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
 
         var assets = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -155,7 +210,7 @@ public class UpdateService : IUpdateService, IHostedService
                 if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(url)) assets[name!] = url!;
             }
         }
-        return new ReleaseInfo(Str("tag_name"), Str("name"), Str("body"), Str("html_url"), assets);
+        return new ReleaseInfo(Str("tag_name"), Str("name"), Str("body"), Str("html_url"), assets, Bool("prerelease"), Bool("draft"));
     }
 
     // MARK: - IHostedService (periodic availability check)
@@ -166,6 +221,9 @@ public class UpdateService : IUpdateService, IHostedService
         var ct = _periodicCts.Token;
         _ = Task.Run(async () =>
         {
+            // So the status shows the saved train before the first check runs.
+            var channel = await GetChannelAsync();
+            lock (_lock) _channel = channel;
             try { await Task.Delay(TimeSpan.FromSeconds(10), ct); } catch { return; }
             while (!ct.IsCancellationRequested)
             {
@@ -194,7 +252,9 @@ public class UpdateService : IUpdateService, IHostedService
                 State = _state.ToString().ToLowerInvariant(),
                 CurrentVersion = _currentVersion,
                 CurrentCommit = _currentCommit,
+                Channel = _channel,
                 LatestTag = _latest?.Tag,
+                LatestIsPrerelease = _latest?.Prerelease ?? false,
                 LatestName = _latest?.Name ?? _latest?.Tag,
                 ReleaseNotes = _latest?.Notes,
                 ReleaseUrl = _latest?.Url,
@@ -218,10 +278,12 @@ public class UpdateService : IUpdateService, IHostedService
         var verInfo = _support.GetVersionInfo();
         var currentVersion = verInfo.GetValueOrDefault("Version", "");
         var currentCommit = verInfo.GetValueOrDefault("Commit", "");
+        var channel = await GetChannelAsync();
+        lock (_lock) _channel = channel;
 
         try
         {
-            var release = await FetchLatestReleaseAsync();
+            var release = await FetchLatestReleaseAsync(channel);
 
             // A release is only installable here if it ships an artifact for this
             // machine. Source checkouts have nothing to compare against but the
@@ -298,7 +360,7 @@ public class UpdateService : IUpdateService, IHostedService
             // Always re-read the release so we never install from a stale asset list.
             Emit("start", "Checking for the latest release…");
             ReleaseInfo release;
-            try { release = await FetchLatestReleaseAsync(); }
+            try { release = await FetchLatestReleaseAsync(await GetChannelAsync()); }
             catch (Exception ex) { Fail($"Could not reach GitHub: {ex.Message}"); return; }
             lock (_lock) { _latest = release; }
 
@@ -462,16 +524,39 @@ public class UpdateService : IUpdateService, IHostedService
         return http;
     }
 
-    private async Task<ReleaseInfo> FetchLatestReleaseAsync()
+    public async Task<UpdateStatus> SetChannelAsync(string channel)
+    {
+        var normalized = NormalizeChannel(channel);
+        await _db.SetSettingAsync(ChannelSetting, normalized);
+        lock (_lock) _channel = normalized;
+        _logger.LogInformation("Update channel set to {Channel}", normalized);
+        return await CheckAsync(force: true);
+    }
+
+    private async Task<string> GetChannelAsync()
+    {
+        try { return NormalizeChannel(await _db.GetSettingAsync(ChannelSetting)); }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not read the update channel; using stable");
+            return StableChannel;
+        }
+    }
+
+    private async Task<ReleaseInfo> FetchLatestReleaseAsync(string channel)
     {
         var http = CreateHttpClient(TimeSpan.FromSeconds(15));
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-        var resp = await http.GetAsync(_latestReleaseUrl);
+        var beta = channel == BetaChannel;
+        var resp = await http.GetAsync(beta ? _releasesUrl : _latestReleaseUrl);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException($"GitHub returned {(int)resp.StatusCode}");
 
-        return ParseRelease(await resp.Content.ReadAsStringAsync());
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!beta) return ParseRelease(body);
+        return PickBetaRelease(ParseReleases(body))
+            ?? throw new InvalidOperationException("GitHub lists no beta release");
     }
 
     private static bool HasSystemd()

@@ -29,6 +29,24 @@ public class UpdateController : ControllerBase
     [ProducesResponseType(typeof(UpdateStatus), StatusCodes.Status200OK)]
     public async Task<IActionResult> Check() => Ok(await _update.CheckAsync(force: true));
 
+    /// <summary>The release train to switch to.</summary>
+    public record ChannelRequest(string Channel);
+
+    /// <summary>
+    /// Switches the release train to "stable" or "beta" and returns the snapshot after checking
+    /// that train. 400 for any other value.
+    /// </summary>
+    [HttpPost("channel")]
+    [ProducesResponseType(typeof(UpdateStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetChannel([FromBody] ChannelRequest request)
+    {
+        var channel = request?.Channel?.Trim().ToLowerInvariant();
+        if (channel is not ("stable" or "beta"))
+            return BadRequest(new { message = "channel must be \"stable\" or \"beta\"." });
+        return Ok(await _update.SetChannelAsync(channel));
+    }
+
     /// <summary>
     /// Starts an update in the background. Returns 202 Accepted, or 409 Conflict if an
     /// update is already running.

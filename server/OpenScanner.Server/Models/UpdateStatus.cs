@@ -35,6 +35,12 @@ public record UpdateStatus
     /// <summary>Git commit the running build was produced from.</summary>
     public string CurrentCommit { get; init; } = "";
 
+    /// <summary>The release train this device follows: "stable" or "beta".</summary>
+    public string Channel { get; init; } = "stable";
+
+    /// <summary>True when the latest release on the train is a beta not yet promoted to stable.</summary>
+    public bool LatestIsPrerelease { get; init; }
+
     /// <summary>Tag of the latest GitHub release, if a check has run.</summary>
     public string? LatestTag { get; init; }
 

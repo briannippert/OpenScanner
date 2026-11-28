@@ -1,4 +1,9 @@
+using System.Net;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
 using Xunit;
 
@@ -102,5 +107,121 @@ public class UpdateServiceTests
 
         Assert.Equal("v0.1.271", release.Tag);
         Assert.Empty(release.Assets);
+    }
+
+    // ---- Release trains ----
+
+    private static UpdateService.ReleaseInfo Rel(string tag, bool prerelease = false, bool draft = false) =>
+        new(tag, null, null, null, new Dictionary<string, string>(), prerelease, draft);
+
+    [Theory]
+    [InlineData("beta", "beta")]
+    [InlineData(" BETA ", "beta")]
+    [InlineData("stable", "stable")]
+    [InlineData(null, "stable")]
+    [InlineData("nightly", "stable")]
+    public void NormalizeChannel_AnythingButBetaIsStable(string? channel, string expected) =>
+        Assert.Equal(expected, UpdateService.NormalizeChannel(channel));
+
+    [Fact]
+    public void PickBetaRelease_TakesTheNewestMainBuildPromotedOrNot()
+    {
+        var picked = UpdateService.PickBetaRelease(new[]
+        {
+            Rel("v0.1.300"),                          // stable
+            Rel("v0.1.302", prerelease: true),        // beta, not promoted yet
+            Rel("v0.1.301"),
+            Rel("v0.1.303-g1a2b3c4", prerelease: true), // a test run from another branch
+            Rel("v0.1.304", draft: true),
+        });
+        Assert.Equal("v0.1.302", picked!.Tag);
+
+        // Once the beta is promoted, the beta train keeps following it.
+        Assert.Equal("v0.1.302", UpdateService.PickBetaRelease(new[] { Rel("v0.1.302"), Rel("v0.1.301") })!.Tag);
+        Assert.Null(UpdateService.PickBetaRelease(new[] { Rel("v0.1.303-gabc", prerelease: true) }));
+    }
+
+    [Fact]
+    public void ParseReleases_ReadsThePrereleaseAndDraftFlags()
+    {
+        var releases = UpdateService.ParseReleases("""
+            [{ "tag_name": "v0.1.302", "prerelease": true, "draft": false, "assets": [] },
+             { "tag_name": "v0.1.301", "prerelease": false, "assets": [] }]
+            """);
+        Assert.Equal(2, releases.Count);
+        Assert.True(releases[0].Prerelease);
+        Assert.False(releases[1].Prerelease);
+        Assert.False(releases[1].Draft);
+        Assert.Empty(UpdateService.ParseReleases("{}"));
+    }
+
+    private sealed class GitHubHandler : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+            var body = path.EndsWith("/releases/latest")
+                ? """{ "tag_name": "v0.1.300", "prerelease": false, "assets": [] }"""
+                : """[{ "tag_name": "v0.1.302", "prerelease": true, "assets": [] }, { "tag_name": "v0.1.300", "assets": [] }]""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
+    }
+
+    private static UpdateService CreateService(GitHubHandler handler, Dictionary<string, string?> settings)
+    {
+        var db = new Mock<IDatabase>();
+        db.Setup(d => d.GetSettingAsync(It.IsAny<string>())).ReturnsAsync((string k) => settings.GetValueOrDefault(k));
+        db.Setup(d => d.SetSettingAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback<string, string>((k, v) => settings[k] = v).Returns(Task.CompletedTask);
+        var support = new Mock<ISupportService>();
+        support.Setup(s => s.GetVersionInfo()).Returns(new Dictionary<string, string> { ["Version"] = "0.1.299", ["Commit"] = "abc" });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(handler, disposeHandler: false));
+        var broadcaster = new WebSocketBroadcaster(Mock.Of<IRadioSource>(), NullLogger<WebSocketBroadcaster>.Instance);
+        return new UpdateService(NullLogger<UpdateService>.Instance, broadcaster, support.Object, factory.Object,
+            new ConfigurationBuilder().Build(), db.Object);
+    }
+
+    [Fact]
+    public async Task Check_StableFollowsReleasesLatest()
+    {
+        var handler = new GitHubHandler();
+        var status = await CreateService(handler, new()).CheckAsync(force: true);
+
+        Assert.Equal("stable", status.Channel);
+        Assert.Equal("v0.1.300", status.LatestTag);
+        Assert.False(status.LatestIsPrerelease);
+        Assert.Equal("/repos/briannippert/OpenScanner/releases/latest", Assert.Single(handler.Paths));
+    }
+
+    [Fact]
+    public async Task Check_BetaFollowsTheNewestPrerelease()
+    {
+        var handler = new GitHubHandler();
+        var status = await CreateService(handler, new() { ["UpdateChannel"] = "beta" }).CheckAsync(force: true);
+
+        Assert.Equal("beta", status.Channel);
+        Assert.Equal("v0.1.302", status.LatestTag);
+        Assert.True(status.LatestIsPrerelease);
+        Assert.Equal("/repos/briannippert/OpenScanner/releases", Assert.Single(handler.Paths));
+    }
+
+    [Fact]
+    public async Task SetChannel_SavesItAndChecksThatTrain()
+    {
+        var handler = new GitHubHandler();
+        var settings = new Dictionary<string, string?>();
+        var service = CreateService(handler, settings);
+
+        var status = await service.SetChannelAsync("beta");
+        Assert.Equal("beta", settings["UpdateChannel"]);
+        Assert.Equal("v0.1.302", status.LatestTag);
+
+        status = await service.SetChannelAsync("stable");
+        Assert.Equal("stable", settings["UpdateChannel"]);
+        Assert.Equal("v0.1.300", status.LatestTag);
+        Assert.Equal("stable", service.GetStatus().Channel);
     }
 }

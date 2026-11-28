@@ -11,6 +11,15 @@ OpenScanner downloads the release, verifies its SHA-256 checksum, swaps it in an
 
 You can open **Software Update** at any time and check for a release on demand; OpenScanner also checks every 30 minutes.
 
+## Stable and beta
+
+**Software Update** has a **Stable / Beta** switch.
+
+- **Stable** (the default) installs releases once they have been tried on beta and approved.
+- **Beta** installs each new release as soon as it is built, before it reaches stable.
+
+Switching to beta offers the newest beta right away. Switching back to stable never downgrades: a device on a beta that is newer than the latest stable release stays on it and moves to the next stable release when one comes out. The installer below always installs the latest stable release.
+
 !!! success "Failed updates roll back"
     If the new version does not start cleanly, the previous version is restored automatically. Your recordings, database and settings are never part of the swap.
 

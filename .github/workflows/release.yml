@@ -4,18 +4,21 @@ name: Release
 # that install.sh and the in-app updater install, and publishes them as a GitHub
 # release tagged v<version> (version comes from Nerdbank.GitVersioning).
 #
-# Run it from main for a real release. Run from any other branch and the result
-# is marked as a pre-release, which devices ignore (they follow releases/latest),
-# so the pipeline can be tried out safely.
+# Two release trains:
+#   1. Beta: every run from main is published as a GitHub pre-release. Devices on
+#      the beta train (Software Update → Beta) pick it up right away.
+#   2. Stable: the "Promote to stable" job waits for approval on the `stable`
+#      environment, then marks that same release as the latest full release. Stable
+#      devices and install.sh follow releases/latest, so they only see it now.
+#
+# Run from any other branch and the result is a pre-release with a -g<commit>
+# suffix (e.g. v0.1.80-g1a2b3c4). Neither train installs those and they are never
+# promoted, so the pipeline can be tried out safely.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: release
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -64,11 +67,18 @@ jobs:
           retention-days: 7
 
   release:
-    name: Publish Release
+    name: Publish beta
     needs: build
     runs-on: ubuntu-latest
+    # One publish at a time. Promotion is a separate job so a release waiting for
+    # approval never holds up the next beta.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.nbgv.outputs.VERSION }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -105,10 +115,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.nbgv.outputs.VERSION }}
         run: |
-          flags=()
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then flags+=(--prerelease); fi
-          # gh uploads the assets to a draft and only then publishes, so
-          # releases/latest never points at a release without its artifacts.
+          # Always a pre-release: from main it is the beta, promoted to stable by
+          # the job below. --latest=false keeps releases/latest on the current stable.
+          # gh uploads the assets to a draft and only then publishes, so no train
+          # ever sees a release without its artifacts.
           gh release create "v$VERSION" \
             dist/openscanner-linux-x64.tar.gz \
             dist/openscanner-linux-arm64.tar.gz \
@@ -117,4 +127,31 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Release $VERSION" \
             --generate-notes \
-            "${flags[@]}"
+            --prerelease \
+            --latest=false
+
+  promote:
+    name: Promote to stable
+    needs: release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment (Settings → Environments → stable)
+    # so the job waits for approval. Without them it promotes straight away.
+    environment:
+      name: stable
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ needs.release.outputs.version }}
+    # A newer beta's promotion replaces one still waiting, so an older release can
+    # never be promoted over a newer one.
+    concurrency:
+      group: release-promote
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    steps:
+      - name: Mark the release as stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          echo "v$VERSION is now the latest stable release." >> "$GITHUB_STEP_SUMMARY"
