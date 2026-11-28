@@ -65,7 +65,7 @@ public class RtlDevice : ISdrWorker
     private CancellationTokenSource? _sessionTimeoutCts;
     private CancellationTokenSource? _decodeCts;
     private IDecoder? _currentDecoder;
-    private CancellationTokenSource? _activityTimeoutCts;
+    private readonly ActivityTimer _activityTimeout = new();
     private DateTime _lastActivityReset = DateTime.MinValue;
 
     private FileStream? _iqDumpStream;
@@ -82,7 +82,7 @@ public class RtlDevice : ISdrWorker
 
     // Parallel FastScan mode
     private List<ChannelPipeline>? _parallelPipelines;
-    private readonly ConcurrentDictionary<double, CancellationTokenSource> _parallelActivityTimeouts = new();
+    private readonly ConcurrentDictionary<double, ActivityTimer> _parallelActivityTimeouts = new();
     // Per-channel throttle for the audio-driven activity-timeout reset (mirrors
     // the single-channel _lastActivityReset throttle) to avoid task churn.
     private readonly ConcurrentDictionary<double, DateTime> _parallelLastAudioReset = new();
@@ -1088,6 +1088,9 @@ public class RtlDevice : ISdrWorker
     {
         _logger.LogInformation($"[Parallel] Activity ended on {channel.AlphaTag}");
 
+        // The recording is ending now, so its pending timeout must not fire into the next one.
+        if (_parallelActivityTimeouts.TryGetValue(channel.Frequency, out var timer))
+            timer.Cancel();
         _parallelLastTones.TryRemove(channel.Frequency, out var lastTone);
         _recordingService.StopParallelRecording(channel.Frequency, lastTone);
 
@@ -1096,28 +1099,19 @@ public class RtlDevice : ISdrWorker
 
     /// <summary>
     /// Reset the per-channel activity timeout. After 2s of no new activity events,
-    /// stop recording for that channel.
+    /// stop recording for that channel. Called concurrently from the decoder's audio and
+    /// metadata readers; <see cref="ActivityTimer"/> keeps only the latest arm live.
     /// </summary>
     private void ResetParallelActivityTimeout(Channel channel)
     {
-        // Cancel existing timeout for this channel
-        if (_parallelActivityTimeouts.TryRemove(channel.Frequency, out var oldCts))
-            oldCts.Cancel();
-
-        var cts = new CancellationTokenSource();
-        _parallelActivityTimeouts[channel.Frequency] = cts;
-
-        Task.Delay(2000, cts.Token).ContinueWith(t =>
+        var timer = _parallelActivityTimeouts.GetOrAdd(channel.Frequency, _ => new ActivityTimer());
+        timer.Arm(ActivityTimeoutMs, () =>
         {
-            if (!t.IsCanceled)
-            {
-                _logger.LogInformation($"[Parallel] Activity timeout on {channel.AlphaTag}");
-                _parallelLastTones.TryRemove(channel.Frequency, out var lastTone);
-                _recordingService.StopParallelRecording(channel.Frequency, lastTone);
-                _parallelActivityTimeouts.TryRemove(channel.Frequency, out _);
+            _logger.LogInformation($"[Parallel] Activity timeout on {channel.AlphaTag}");
+            _parallelLastTones.TryRemove(channel.Frequency, out var lastTone);
+            _recordingService.StopParallelRecording(channel.Frequency, lastTone);
 
-                UpdateParallelState();
-            }
+            UpdateParallelState();
         });
     }
 
@@ -1539,6 +1533,9 @@ public class RtlDevice : ISdrWorker
     private void StopDecoding()
     {
         _decodeCts?.Cancel();
+        // The recording is stopped here, so its pending stop timer must not fire into the next
+        // channel's recording.
+        _activityTimeout.Cancel();
         if (_state.CurrentChannel != null)
         {
             _recordingService.StopParallelRecording(_state.CurrentChannel.Frequency, _lastDetectedTone);
@@ -1657,10 +1654,6 @@ public class RtlDevice : ISdrWorker
     // — i.e. from when the tone actually ends — not from when it was detected.
     private void ScheduleStopTimeout()
     {
-        _activityTimeoutCts?.Cancel();
-        _activityTimeoutCts = new CancellationTokenSource();
-        var token = _activityTimeoutCts.Token;
-
         if (!_manualOverride)
         {
             RestartSessionTimeout(5000); // 5s hang time
@@ -1669,19 +1662,18 @@ public class RtlDevice : ISdrWorker
         bool withinToneHold = _lastDetectedTone != null;
         int stopDelayMs = withinToneHold ? ToneHoldMs : ActivityTimeoutMs;
 
-        Task.Delay(stopDelayMs, token).ContinueWith(t =>
+        // Armed from the decoder audio callback, HandleActivity and the tone detector at once;
+        // ActivityTimer guarantees a superseded arm can't fire and cut the recording early.
+        _activityTimeout.Arm(stopDelayMs, () =>
         {
-            if (!t.IsCanceled)
+            if (_state.CurrentChannel != null)
             {
-                if (_state.CurrentChannel != null)
-                {
-                    _recordingService.StopParallelRecording(_state.CurrentChannel.Frequency, _lastDetectedTone);
-                    // Clear the detected tone so it doesn't bleed onto the next transmission.
-                    _lastDetectedTone = null;
-                }
-
-                if (_manualOverride) UpdateState(_state with { Status = "MONITORING" });
+                _recordingService.StopParallelRecording(_state.CurrentChannel.Frequency, _lastDetectedTone);
+                // Clear the detected tone so it doesn't bleed onto the next transmission.
+                _lastDetectedTone = null;
             }
+
+            if (_manualOverride) UpdateState(_state with { Status = "MONITORING" });
         });
     }
 
