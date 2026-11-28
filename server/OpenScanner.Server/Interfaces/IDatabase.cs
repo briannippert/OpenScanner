@@ -324,6 +324,14 @@ public interface IDatabase
     Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(string? service, double lat, double lon, double boxDegrees, string sinceUtc, string untilUtc, string excludeTransmissionId);
 
     /// <summary>
+    /// Up to <paramref name="limit"/> transcribed calls on one channel (same alpha tag, frequency
+    /// within 0.0005 MHz) with a timestamp in [<paramref name="sinceUtc"/>, <paramref name="untilUtc"/>)
+    /// (round-trip UTC), excluding <paramref name="excludeTransmissionId"/>, newest first, with
+    /// any stored call type and summary.
+    /// </summary>
+    Task<IEnumerable<ChannelHistoryCall>> GetChannelHistoryAsync(string alphaTag, double frequency, string sinceUtc, string untilUtc, string excludeTransmissionId, int limit);
+
+    /// <summary>
     /// Geolocated incidents saved before incident grouping existed (null incident id),
     /// oldest first.
     /// </summary>

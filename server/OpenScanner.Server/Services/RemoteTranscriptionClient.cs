@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Models;
@@ -10,6 +11,26 @@ namespace OpenScanner.Server.Services;
 
 /// <summary>A model advertised by a remote OpenScanner.WhisperServer.</summary>
 public record RemoteModel(string Id, string Label);
+
+/// <summary>
+/// One call in a <c>/v2/transmission</c> request: the call being analyzed, or an earlier call
+/// on the same channel sent as history (which also carries <see cref="Id"/> and any stored
+/// <see cref="CallType"/>/<see cref="Summary"/>).
+/// </summary>
+public sealed record TransmissionV2Call
+{
+    public string? Id { get; init; }
+    public string Text { get; init; } = string.Empty;
+    /// <summary>ISO 8601; normalized to round-trip UTC when sent.</summary>
+    public string? Timestamp { get; init; }
+    public int? SourceId { get; init; }
+    public string? SourceAlias { get; init; }
+    public int? TalkgroupId { get; init; }
+    public string? TalkgroupAlias { get; init; }
+    public string? SpeakerChain { get; init; }
+    public string? CallType { get; init; }
+    public string? Summary { get; init; }
+}
 
 /// <summary>
 /// Talks to a remote <c>OpenScanner.WhisperServer</c> over HTTP so transcription can be
@@ -146,8 +167,14 @@ public class RemoteTranscriptionClient
     /// <summary>The server accepts at most this many characters of text.</summary>
     public const int MaxTransmissionTextLength = 2000;
 
+    /// <summary><c>/v2/transmission</c> limits; breaking one gets a 400, so requests are trimmed to fit.</summary>
+    public const int MaxHistoryItems = 10;
+    public const int MaxHistoryTextLength = 6000;
+    public const int MaxShortFieldLength = 100;
+    public const int MaxSummaryLength = 500;
+
     private static readonly TimeSpan CapabilityCacheTtl = TimeSpan.FromMinutes(5);
-    private readonly ConcurrentDictionary<string, (bool Supported, DateTime CheckedUtc)> _capabilityCache = new();
+    private readonly ConcurrentDictionary<string, (bool V1, bool V2, DateTime CheckedUtc)> _capabilityCache = new();
 
     /// <summary>
     /// Whether the server at <paramref name="url"/> offers AI call analysis, detected by
@@ -155,15 +182,25 @@ public class RemoteTranscriptionClient
     /// (<c>/swagger/v1/swagger.json</c>). Cached per URL for a few minutes; any failure
     /// counts as unsupported.
     /// </summary>
-    public async Task<bool> HasTransmissionRouteAsync(string url, CancellationToken ct = default)
+    public async Task<bool> HasTransmissionRouteAsync(string url, CancellationToken ct = default) =>
+        (await ProbeTransmissionRoutesAsync(url, ct)).V1;
+
+    /// <summary>
+    /// Whether the server at <paramref name="url"/> offers <c>POST /v2/transmission</c>
+    /// (analysis with call history). Same probe and cache as <see cref="HasTransmissionRouteAsync"/>.
+    /// </summary>
+    public async Task<bool> HasTransmissionV2RouteAsync(string url, CancellationToken ct = default) =>
+        (await ProbeTransmissionRoutesAsync(url, ct)).V2;
+
+    private async Task<(bool V1, bool V2)> ProbeTransmissionRoutesAsync(string url, CancellationToken ct)
     {
         var baseUrl = Normalize(url);
         if (_capabilityCache.TryGetValue(baseUrl, out var cached) && DateTime.UtcNow - cached.CheckedUtc < CapabilityCacheTtl)
         {
-            return cached.Supported;
+            return (cached.V1, cached.V2);
         }
 
-        var supported = false;
+        bool v1 = false, v2 = false;
         try
         {
             var client = _httpClientFactory.CreateClient();
@@ -172,10 +209,12 @@ public class RemoteTranscriptionClient
             if (resp.IsSuccessStatusCode)
             {
                 var json = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-                supported = json.ValueKind == JsonValueKind.Object
-                    && json.TryGetProperty("paths", out var paths) && paths.ValueKind == JsonValueKind.Object
-                    && paths.TryGetProperty("/transmission", out var route) && route.ValueKind == JsonValueKind.Object
-                    && route.TryGetProperty("post", out _);
+                if (json.ValueKind == JsonValueKind.Object
+                    && json.TryGetProperty("paths", out var paths) && paths.ValueKind == JsonValueKind.Object)
+                {
+                    v1 = HasPost(paths, "/transmission");
+                    v2 = HasPost(paths, "/v2/transmission");
+                }
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -187,9 +226,12 @@ public class RemoteTranscriptionClient
             _logger.LogDebug(ex, "Capability probe failed for {Url}", SafeForLog(baseUrl));
         }
 
-        _capabilityCache[baseUrl] = (supported, DateTime.UtcNow);
-        return supported;
+        _capabilityCache[baseUrl] = (v1, v2, DateTime.UtcNow);
+        return (v1, v2);
     }
+
+    private static bool HasPost(JsonElement paths, string route) =>
+        paths.TryGetProperty(route, out var r) && r.ValueKind == JsonValueKind.Object && r.TryGetProperty("post", out _);
 
     /// <summary>
     /// Sends a transcript to the configured server's <c>/transmission</c> endpoint. Returns
@@ -238,7 +280,155 @@ public class RemoteTranscriptionClient
         }
     }
 
-    /// <summary>Maps a <c>/transmission</c> response to an insight. <c>{}</c> is routine chatter.</summary>
+    /// <summary>
+    /// Sends the call to <c>/v2/transmission</c> with earlier calls on the channel as context.
+    /// Same contract as <see cref="ExtractTransmissionAsync"/>; the insight also carries
+    /// <see cref="TransmissionInsight.RelatedCallId"/> (only ever one of the history ids sent)
+    /// and <see cref="TransmissionInsight.LocationSource"/>. <paramref name="history"/> is
+    /// oldest first; it is trimmed to the server's limits rather than risk a 400.
+    /// </summary>
+    public async Task<TransmissionInsight?> ExtractTransmissionV2Async(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default)
+    {
+        var baseUrl = await GetConfiguredUrlAsync();
+        if (baseUrl == null) return null;
+
+        var request = BuildTransmissionV2Request(current, history, service, defaultCity, defaultState);
+        if (request == null) return null;
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync($"{baseUrl}/v2/transmission", content, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning("Transmission v2 analysis failed (HTTP {Code}): {Body}", (int)resp.StatusCode, err);
+                return null;
+            }
+
+            var json = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            var insight = ParseTransmission(json);
+
+            // Only trust a link to a call we actually sent.
+            var sentIds = (request["history"] as JsonArray)?
+                .Select(h => h?["id"]?.GetValue<string>())
+                .Where(id => id != null)
+                .ToHashSet() ?? new HashSet<string?>();
+            if (insight.RelatedCallId != null && !sentIds.Contains(insight.RelatedCallId)) insight.RelatedCallId = null;
+            return insight;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error calling transmission v2 analysis at {Url}", SafeForLog(baseUrl));
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Builds a <c>/v2/transmission</c> body that satisfies the server's limits: texts trimmed to
+    /// 2,000 characters, at most 10 history calls and 6,000 characters of history text (the
+    /// oldest are dropped first), short fields to 100 and summaries to 500 characters, control
+    /// characters removed, and no history call later than the current one. Returns null when
+    /// the current call has no text.
+    /// </summary>
+    internal static JsonObject? BuildTransmissionV2Request(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity, string? defaultState)
+    {
+        var text = CleanField(current.Text, MaxTransmissionTextLength);
+        if (text == null) return null;
+        var currentTime = ParseUtc(current.Timestamp);
+
+        var items = new List<JsonObject>();
+        foreach (var h in history)
+        {
+            var hText = CleanField(h.Text, MaxTransmissionTextLength);
+            if (hText == null) continue;
+            var hTime = ParseUtc(h.Timestamp);
+            if (hTime != null && currentTime != null && hTime > currentTime) continue;
+
+            var item = CallFields(h, hText, hTime);
+            item["id"] = CleanField(h.Id, MaxShortFieldLength);
+            item["callType"] = CleanField(h.CallType, MaxShortFieldLength);
+            item["summary"] = CleanField(h.Summary, MaxSummaryLength);
+            items.Add(item);
+        }
+
+        // Keep the most recent calls: they are the likeliest to be what this call follows up.
+        if (items.Count > MaxHistoryItems) items.RemoveRange(0, items.Count - MaxHistoryItems);
+        var total = items.Sum(i => i["text"]!.GetValue<string>().Length);
+        while (total > MaxHistoryTextLength)
+        {
+            total -= items[0]["text"]!.GetValue<string>().Length;
+            items.RemoveAt(0);
+        }
+
+        return new JsonObject
+        {
+            ["service"] = service is "police" or "fire" ? service : null,
+            ["defaultCity"] = CleanLocality(defaultCity),
+            ["defaultState"] = CleanLocality(defaultState),
+            ["transmission"] = CallFields(current, text, currentTime),
+            ["history"] = new JsonArray(items.ToArray<JsonNode?>()),
+        };
+    }
+
+    private static JsonObject CallFields(TransmissionV2Call call, string text, DateTime? time) => new()
+    {
+        ["text"] = text,
+        ["timestamp"] = time?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+        ["sourceId"] = call.SourceId,
+        ["sourceAlias"] = CleanField(call.SourceAlias, MaxShortFieldLength),
+        ["talkgroupId"] = call.TalkgroupId,
+        ["talkgroupAlias"] = CleanField(call.TalkgroupAlias, MaxShortFieldLength),
+        ["speakerChain"] = CleanSpeakerChain(call.SpeakerChain),
+    };
+
+    private static DateTime? ParseUtc(string? value) =>
+        DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var utc)
+            ? utc
+            : null;
+
+    /// <summary>Control characters become spaces; the result is trimmed and cut to <paramref name="max"/>. Blank is null.</summary>
+    private static string? CleanField(string? value, int max)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var chars = value.Select(c => char.IsControl(c) ? ' ' : c).ToArray();
+        var cleaned = new string(chars).Trim();
+        if (cleaned.Length > max) cleaned = cleaned[..max].TrimEnd();
+        return cleaned.Length == 0 ? null : cleaned;
+    }
+
+    /// <summary>The server forbids commas in a locality, so one with a comma is left to its default.</summary>
+    private static string? CleanLocality(string? value)
+    {
+        var cleaned = CleanField(value, MaxShortFieldLength);
+        return cleaned != null && cleaned.Contains(',') ? null : cleaned;
+    }
+
+    /// <summary>
+    /// A speaker chain ("1201 → 1 → 1201") longer than the limit is cut at a separator so no
+    /// radio ID is truncated into a different one.
+    /// </summary>
+    private static string? CleanSpeakerChain(string? value)
+    {
+        var cleaned = CleanField(value, int.MaxValue);
+        if (cleaned == null || cleaned.Length <= MaxShortFieldLength) return cleaned;
+        var cut = cleaned[..MaxShortFieldLength];
+        var sep = cut.LastIndexOf('→');
+        return sep > 0 ? cut[..sep].TrimEnd() : null;
+    }
+
+    /// <summary>
+    /// Maps a <c>/transmission</c> or <c>/v2/transmission</c> response to an insight. <c>{}</c>
+    /// is routine chatter. The v2-only <c>relatedCallId</c> and <c>locationSource</c> are null
+    /// in a v1 response.
+    /// </summary>
     internal static TransmissionInsight ParseTransmission(JsonElement json)
     {
         var insight = new TransmissionInsight { AnalyzedAt = DateTime.UtcNow.ToString("o") };
@@ -268,6 +458,10 @@ public class RemoteTranscriptionClient
                 }
             }
         }
+
+        insight.RelatedCallId = Str(json, "relatedCallId");
+        var locationSource = Str(json, "locationSource");
+        insight.LocationSource = locationSource is "transmission" or "history" ? locationSource : null;
 
         insight.IsIncident = !string.IsNullOrWhiteSpace(insight.CallType);
         return insight;

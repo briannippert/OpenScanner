@@ -1,5 +1,6 @@
 -- Transcribed transmissions with no AI analysis yet, newest first.
-SELECT t.id, t.timestamp, t.frequency, t.alphaTag, t.description, t.audio_path AS AudioPath, t.duration, t.transcription
+SELECT t.id, t.timestamp, t.frequency, t.alphaTag, t.description, t.audio_path AS AudioPath, t.duration, t.transcription,
+       t.sourceID, t.targetID, t.speakerChain
 FROM transmissions t
 LEFT JOIN transmission_insights i ON i.transmissionId = t.id
 WHERE i.transmissionId IS NULL

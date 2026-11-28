@@ -10,7 +10,7 @@ using Xunit;
 
 namespace OpenScanner.Tests.Services;
 
-public class IncidentAnalysisServiceTests
+public partial class IncidentAnalysisServiceTests
 {
     private const string Url = "http://whisper.test:8099";
 
