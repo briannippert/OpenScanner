@@ -140,6 +140,9 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
     // /transmission). The AI setting is hidden unless it does.
     const [aiSupported, setAiSupported] = useState(false);
     const [aiBackfill, setAiBackfill] = useState<AiBackfillStatus | null>(null);
+    // How far back "Analyze history" goes: a day count, or 'all'. A short range by default so a
+    // first run doesn't queue months of calls on the remote server at once.
+    const [aiBackfillRange, setAiBackfillRange] = useState<string>('1');
 
     const sdrs = useRadios(open);
 
@@ -212,7 +215,8 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
     }, [open, aiSupported, aiEnabled, aiBackfillRunning]);
 
     const controlAiBackfill = async (action: 'start' | 'stop') => {
-        const b = await apiJson<AiBackfillStatus>(`/api/ai/backfill/${action}`, { method: 'POST' });
+        const query = action === 'start' && aiBackfillRange !== 'all' ? `?days=${aiBackfillRange}` : '';
+        const b = await apiJson<AiBackfillStatus>(`/api/ai/backfill/${action}${query}`, { method: 'POST' });
         if (b) setAiBackfill(b);
     };
 
@@ -533,14 +537,30 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                                                                     : aiBackfill?.message || 'Analyze calls transcribed before AI analysis was on, so they appear on the map.'
                                                             }
                                                             control={
-                                                                <Button
-                                                                    size="small"
-                                                                    variant="outlined"
-                                                                    color={aiBackfill?.running ? 'inherit' : 'primary'}
-                                                                    onClick={() => controlAiBackfill(aiBackfill?.running ? 'stop' : 'start')}
-                                                                >
-                                                                    {aiBackfill?.running ? 'Stop' : 'Start'}
-                                                                </Button>
+                                                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                                                    <Select
+                                                                        size="small"
+                                                                        variant="outlined"
+                                                                        value={aiBackfillRange}
+                                                                        disabled={aiBackfill?.running}
+                                                                        inputProps={{ 'aria-label': 'History range to analyze' }}
+                                                                        onChange={(e) => setAiBackfillRange(e.target.value)}
+                                                                    >
+                                                                        <MenuItem value="1">Last day</MenuItem>
+                                                                        <MenuItem value="2">Last 2 days</MenuItem>
+                                                                        <MenuItem value="7">Last week</MenuItem>
+                                                                        <MenuItem value="30">Last 30 days</MenuItem>
+                                                                        <MenuItem value="all">All history</MenuItem>
+                                                                    </Select>
+                                                                    <Button
+                                                                        size="small"
+                                                                        variant="outlined"
+                                                                        color={aiBackfill?.running ? 'inherit' : 'primary'}
+                                                                        onClick={() => controlAiBackfill(aiBackfill?.running ? 'stop' : 'start')}
+                                                                    >
+                                                                        {aiBackfill?.running ? 'Stop' : 'Start'}
+                                                                    </Button>
+                                                                </Box>
                                                             }
                                                         />
                                                     )}
