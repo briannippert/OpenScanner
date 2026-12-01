@@ -225,11 +225,12 @@ $(printf '\033[1;32m')Done.$(printf '\033[0m')
   Dashboard:   http://127.0.0.1:5212/       (Deck UI: http://127.0.0.1:5212/deck)
   AI server:   http://127.0.0.1:8090/health
 
-Next:
-  1. Once, for the RTL-SDR:   sudo $SCRIPT_DIR/host-setup.sh   (then replug the dongle)
-  2. Add to Steam:            $OS_HOME/bin/deck-launch.sh as a non-Steam game.
-     In Game Mode set its controller layout to "Gamepad" (see docs/steamdeck.md).
-  3. The services run only while the Steam shortcut is open. To run them from
+Next: $SCRIPT_DIR/finish-setup.sh
+  It sets up RTL-SDR access (asks for your sudo password) and adds OpenScanner to
+  Steam with the right controller layout (closes and reopens Steam).
+  Then replug the dongle and launch OpenScanner from Game Mode.
+
+  The services run only while the Steam shortcut is open. To run them from
      Desktop Mode instead:  $OS_HOME/bin/start.sh  /  $OS_HOME/bin/stop.sh
 EOF
 # Setup started the services to configure them; leave them off until they are launched.

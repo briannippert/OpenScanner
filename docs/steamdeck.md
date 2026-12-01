@@ -48,32 +48,41 @@ scripts/steamdeck/setup.sh --whisper-model base.en --llm-model qwen3:4b
 
 To skip the AI server: `--skip-ai`.
 
-### RTL-SDR access (once)
-
-The dongle needs a udev rule, and the kernel's DVB-T driver must not claim it. Both settings go in
-`/etc`, which SteamOS keeps across updates. This step needs your sudo password. If you have never set
-one, run `passwd` first.
+### RTL-SDR access and the Steam shortcut
 
 ```bash
-sudo scripts/steamdeck/host-setup.sh
+scripts/steamdeck/finish-setup.sh
 ```
 
-Then unplug the dongle, plug it back in, and check that it's detected:
+This does the two steps that touch the rest of the system:
+
+1. **RTL-SDR access.** It adds a udev rule for the dongle and stops the kernel's DVB-T driver from
+   claiming it. Both settings go in `/etc`, which SteamOS keeps across updates. This step asks for
+   your sudo password; if you have never set one, run `passwd` first.
+2. **Steam shortcut.** It adds **OpenScanner** to your library as a non-Steam game that runs
+   `~/openscanner/bin/deck-launch.sh`, with the **Gamepad with Mouse Trackpad** controller layout
+   already selected. That layout sends the buttons to the page as a real controller, and the right
+   trackpad still moves a pointer. Steam rewrites these files when it exits, so the script closes
+   Steam (asking first), makes the change, and starts it again. Both files are backed up as
+   `*.openscanner-bak` first.
+
+Running it again is safe: it updates the shortcut instead of adding a second one. Use `--skip-sdr`
+or `--skip-steam` to do only one step. Then unplug the dongle, plug it back in, and check that it's
+detected:
 
 ```bash
 distrobox enter openscanner -- rtl_test -t
 ```
 
-## Add it to Steam
+To add the shortcut by hand instead: in Desktop Mode, choose **Games → Add a Non-Steam Game →
+Browse** in Steam and select `~/openscanner/bin/deck-launch.sh`. Then, in Game Mode, open the entry,
+go to **⚙ → Controller settings** and pick a **Gamepad** template.
 
-1. In Desktop Mode, open Steam and choose **Games → Add a Non-Steam Game → Browse**.
-2. Select `~/openscanner/bin/deck-launch.sh`. Rename the entry "OpenScanner" if you like.
-3. In Game Mode, open the entry, then go to **⚙ → Controller settings** and pick the **Gamepad**
-   template. This sends the buttons to the page as a real controller.
+## Launching
 
-`deck-launch.sh` starts the services (and the container) when you launch the game, and stops them
-all when you exit, which takes 10 to 30 seconds. If Steam force-closes the launcher, a small watcher
-outside Steam's process tree still stops them. It then opens
+The shortcut runs `deck-launch.sh`. It starts the services (and the container) when you launch the
+game, and stops them all when you exit, which takes 10 to 30 seconds. If Steam force-closes the
+launcher, a small watcher outside Steam's process tree still stops them. It opens
 `http://127.0.0.1:5212/deck` full screen in Chromium. If Chromium isn't installed, it installs it from
 Flathub; if that fails, it uses Firefox. The browser profile is separate, so the kiosk settings never
 touch your everyday browser.
