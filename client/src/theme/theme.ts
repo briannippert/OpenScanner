@@ -208,6 +208,57 @@ export function createAppTheme() {
   });
 }
 
+/**
+ * Steam Deck variant (used on /deck): the same look, sized for a 7" 1280x800 touch screen
+ * read at arm's length and driven by a gamepad. Larger type and 48px touch targets, a
+ * strong focus ring so the D-pad position is always visible, and full-screen dialogs.
+ */
+export function createDeckTheme() {
+  const base = createAppTheme();
+  const focusRing = {
+    outline: `3px solid ${accent.bright}`,
+    outlineOffset: 2,
+    boxShadow: `0 0 0 6px ${accent.glow}`,
+  };
+  return createTheme(base, {
+    typography: { fontSize: 16, htmlFontSize: 16 },
+    components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          ...(base.components?.MuiCssBaseline?.styleOverrides as object),
+          html: { fontSize: 17 },
+          'body, #root': { overflow: 'hidden', overscrollBehavior: 'none', userSelect: 'none' },
+          '*::-webkit-scrollbar': { width: 12, height: 12 },
+          ':focus-visible, .deck-focus': { ...focusRing, borderRadius: radius.sm },
+        },
+      },
+      MuiButtonBase: { defaultProps: { disableRipple: false } },
+      MuiButton: {
+        defaultProps: { disableElevation: true, size: 'large' },
+        styleOverrides: {
+          root: { minHeight: 48, paddingInline: 20, fontSize: '1rem', '&.Mui-focusVisible': focusRing },
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: { minWidth: 48, minHeight: 48, '&.Mui-focusVisible': focusRing },
+        },
+      },
+      MuiListItemButton: { styleOverrides: { root: { minHeight: 56, '&.Mui-focusVisible': focusRing } } },
+      MuiMenuItem: { styleOverrides: { root: { minHeight: 52, fontSize: '1.05rem' } } },
+      MuiTab: { styleOverrides: { root: { minHeight: 56, fontSize: '1.05rem', fontWeight: 600 } } },
+      MuiSwitch: { defaultProps: { size: 'medium' } },
+      MuiSlider: { styleOverrides: { thumb: { width: 24, height: 24 } } },
+      MuiTooltip: { defaultProps: { enterTouchDelay: 600 } },
+      MuiDialog: {
+        // Full screen: dialogs built for a desktop window are cramped at 1280x800.
+        defaultProps: { fullScreen: true },
+        styleOverrides: { paper: { borderRadius: 0, border: 'none' } },
+      },
+    },
+  });
+}
+
 export const theme = createAppTheme();
 
 /**
