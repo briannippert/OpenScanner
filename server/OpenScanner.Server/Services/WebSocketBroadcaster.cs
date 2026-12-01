@@ -28,8 +28,15 @@ public class WebSocketBroadcaster
 
     private class SocketSession
     {
+        public string Id { get; } = Guid.NewGuid().ToString();
         public WebSocket Socket { get; }
-        public SemaphoreSlim Lock { get; } = new(1, 1);
+        public SessionOutbox Outbox { get; } = new();
+
+        /// <summary>
+        /// Cancelled when the session ends or is dropped. Deliberately never disposed: producers
+        /// may still try to cancel it after the session has finished.
+        /// </summary>
+        public CancellationTokenSource Closed { get; } = new();
 
         /// <summary>What this session negotiated. Control sessions are always <see cref="LiveAudioCodec.LegacyPcm"/>.</summary>
         public LiveAudioCodec Codec { get; }
@@ -73,6 +80,9 @@ public class WebSocketBroadcaster
     /// <summary>Whether the server can encode Opus. False disables negotiation of it.</summary>
     public bool OpusAvailable { get; private set; } = true;
 
+    /// <summary>How long one send may take before the client is considered stalled and dropped.</summary>
+    internal TimeSpan SendTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="WebSocketBroadcaster"/> class.
     /// </summary>
@@ -94,16 +104,17 @@ public class WebSocketBroadcaster
     /// <param name="socket">The WebSocket connection.</param>
     public async Task HandleControlConnection(WebSocket socket)
     {
-        var id = Guid.NewGuid().ToString();
         var session = new SocketSession(socket);
-        _controlSessions.TryAdd(id, session);
-        _logger.LogInformation($"New Control WebSocket connection: {id}");
 
-        // Send initial state
+        // Queued before registering, so the initial state is the first thing the client receives.
         var initialState = new { type = "STATE_UPDATE", payload = _radio.GetState() };
-        await SendJsonAsync(session, initialState);
+        session.Outbox.TryEnqueue(TextMessage(OutboundKind.State, initialState));
 
-        await HandleSessionLoop(socket, id, _controlSessions);
+        _controlSessions.TryAdd(session.Id, session);
+        _logger.LogInformation($"New Control WebSocket connection: {session.Id}");
+
+        var sender = RunSender(session, _controlSessions);
+        await HandleSessionLoop(session, _controlSessions, sender);
     }
 
     /// <summary>
@@ -113,36 +124,43 @@ public class WebSocketBroadcaster
     /// <param name="codec">The codec negotiated from the <c>?codec=</c> query parameter.</param>
     public async Task HandleAudioConnection(WebSocket socket, LiveAudioCodec codec = LiveAudioCodec.LegacyPcm)
     {
-        var id = Guid.NewGuid().ToString();
         var session = new SocketSession(socket, codec);
-        _logger.LogInformation("New Audio WebSocket connection: {Id} ({Codec})", id, codec);
+        _logger.LogInformation("New Audio WebSocket connection: {Id} ({Codec})", session.Id, codec);
 
         // The pre-roll only ever holds mono: it is fed by the single-channel decoder path and
         // cleared when decoding starts, so the parallel mixer never contributes to it.
         var preRollData = _radio.GetPreRollBuffer();
 
+        // The pre-roll is sent directly, before the sender starts draining live audio.
+        List<(byte[] Data, WebSocketMessageType Type)> preRoll;
         if (codec == LiveAudioCodec.LegacyPcm)
         {
-            // Pre-negotiation clients get exactly the old behaviour, including the old ordering:
-            // registered first, so live frames can interleave into the pre-roll replay. Preserving
-            // that quirk is what makes "byte-identical for existing clients" literally true.
-            _audioSessions.TryAdd(id, session);
-            foreach (var chunk in preRollData)
-            {
-                await SendFramesAsync(session, id, new[] { (chunk, WebSocketMessageType.Binary) });
-            }
+            // Registered first, so live audio queues up behind the replay instead of being missed.
+            _audioSessions.TryAdd(session.Id, session);
+            preRoll = preRollData.Select(chunk => (chunk, WebSocketMessageType.Binary)).ToList();
         }
         else
         {
             // Negotiated clients are registered only after the pre-roll has been flushed, so the
             // replay is contiguous — two interleaved Opus streams would be audibly broken.
-            await AnnounceFormatAsync(session, id, channels: 1, sampleRate: 48000);
-            var frames = BuildPreRollFrames(session, preRollData, id);
-            if (frames.Count > 0) await SendFramesAsync(session, id, frames);
-            _audioSessions.TryAdd(id, session);
+            session.AnnouncedFormat = (1, 48000);
+            preRoll = BuildPreRollFrames(session, preRollData, session.Id);
+            preRoll.Insert(0, (FormatMessageBytes(codec, channels: 1, sampleRate: 48000), WebSocketMessageType.Text));
         }
 
-        await HandleSessionLoop(socket, id, _audioSessions);
+        try
+        {
+            await SendFramesAsync(session, preRoll);
+        }
+        catch (Exception ex)
+        {
+            DropSession(session, _audioSessions, ex);
+        }
+
+        if (!session.Closed.IsCancellationRequested) _audioSessions.TryAdd(session.Id, session);
+
+        var sender = RunSender(session, _audioSessions);
+        await HandleSessionLoop(session, _audioSessions, sender);
     }
 
     /// <summary>
@@ -182,49 +200,124 @@ public class WebSocketBroadcaster
         return frames;
     }
 
-    private async Task HandleSessionLoop(WebSocket socket, string id, ConcurrentDictionary<string, SocketSession> sessions)
+    private async Task HandleSessionLoop(
+        SocketSession session, ConcurrentDictionary<string, SocketSession> sessions, Task sender)
     {
+        var socket = session.Socket;
+        var token = session.Closed.Token;
         var buffer = new byte[1024 * 4];
         try
         {
             while (socket.State == WebSocketState.Open)
             {
-                var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token).WaitAsync(token);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by client", CancellationToken.None);
+                    await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by client", token)
+                        .WaitAsync(SendTimeout, token);
                 }
             }
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "WebSocket session loop error for {Id}", id);
+            _logger.LogDebug(ex, "WebSocket session loop error for {Id}", session.Id);
         }
         finally
         {
-            sessions.TryRemove(id, out _);
-            _logger.LogInformation($"WebSocket disconnected: {id}");
+            sessions.TryRemove(session.Id, out _);
+            session.Closed.Cancel();
+            session.Outbox.Clear();
+            await sender;
+            _logger.LogInformation($"WebSocket disconnected: {session.Id}");
         }
     }
 
-    private async Task SendJsonAsync(SocketSession session, object data)
+    /// <summary>
+    /// Drains one session's outbox. This is the only code that sends once a session is under way,
+    /// so a slow client delays nobody but itself and holds no more than its outbox allows.
+    /// </summary>
+    private async Task RunSender(SocketSession session, ConcurrentDictionary<string, SocketSession> sessions)
     {
-        var json = JsonSerializer.Serialize(data, _jsonOptions);
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var segment = new ArraySegment<byte>(bytes);
-        
-        await session.Lock.WaitAsync();
+        // Let the caller get on with reading from the socket even if there is a backlog already.
+        await Task.Yield();
         try
         {
-            if (session.Socket.State == WebSocketState.Open)
+            while (!session.Closed.IsCancellationRequested)
             {
-                await session.Socket.SendAsync(segment, WebSocketMessageType.Text, true, CancellationToken.None);
+                var message = await session.Outbox.DequeueAsync(session.Closed.Token);
+
+                if (message.Format is { } format &&
+                    session.Codec != LiveAudioCodec.LegacyPcm &&
+                    session.AnnouncedFormat != format)
+                {
+                    var announcement = FormatMessageBytes(session.Codec, format.Channels, format.SampleRate);
+                    await SendFramesAsync(session, new[] { (announcement, WebSocketMessageType.Text) });
+                    session.AnnouncedFormat = format;
+                }
+
+                await SendFramesAsync(session, message.Frames);
             }
         }
-        finally
+        catch (OperationCanceledException) when (session.Closed.IsCancellationRequested)
         {
-            session.Lock.Release();
+            // The session ended normally or was dropped elsewhere.
         }
+        catch (Exception ex)
+        {
+            DropSession(session, sessions, ex);
+        }
+    }
+
+    /// <summary>Sends frames in order, giving each at most <see cref="SendTimeout"/>.</summary>
+    private async Task SendFramesAsync(
+        SocketSession session, IReadOnlyList<(byte[] Data, WebSocketMessageType Type)> frames)
+    {
+        foreach (var (data, type) in frames)
+        {
+            if (session.Socket.State != WebSocketState.Open) return;
+
+            var send = session.Socket.SendAsync(new ArraySegment<byte>(data), type, true, CancellationToken.None);
+            try
+            {
+                // WaitAsync rather than a token on SendAsync: this returns on time even if the
+                // underlying write never notices the cancellation.
+                await send.WaitAsync(SendTimeout, session.Closed.Token);
+            }
+            catch
+            {
+                // An abandoned send faults once the socket is aborted; observe that.
+                _ = send.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Disconnects a client that cannot be sent to and releases what was queued for it. The web
+    /// client reconnects by itself, and so starts again from current data.
+    /// </summary>
+    private void DropSession(
+        SocketSession session, ConcurrentDictionary<string, SocketSession> sessions, Exception? cause = null)
+    {
+        lock (session)
+        {
+            if (session.Closed.IsCancellationRequested) return;
+            sessions.TryRemove(session.Id, out _);
+            session.Closed.Cancel();
+        }
+
+        session.Outbox.Clear();
+        if (cause is null or TimeoutException)
+            _logger.LogWarning("Dropping WebSocket {Id}: the client stopped keeping up", session.Id);
+        else
+            _logger.LogDebug(cause, "Dropping WebSocket {Id} after a failed send", session.Id);
+        session.Socket.Abort();
+    }
+
+    private OutboundMessage TextMessage(OutboundKind kind, object data)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(data, _jsonOptions);
+        return new OutboundMessage(kind, new[] { (bytes, WebSocketMessageType.Text) });
     }
 
     private DateTime _lastStateBroadcast = DateTime.MinValue;
@@ -268,7 +361,7 @@ public class WebSocketBroadcaster
             }
         }
 
-        if (toSend != null) _ = BroadcastJson(new { type = "STATE_UPDATE", payload = toSend });
+        if (toSend != null) BroadcastJson(new { type = "STATE_UPDATE", payload = toSend }, OutboundKind.State);
     }
 
     private void FlushPendingState()
@@ -283,7 +376,7 @@ public class WebSocketBroadcaster
             _lastStateBroadcast = DateTime.UtcNow;
             _lastSentState = toSend;
         }
-        _ = BroadcastJson(new { type = "STATE_UPDATE", payload = toSend });
+        BroadcastJson(new { type = "STATE_UPDATE", payload = toSend }, OutboundKind.State);
     }
 
     /// <summary>
@@ -293,7 +386,7 @@ public class WebSocketBroadcaster
     public void BroadcastLog(CallLog log)
     {
         var msg = new { type = "NEW_LOG", payload = log };
-        _ = BroadcastJson(msg);
+        BroadcastJson(msg);
     }
 
     /// <summary>
@@ -302,13 +395,13 @@ public class WebSocketBroadcaster
     /// </summary>
     public void BroadcastIncidentSummary(IncidentSummary summary)
     {
-        _ = BroadcastJson(new { type = "INCIDENT_SUMMARY", payload = summary });
+        BroadcastJson(new { type = "INCIDENT_SUMMARY", payload = summary });
     }
 
     private void BroadcastEvent(RadioEvent e)
     {
         var msg = new { type = "NEW_EVENT", payload = e };
-        _ = BroadcastJson(msg);
+        BroadcastJson(msg);
     }
 
     /// <summary>
@@ -318,7 +411,7 @@ public class WebSocketBroadcaster
     public void BroadcastUpdateProgress(string phase, string line, string state)
     {
         var msg = new { type = "UPDATE_PROGRESS", payload = new { phase, line, state } };
-        _ = BroadcastJson(msg);
+        BroadcastJson(msg);
     }
 
     private void BroadcastAudio(AudioChunk chunk)
@@ -338,10 +431,10 @@ public class WebSocketBroadcaster
 
         var packets = EncodeForOpusSessions(chunk);
 
-        var tasks = _audioSessions
-            .Select(kvp => SendAudioChunkAsync(kvp.Value, kvp.Key, chunk, packets))
-            .ToList();
-        _ = Task.WhenAll(tasks);
+        foreach (var session in _audioSessions.Values)
+        {
+            QueueAudioChunk(session, chunk, packets);
+        }
     }
 
     /// <summary>
@@ -391,20 +484,13 @@ public class WebSocketBroadcaster
     }
 
     /// <summary>
-    /// Sends one chunk's worth of frames to a session, holding its lock for the whole group so a
-    /// format announcement can never be reordered after the samples it describes.
+    /// Queues one chunk's worth of frames for a session as a single message, so it is sent or
+    /// dropped as a whole.
     /// </summary>
-    private async Task SendAudioChunkAsync(
-        SocketSession session, string id, AudioChunk chunk, IReadOnlyList<byte[]>? packets)
+    private static void QueueAudioChunk(
+        SocketSession session, AudioChunk chunk, IReadOnlyList<byte[]>? packets)
     {
-        var frames = new List<(byte[], WebSocketMessageType)>();
-
-        if (session.Codec != LiveAudioCodec.LegacyPcm &&
-            session.AnnouncedFormat != (chunk.Channels, chunk.SampleRate))
-        {
-            frames.Add((FormatMessageBytes(session.Codec, chunk.Channels, chunk.SampleRate), WebSocketMessageType.Text));
-            session.AnnouncedFormat = (chunk.Channels, chunk.SampleRate);
-        }
+        List<(byte[], WebSocketMessageType)> frames = new();
 
         if (session.Codec == LiveAudioCodec.Opus)
         {
@@ -418,70 +504,20 @@ public class WebSocketBroadcaster
             frames.Add((chunk.Pcm, WebSocketMessageType.Binary));
         }
 
-        if (frames.Count > 0) await SendFramesAsync(session, id, frames);
+        // Queued even with no frames yet: the format announcement may still be due.
+        session.Outbox.TryEnqueue(
+            new OutboundMessage(OutboundKind.Audio, frames, (chunk.Channels, chunk.SampleRate)));
     }
 
-    private async Task BroadcastJson(object data)
+    private void BroadcastJson(object data, OutboundKind kind = OutboundKind.Reliable)
     {
-        var json = JsonSerializer.Serialize(data, _jsonOptions);
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var segment = new ArraySegment<byte>(bytes);
+        if (_controlSessions.IsEmpty) return;
 
-        var tasks = _controlSessions.Values.Select(async session =>
+        var message = TextMessage(kind, data);
+        foreach (var session in _controlSessions.Values)
         {
-            await session.Lock.WaitAsync();
-            try
-            {
-                if (session.Socket.State == WebSocketState.Open)
-                {
-                    await session.Socket.SendAsync(segment, WebSocketMessageType.Text, true, CancellationToken.None);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Failed to send JSON to a WebSocket session");
-            }
-            finally
-            {
-                session.Lock.Release();
-            }
-        });
-        
-        await Task.WhenAll(tasks);
-    }
-
-    /// <summary>
-    /// Sends a group of frames to one session atomically with respect to other senders.
-    /// </summary>
-    private async Task SendFramesAsync(
-        SocketSession session, string id, IReadOnlyList<(byte[] Data, WebSocketMessageType Type)> frames)
-    {
-        await session.Lock.WaitAsync();
-        try
-        {
-            foreach (var (data, type) in frames)
-            {
-                if (session.Socket.State != WebSocketState.Open) return;
-                await session.Socket.SendAsync(new ArraySegment<byte>(data), type, true, CancellationToken.None);
-            }
+            if (!session.Outbox.TryEnqueue(message)) DropSession(session, _controlSessions);
         }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "Failed to send audio frames to WebSocket {Id}", id);
-        }
-        finally
-        {
-            session.Lock.Release();
-        }
-    }
-
-    private async Task AnnounceFormatAsync(SocketSession session, string id, int channels, int sampleRate)
-    {
-        session.AnnouncedFormat = (channels, sampleRate);
-        await SendFramesAsync(session, id, new[]
-        {
-            (FormatMessageBytes(session.Codec, channels, sampleRate), WebSocketMessageType.Text),
-        });
     }
 
     /// <summary>
