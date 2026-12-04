@@ -21,6 +21,7 @@ const calls: MapCall[] = [
       units: ['Engine 31', 'Ladder 3'], timeline: [
         { callId: 'f1', unit: 'Dispatch', event: 'Station 3 toned out' },
         { callId: 'f2', unit: 'Engine 31', event: 'On scene, establishing command' },
+        { callId: 'gone', time: at(9, 50).replace('Z', '0000Z'), unit: 'Ladder 3', event: 'Ventilating the roof' },
       ], omitted: 0, callCount: 2, updatedAt: at(10, 0),
     } },
   { ...base, id: 'f2', timestamp: at(9, 36), alphaTag: 'County Fire', callType: 'fire', service: 'fire', incidentId: 'fire',
@@ -49,6 +50,7 @@ describe('ReportPage', () => {
     expect(new Date(q.get('until')!).getTime()).toBe(new Date(2026, 11, 4).getTime());
 
     expect(screen.getByText('2 incidents from 3 analysed calls')).toBeInTheDocument();
+    expect(screen.getByText('Experimental')).toBeInTheDocument();
     expect(screen.getAllByTestId('report-incident')).toHaveLength(2);
   });
 
@@ -60,6 +62,10 @@ describe('ReportPage', () => {
     expect(within(fire).getByText('Engine 31', { selector: 'span' })).toBeInTheDocument();
     expect(within(fire).getByText('On scene, establishing command')).toBeInTheDocument();
     expect(within(fire).queryByText('Engine 31 on scene.')).not.toBeInTheDocument();
+    // Follow-up times are short clock times, never the raw ISO date the AI server sends.
+    const clock = (h: number, m: number) => new Date(2026, 11, 3, h, m).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    expect(within(fire).getByText(clock(9, 50))).toBeInTheDocument();
+    expect(within(fire).queryByText(/\d{4}-\d{2}-\d{2}T/)).not.toBeInTheDocument();
 
     fireEvent.click(within(fire).getByRole('button', { name: /Show original messages/ }));
     expect(within(fire).getByText('Engine 31 on scene.')).toBeInTheDocument();
@@ -83,5 +89,30 @@ describe('ReportPage', () => {
     fireEvent.change(screen.getByPlaceholderText(/Search incidents/), { target: { value: 'ladder 3' } });
     await waitFor(() => expect(screen.getAllByTestId('report-incident')).toHaveLength(1));
     expect(screen.getByText('Working structure fire')).toBeInTheDocument();
+  });
+
+  it('narrows the whole report to one station, from the picker or the URL', async () => {
+    render(<ReportPage />);
+    await screen.findByText('Working structure fire');
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Stations' }));
+    fireEvent.click(await screen.findByRole('option', { name: /County PD/ }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.getAllByTestId('report-incident')).toHaveLength(1));
+    expect(screen.queryByText('Working structure fire')).not.toBeInTheDocument();
+    expect(screen.getByText('1 incident from 1 analysed call')).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).getAll('station')).toEqual(['County PD']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all stations' }));
+    await waitFor(() => expect(screen.getAllByTestId('report-incident')).toHaveLength(2));
+  });
+
+  it('opens on the station named in the URL', async () => {
+    window.history.replaceState(null, '', '/report?date=2026-12-03&station=County+Fire');
+    render(<ReportPage />);
+    await screen.findByText('Working structure fire');
+    expect(screen.getAllByTestId('report-incident')).toHaveLength(1);
+    expect(screen.getByText('1 incident from 2 analysed calls')).toBeInTheDocument();
   });
 });

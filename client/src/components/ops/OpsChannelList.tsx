@@ -61,7 +61,7 @@ function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid }: RowProps) {
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
           <Tooltip title={r.active ? 'Receiving now' : `Last heard ${ago(r.lastHeard)} ago · ${r.count} calls in 24h`}>
             <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: r.active ? accent.main : text.secondary, lineHeight: 1, whiteSpace: 'nowrap' }}>
-              {r.active ? 'LIVE' : ago(r.lastHeard)} · {r.count}
+              {r.active ? 'LIVE' : ago(r.lastHeard)}
             </Typography>
           </Tooltip>
           <SignalBar value={r.signal} />

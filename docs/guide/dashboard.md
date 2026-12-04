@@ -34,7 +34,7 @@ Every channel gets one row:
 
 - A green light while it is receiving, plus who is talking (**SRC → TG**) when the radio sends it.
 - Name, mode (**P25**, **DMR**, **FM**) and frequency.
-- When it was last heard and how many calls it had in the last 24 hours (`4m · 67`). Hover for the full wording.
+- When it was last heard (`4m`), or **LIVE** while receiving. Hover to see how many calls it had in the last 24 hours.
 - A signal bar.
 - **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
 - **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
