@@ -720,6 +720,10 @@ public class Database : IDatabase
         var p = new DynamicParameters();
         p.Add("Since", filter.SinceUtc);
         p.Add("Until", filter.UntilUtc);
+        if (filter.LocatedOnly)
+        {
+            sql += "  AND i.lat IS NOT NULL AND i.lon IS NOT NULL\n";
+        }
         if (filter.CallTypes is { Count: > 0 })
         {
             sql += "  AND i.callType IN @CallTypes\n";

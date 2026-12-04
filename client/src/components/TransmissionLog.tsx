@@ -14,6 +14,7 @@ import {
     InputAdornment,
     Tooltip,
     Button,
+    ButtonBase,
     useMediaQuery,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -733,6 +734,8 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
     const requestDelete = useContext(DeleteContext);
     const dense = useContext(DenseContext);
     const itemRef = useRef<HTMLLIElement>(null);
+    // A call with an AI summary shows the summary; its message is opened on request.
+    const [messageOpen, setMessageOpen] = useState(false);
 
     // Per-channel SRC/TG display names (fall back to the raw number; raw kept on hover).
     const at = log.alphaTag, fq = log.frequency;
@@ -840,6 +843,28 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             ? [log.insight.summary, log.insight.matchedAddress || log.insight.address].filter(Boolean).join(' · ')
             : '';
         const location = log.lat && log.lat !== 0 ? `${log.lat.toFixed(3)}, ${log.lon?.toFixed(3)}` : '';
+        // With an AI summary, the summary leads and the message stays folded until asked for.
+        const summarized = !!(log.insight?.isIncident && log.insight.summary && log.transcription);
+        const messageToggle = summarized && (
+            <ButtonBase
+                onClick={() => setMessageOpen(o => !o)}
+                aria-expanded={messageOpen}
+                aria-label={messageOpen ? 'Hide message' : 'Show message'}
+                sx={{
+                    ...monoFont, fontSize: '0.62rem', fontWeight: 600, color: 'text.secondary', verticalAlign: 'baseline',
+                    px: 0.6, ml: 0.25, borderRadius: 0.75, border: '1px solid', borderColor: surface.borderStrong,
+                    '&:hover': { color: 'text.primary', borderColor: 'text.secondary' },
+                }}
+            >
+                {messageOpen ? 'hide message' : 'message'}
+                {messageOpen ? <ExpandLess sx={{ fontSize: 13, ml: 0.2 }} /> : <ExpandMore sx={{ fontSize: 13, ml: 0.2 }} />}
+            </ButtonBase>
+        );
+        const message = (italic: boolean) => summarized && messageOpen && (
+            <Box component="span" sx={{ display: 'block', mt: 0.3, color: 'text.secondary', fontWeight: 400, fontStyle: italic ? 'italic' : 'normal' }}>
+                {log.transcription}
+            </Box>
+        );
         const marks = (
             <>
                 {isFavorite && <Star sx={{ color: GOLD, fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />}
@@ -869,15 +894,25 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                 {formatLogTime(log.timestamp)}{log.duration ? ` · ${log.duration.toFixed(1)}s` : ''}
                             </Typography>
                         </Box>
-                        {(insightText || location) && (
-                            <Typography sx={{ fontSize: '0.72rem', color: 'text.primary', mt: 0.2 }}>
-                                {[insightText, location].filter(Boolean).join(' · ')}
+                        {summarized ? (
+                            <Typography component="div" sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary', mt: 0.2, overflowWrap: 'anywhere' }}>
+                                {marks}{[insightText, location].filter(Boolean).join(' · ')}
+                                <Box component="span" sx={{ display: 'inline-block', ml: 0.5 }}>{messageToggle}</Box>
+                                {message(true)}
                             </Typography>
+                        ) : (
+                            <>
+                                {(insightText || location) && (
+                                    <Typography sx={{ fontSize: '0.72rem', color: 'text.primary', mt: 0.2 }}>
+                                        {[insightText, location].filter(Boolean).join(' · ')}
+                                    </Typography>
+                                )}
+                                {/* No hover on a touch screen, so the whole transcript is shown. */}
+                                <Typography sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2, overflowWrap: 'anywhere' }}>
+                                    {marks}{log.transcription}
+                                </Typography>
+                            </>
                         )}
-                        {/* No hover on a touch screen, so the whole transcript is shown. */}
-                        <Typography sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2, overflowWrap: 'anywhere' }}>
-                            {marks}{log.transcription}
-                        </Typography>
                     </Box>
                     <Box sx={{ display: 'flex', flexShrink: 0 }}>{actions}</Box>
                 </ListItem>
@@ -918,11 +953,21 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     ) : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
                 </Typography>
                 {/* Wraps, so a long transmission is always shown in full. */}
-                <Typography title={location || undefined}
-                    sx={{ fontSize: '0.8rem', lineHeight: 1.45, color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Typography component="div" title={location || undefined}
+                    sx={{ fontSize: '0.8rem', lineHeight: 1.45, color: log.transcription || insightText ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>
                     {marks}
-                    {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightText}{log.transcription ? ' —' : ''}</Box>}
-                    {log.transcription}
+                    {summarized ? (
+                        <>
+                            <Box component="span" sx={{ fontWeight: 600, mr: 0.5 }}>{insightText}</Box>
+                            {messageToggle}
+                            {message(true)}
+                        </>
+                    ) : (
+                        <>
+                            {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightText}{log.transcription ? ' —' : ''}</Box>}
+                            {log.transcription}
+                        </>
+                    )}
                 </Typography>
                 <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
                     {log.duration ? `${log.duration.toFixed(1)}s` : ''}

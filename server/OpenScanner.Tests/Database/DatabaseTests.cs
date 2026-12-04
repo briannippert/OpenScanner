@@ -539,6 +539,25 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMapCalls_ForTheReport_KeepsIncidentsWithoutALocation()
+    {
+        var now = DateTime.UtcNow;
+        await _db.SaveTransmissionAsync(Tx("fire1", now.AddMinutes(-5)));
+        await _db.SaveTransmissionAsync(Tx("nogeo", now.AddMinutes(-1)));
+        await _db.SaveTransmissionAsync(Tx("routine", now.AddMinutes(-1)));
+        await _db.SaveInsightAsync(Incident("fire1", "fire", "fire"));
+        await _db.SaveInsightAsync(Incident("nogeo", "fire", "fire", null, null));
+        await _db.SaveInsightAsync(new TransmissionInsight { TransmissionId = "routine", AnalyzedAt = now.ToString("o") });
+
+        var calls = (await _db.GetMapCallsAsync(new MapCallFilter(now.AddDays(-1).ToString("o"), null, null, null, 100, LocatedOnly: false))).ToList();
+
+        Assert.Equal(new[] { "nogeo", "fire1" }, calls.Select(c => c.Id));
+        Assert.Null(calls[0].Lat);
+        Assert.Null(calls[0].Lon);
+        Assert.NotNull(calls[1].Lat);
+    }
+
+    [Fact]
     public async Task Channel_CityAndState_RoundTripAndLookUpByFrequency()
     {
         var id = await _db.AddChannelAsync(new Channel(154.43, "Salem FD", "Fire") { City = "Salem", State = "NH" });

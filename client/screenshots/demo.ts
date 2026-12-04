@@ -34,8 +34,10 @@ const call = (id: string, min: number, chId: number, duration: number, transcrip
 };
 
 export const calls = [
-  call('d01', 0.4, 1, 7.8, 'Unit 214, respond to 1180 Maple Avenue for a two-vehicle collision, no injuries reported.', { sourceID: '1214', targetID: '1' }),
-  call('d02', 1.2, 2, 14.2, 'Station 3 and Medic 31, structure fire, 42 Orchard Lane, smoke showing from the second floor.', { detectedTone: 'Station 3' }),
+  call('d01', 0.4, 1, 7.8, 'Unit 214, respond to 1180 Maple Avenue for a two-vehicle collision, no injuries reported.', { sourceID: '1214', targetID: '1',
+    insight: { transmissionId: 'd01', analyzedAt: ago(0.3), isIncident: true, callType: 'traffic_collision', summary: 'Two-vehicle collision, no injuries', address: '1180 Maple Ave' } }),
+  call('d02', 1.2, 2, 14.2, 'Station 3 and Medic 31, structure fire, 42 Orchard Lane, smoke showing from the second floor.', { detectedTone: 'Station 3',
+    insight: { transmissionId: 'd02', analyzedAt: ago(1.1), isIncident: true, callType: 'fire', summary: 'Structure fire, smoke from second floor', address: '42 Orchard Ln' } }),
   call('d03', 2.5, 3, 5.1, 'Engine 31 on scene, two-story residential, establishing Orchard Command.'),
   call('d04', 3.9, 4, 6.3, 'Medic 31 en route, ETA six minutes.'),
   call('d05', 6.0, 1, 4.4, 'Unit 207, traffic stop Route 9 at Mill Road, Ohio plate.', { sourceID: '1207', targetID: '1' }),

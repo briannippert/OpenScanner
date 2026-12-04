@@ -79,6 +79,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onOpenUpdate={app.openUpdate}
           onToggleFullscreen={app.toggleFullscreen}
           onOpenMap={app.mapAvailable ? app.openMap : undefined}
+          onOpenReport={app.mapAvailable ? app.openReport : undefined}
         />
       )}
       {dialogs.wasOpened('rfDebug') && (

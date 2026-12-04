@@ -54,8 +54,24 @@ public class AiController : ControllerBase
     [HttpGet("calls")]
     [ProducesResponseType(typeof(IEnumerable<MapCall>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> GetCalls([FromQuery] string? since, [FromQuery] string? until,
+    public Task<IActionResult> GetCalls([FromQuery] string? since, [FromQuery] string? until,
         [FromQuery] string? callTypes, [FromQuery] string? service, [FromQuery] int? limit)
+        => QueryCalls(since, until, callTypes, service, limit, locatedOnly: true);
+
+    /// <summary>
+    /// Every incident call in a window, with or without a location, newest first: the daily
+    /// report. Each carries its incident's AI summary when there is one.
+    /// </summary>
+    /// <param name="since">Start of the window (ISO 8601); defaults to 24 hours ago.</param>
+    /// <param name="until">End of the window (ISO 8601); open-ended when omitted.</param>
+    /// <param name="limit">Maximum rows (1-5000, default 2000).</param>
+    [HttpGet("incidents")]
+    [ProducesResponseType(typeof(IEnumerable<MapCall>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<IActionResult> GetIncidents([FromQuery] string? since, [FromQuery] string? until, [FromQuery] int? limit)
+        => QueryCalls(since, until, null, null, limit, locatedOnly: false);
+
+    private async Task<IActionResult> QueryCalls(string? since, string? until, string? callTypes, string? service, int? limit, bool locatedOnly)
     {
         DateTime sinceUtc = DateTime.UtcNow.AddHours(-24);
         if (!string.IsNullOrWhiteSpace(since) && !ApiDates.TryParseUtc(since, out sinceUtc))
@@ -78,7 +94,8 @@ public class AiController : ControllerBase
             untilUtc?.ToString("o"),
             types,
             string.IsNullOrWhiteSpace(service) ? null : service.Trim().ToLowerInvariant(),
-            Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit));
+            Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit),
+            locatedOnly);
 
         var calls = (await _db.GetMapCallsAsync(filter)).ToList();
         // Each incident's AI summary rides along on its calls, for the map popup.

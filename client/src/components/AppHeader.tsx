@@ -21,6 +21,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import BadgeIcon from '@mui/icons-material/Badge';
 import MapIcon from '@mui/icons-material/Map';
+import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
 import type { ScannerState } from '../types';
 import StatusChip from './common/StatusChip';
@@ -49,6 +50,8 @@ interface Props {
   onOpenPalette: () => void;
   /** Opens the call map in a new tab; the action is hidden when undefined (AI off). */
   onOpenMap?: () => void;
+  /** Opens the daily AI report in a new tab; hidden when undefined (AI off). */
+  onOpenReport?: () => void;
 }
 
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -68,7 +71,7 @@ const Clock = () => {
 const AppHeader: React.FC<Props> = ({
   isHardwareConnected, deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
   isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
-  onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap,
+  onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const hasFix = gps?.time && gps.fix >= 2;
@@ -94,6 +97,7 @@ const AppHeader: React.FC<Props> = ({
   const actions = [
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
     ...(onOpenMap ? [{ label: 'Call Map (new tab)', icon: <MapIcon />, onClick: onOpenMap }] : []),
+    ...(onOpenReport ? [{ label: 'Daily Report (new tab)', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },
     { label: 'Radio Aliases', icon: <BadgeIcon />, onClick: onOpenAliases },

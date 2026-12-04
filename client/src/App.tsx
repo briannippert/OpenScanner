@@ -16,7 +16,7 @@ function App() {
   const [layout] = useDashboardLayout();
   const {
     volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
-    scannerState, manualHold, mapAvailable, openMap, updateAvailable, resumeScan,
+    scannerState, manualHold, mapAvailable, openMap, openReport, updateAvailable, resumeScan,
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
@@ -47,6 +47,7 @@ function App() {
           onOpenUpdate={app.openUpdate}
           onOpenPalette={dialog.palette.open}
           onOpenMap={mapAvailable ? openMap : undefined}
+          onOpenReport={mapAvailable ? openReport : undefined}
         />
 
         {layout === 'ops' ? (
