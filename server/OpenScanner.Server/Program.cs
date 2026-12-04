@@ -82,6 +82,7 @@ else
 
 builder.Services.AddSingleton<IBackfillService, BackfillTranscriptionService>();
 builder.Services.AddSingleton<ISupportService, SupportService>();
+builder.Services.AddSingleton<IHostPowerService, HostPowerService>();
 builder.Services.AddSingleton<WebSocketBroadcaster>();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<IUpdateService, UpdateService>();

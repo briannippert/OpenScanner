@@ -8,6 +8,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import MonitorIcon from '@mui/icons-material/Monitor';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import FormDialog from './common/FormDialog';
 import { apiFetch, apiJson } from './common/apiBase';
 import type { AiCapabilities, ScannerState } from '../types';
@@ -25,6 +26,13 @@ interface StorageInfo {
 interface RemoteModel {
     id: string;
     label: string;
+}
+
+/** GET /api/system/power: whether this server may reboot the host. */
+interface PowerStatus {
+    canReboot: boolean;
+    reason?: string | null;
+    rebootPending: boolean;
 }
 
 type RemoteHealth = { status: 'idle' | 'testing' | 'ok' | 'error'; message: string };
@@ -133,6 +141,10 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
     const [storage, setStorage] = useState<StorageInfo | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [power, setPower] = useState<PowerStatus | null>(null);
+    const [confirmReboot, setConfirmReboot] = useState(false);
+    const [rebooting, setRebooting] = useState(false);
+    const [rebootError, setRebootError] = useState('');
     const [remoteModels, setRemoteModels] = useState<RemoteModel[]>([]);
     const [remoteHealth, setRemoteHealth] = useState<RemoteHealth>({ status: 'idle', message: '' });
     const [ntfyTest, setNtfyTest] = useState<RemoteHealth>({ status: 'idle', message: '' });
@@ -154,6 +166,7 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
             fetchSettings();
             fetchSystemInfo();
             fetchStorage();
+            void apiJson<PowerStatus>('/api/system/power').then(setPower);
         }
     }, [open]);
 
@@ -273,6 +286,27 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
             console.error("Failed to delete recordings", error);
         } finally {
             setDeleting(false);
+        }
+    };
+
+    // The server waits a moment before rebooting so this reply gets back; the connection
+    // overlay then covers the page until the Pi is back up.
+    const handleReboot = async () => {
+        setRebooting(true);
+        setRebootError('');
+        try {
+            const res = await apiFetch('/api/system/reboot', { method: 'POST' });
+            if (res.ok) {
+                setConfirmReboot(false);
+                setPower(p => (p ? { ...p, rebootPending: true } : p));
+                return;
+            }
+            const body = await res.json().catch(() => null) as { message?: string } | null;
+            setRebootError(body?.message || 'The server refused to reboot.');
+        } catch {
+            setRebootError('Could not reach the server.');
+        } finally {
+            setRebooting(false);
         }
     };
 
@@ -799,6 +833,34 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                             </Section>
                         )}
 
+                        {power && (
+                            <Section title="Power">
+                                <Row
+                                    label="Reboot"
+                                    description={
+                                        power.rebootPending
+                                            ? 'Rebooting… The page reconnects once it is back up, usually within a minute or two.'
+                                            : power.canReboot
+                                                ? 'Restart the whole device. Scanning and live audio stop until it is back up.'
+                                                : (power.reason || 'Rebooting is not available on this server.')
+                                    }
+                                    control={
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            color="warning"
+                                            startIcon={<RestartAltIcon />}
+                                            onClick={() => { setRebootError(''); setConfirmReboot(true); }}
+                                            disabled={!power.canReboot || power.rebootPending}
+                                            sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                        >
+                                            Reboot
+                                        </Button>
+                                    }
+                                />
+                            </Section>
+                        )}
+
                         {(systemInfo.Version || systemInfo.Commit) && (
                             <Section title="About">
                                 {systemInfo.Version && <Row label="Software Version" control={<Typography variant="body2" color="text.secondary">{systemInfo.Version}</Typography>} />}
@@ -840,6 +902,37 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                     history{storage ? ` (${storage.recordingsCount} recording${storage.recordingsCount === 1 ? '' : 's'}, ${formatBytes(storage.recordingsBytes)})` : ''}.
                     This cannot be undone.
                 </Typography>
+            </FormDialog>
+
+            <FormDialog
+                open={confirmReboot}
+                onClose={() => !rebooting && setConfirmReboot(false)}
+                title="Reboot?"
+                icon={<RestartAltIcon />}
+                maxWidth="xs"
+                disableClose={rebooting}
+                actions={
+                    <>
+                        <Button onClick={() => setConfirmReboot(false)} disabled={rebooting} color="inherit">Cancel</Button>
+                        <Button
+                            color="warning"
+                            variant="contained"
+                            onClick={handleReboot}
+                            disabled={rebooting}
+                            startIcon={rebooting ? <CircularProgress size={16} color="inherit" /> : <RestartAltIcon />}
+                        >
+                            {rebooting ? 'Rebooting…' : 'Reboot'}
+                        </Button>
+                    </>
+                }
+            >
+                <Typography variant="body2">
+                    The device restarts now. Scanning, recording and live audio stop for everyone
+                    until it is back up, usually within a minute or two.
+                </Typography>
+                {rebootError && (
+                    <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>{rebootError}</Typography>
+                )}
             </FormDialog>
         </FormDialog>
     );
