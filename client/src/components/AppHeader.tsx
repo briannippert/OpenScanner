@@ -97,7 +97,7 @@ const AppHeader: React.FC<Props> = ({
   const actions = [
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
     ...(onOpenMap ? [{ label: 'Call Map (new tab)', icon: <MapIcon />, onClick: onOpenMap }] : []),
-    ...(onOpenReport ? [{ label: 'Daily Report (new tab)', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
+    ...(onOpenReport ? [{ label: 'Daily Report, experimental (new tab)', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },
     { label: 'Radio Aliases', icon: <BadgeIcon />, onClick: onOpenAliases },
