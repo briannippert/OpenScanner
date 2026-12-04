@@ -114,8 +114,10 @@ const DENSE_COLS = {
     md: '84px minmax(0, 140px) minmax(0, 160px) minmax(0, 1fr) 44px',
     xl: '84px minmax(0, 170px) minmax(0, 200px) minmax(0, 1fr) 46px',
 };
+// Baseline alignment: a long transcript wraps onto more lines, and the time, channel and
+// duration stay level with its first line.
 const denseGrid = {
-    display: 'grid', gridTemplateColumns: DENSE_COLS, columnGap: 1.5, alignItems: 'center',
+    display: 'grid', gridTemplateColumns: DENSE_COLS, columnGap: 1.5, alignItems: 'baseline',
 } as const;
 const showFromMd = { display: { xs: 'none', md: 'block' } } as const;
 
@@ -888,7 +890,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 sx={{
                     ...denseGrid,
                     ...(tree ? indent(5) : { pl: 1.5 }),
-                    pr: 1.5, py: 0.4, minHeight: 31, position: 'relative',
+                    pr: 1.5, py: 0.5, minHeight: 31, position: 'relative',
                     borderBottom: '1px solid', borderColor: alpha(surface.border, 0.6),
                     bgcolor: emergency ? alpha(status.error, 0.08) : playing ? alpha(accent.main, 0.06) : tone ? alpha(status.warn, 0.05) : 'transparent',
                     animation: 'rowEnter 220ms ease',
@@ -915,8 +917,9 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         </>
                     ) : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
                 </Typography>
-                <Typography noWrap title={[insightText, log.transcription, location].filter(Boolean).join('\n') || undefined}
-                    sx={{ fontSize: '0.8rem', color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0 }}>
+                {/* Wraps, so a long transmission is always shown in full. */}
+                <Typography title={location || undefined}
+                    sx={{ fontSize: '0.8rem', lineHeight: 1.45, color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>
                     {marks}
                     {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightText}{log.transcription ? ' —' : ''}</Box>}
                     {log.transcription}
@@ -925,7 +928,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     {log.duration ? `${log.duration.toFixed(1)}s` : ''}
                 </Typography>
                 <Box className="row-actions" sx={{
-                    position: 'absolute', right: 52, top: '50%', transform: 'translateY(-50%)', display: 'flex',
+                    position: 'absolute', right: 52, top: 2, display: 'flex',
                     opacity: playing ? 1 : 0, transition: 'opacity 120ms',
                     bgcolor: 'surface.raised', borderRadius: 1.5, pl: 1, boxShadow: `-14px 0 12px ${surface.raised}`,
                 }}>
