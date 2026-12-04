@@ -51,6 +51,8 @@ public class HostPowerService : IHostPowerService
             CanReboot = reason == null,
             Reason = reason,
             RebootPending = Volatile.Read(ref _pending) == 1,
+            // Milliseconds since the OS started, so this is the host's uptime.
+            UptimeSeconds = Environment.TickCount64 / 1000,
         };
     }
 

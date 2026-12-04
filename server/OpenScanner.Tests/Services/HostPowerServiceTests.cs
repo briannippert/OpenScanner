@@ -27,6 +27,18 @@ public class HostPowerServiceTests
     }
 
     [Fact]
+    public void GetStatus_ReportsHostUptime()
+    {
+        var service = Create(null, () => Task.FromResult(0));
+
+        var expected = Environment.TickCount64 / 1000;
+        var uptime = service.GetStatus().UptimeSeconds;
+
+        Assert.InRange(uptime, expected - 1, expected + 1);
+        Assert.True(uptime > 0);
+    }
+
+    [Fact]
     public void TryScheduleReboot_Refuses_WhenUnsupported()
     {
         var calls = 0;
