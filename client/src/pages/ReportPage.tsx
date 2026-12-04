@@ -6,7 +6,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Button, ButtonBase, Checkbox, Chip, CircularProgress, GlobalStyles, ListItemText, MenuItem, Select, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { alpha, ThemeProvider } from '@mui/material/styles';
+import { flushSync } from 'react-dom';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import PrintIcon from '@mui/icons-material/Print';
@@ -25,6 +26,7 @@ import { useAudioPipeline } from '../hooks/useAudioPipeline';
 import { CALL_GROUPS, GROUP_ORDER, callTypeLabel, groupIncidents, groupOf, type CallGroup, type MapIncident } from '../lib/callTypes';
 import type { AiCapabilities, MapCall } from '../types';
 import { typography } from '../theme/tokens';
+import { createPrintTheme } from '../theme/theme';
 
 const MONO = typography.mono;
 const QUERY_LIMIT = 5000;
@@ -268,7 +270,35 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
 
 /* ------------------------------------------------------------------- page */
 
+/**
+ * True while the browser prints (the Print button or Ctrl+P). The state is flushed inside
+ * beforeprint so the light theme is on the page before the browser lays it out for paper.
+ */
+function usePrinting() {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const on = () => flushSync(() => setPrinting(true));
+    const off = () => setPrinting(false);
+    window.addEventListener('beforeprint', on);
+    window.addEventListener('afterprint', off);
+    return () => {
+      window.removeEventListener('beforeprint', on);
+      window.removeEventListener('afterprint', off);
+    };
+  }, []);
+  return printing;
+}
+
+const printTheme = createPrintTheme();
+
+/** The report, drawn in the light print theme while printing so a printout is dark text on white. */
 export default function ReportPage() {
+  const printing = usePrinting();
+  const content = <ReportContent />;
+  return printing ? <ThemeProvider theme={printTheme}>{content}</ThemeProvider> : content;
+}
+
+function ReportContent() {
   const [day, setDay] = useState(dayFromUrl);
   // The calls loaded, tagged with their day so switching days shows the spinner, not the old day.
   const [loaded, setLoaded] = useState<{ key: string; calls: MapCall[] } | null>(null);
@@ -356,10 +386,10 @@ export default function ReportPage() {
   return (
     // The app's body never scrolls (the dashboard scrolls inside its panels), so the report is its own scroll area.
     <Box data-testid="report-scroll" sx={{ height: '100dvh', overflowY: 'auto', bgcolor: 'background.default', color: 'text.primary', pb: audio.nowPlaying ? 10 : 4,
-      // Print on white: invert the dark theme, then turn the hues back so the colours keep their meaning.
-      '@media print': { '& .no-print': { display: 'none !important' }, filter: 'invert(1) hue-rotate(180deg)', bgcolor: '#000', pb: 0, height: 'auto', overflow: 'visible' } }}>
+      // Printing uses the light print theme (see ReportPage); keep the colour coding on paper.
+      '@media print': { '& .no-print': { display: 'none !important' }, pb: 0, height: 'auto', overflow: 'visible', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } }}>
       {/* Printing runs past one screen, so the body's fixed height and hidden overflow are lifted. */}
-      <GlobalStyles styles={{ '@media print': { 'html, body, #root': { height: 'auto !important', overflow: 'visible !important' } } }} />
+      <GlobalStyles styles={{ '@media print': { 'html, body, #root': { height: 'auto !important', overflow: 'visible !important', background: '#fff !important' } } }} />
       {/* Title bar */}
       <Box className="no-print" sx={{ position: 'sticky', top: 0, zIndex: 2, bgcolor: 'surface.surface', borderBottom: '1px solid', borderColor: 'surface.border',
         px: { xs: 1, md: 3 }, py: 1, display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1.5 } }}>

@@ -269,3 +269,28 @@ export const theme = createAppTheme();
 export const readoutTheme = theme;
 
 export default theme;
+
+/**
+ * Light theme for printing (the daily report): the app theme with a paper palette, so a
+ * printout is dark text on white instead of the dark dashboard. Call-type colours come
+ * from the page itself and are unchanged.
+ */
+export function createPrintTheme() {
+  const app = createAppTheme();
+  const paper = {
+    base: '#ffffff', surface: '#ffffff', raised: '#f1f3f5', overlay: '#e9ecef', border: '#d0d5dc', borderStrong: '#adb5bd',
+  };
+  return createTheme(app, {
+    palette: {
+      mode: 'light',
+      primary: { main: '#137a43', light: '#1f9d5a', dark: '#0d5c32', contrastText: '#ffffff' },
+      warning: { main: '#a15c00' },
+      error: { main: '#c62828' },
+      info: { main: '#0b6e99' },
+      background: { default: paper.base, paper: paper.surface },
+      text: { primary: '#111418', secondary: '#4a5361', disabled: '#7a8391' },
+      divider: paper.border,
+      surface: paper,
+    },
+  });
+}
