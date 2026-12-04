@@ -34,6 +34,9 @@ public sealed class IncidentSummaryService : IDisposable
     /// <summary>How long an incident must go without a new call before it is summarized.</summary>
     internal TimeSpan Debounce { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The clock the debounce runs on; tests replace it to control time.</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
     public IncidentSummaryService(IDatabase db, RemoteTranscriptionClient remote, ILogger logger)
     {
         _db = db;
@@ -51,7 +54,7 @@ public sealed class IncidentSummaryService : IDisposable
     public void Schedule(string incidentId)
     {
         if (string.IsNullOrEmpty(incidentId) || Volatile.Read(ref _disposed) == 1) return;
-        var timer = _pending.GetOrAdd(incidentId, _ => new ActivityTimer());
+        var timer = _pending.GetOrAdd(incidentId, _ => new ActivityTimer(Time));
         timer.Arm((int)Debounce.TotalMilliseconds, () =>
         {
             // Only this timer: a later Schedule may already have replaced it.

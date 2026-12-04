@@ -17,7 +17,11 @@ namespace OpenScanner.Server.Devices;
 internal sealed class ActivityTimer
 {
     private readonly object _lock = new();
+    private readonly TimeProvider _time;
     private CancellationTokenSource? _current;
+
+    /// <param name="time">The clock the countdown runs on; the system clock by default.</param>
+    public ActivityTimer(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
     /// <summary>Whether a timer is armed and has not yet expired or been cancelled.</summary>
     public bool IsArmed
@@ -42,7 +46,7 @@ internal sealed class ActivityTimer
             _current = cts;
         }
 
-        Task.Delay(delayMs, token).ContinueWith(t =>
+        Task.Delay(TimeSpan.FromMilliseconds(delayMs), _time, token).ContinueWith(t =>
         {
             if (t.IsCanceled) return;
             lock (_lock)
