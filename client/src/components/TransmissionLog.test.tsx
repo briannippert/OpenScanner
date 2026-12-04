@@ -342,3 +342,45 @@ describe('TransmissionLog Component', () => {
             expect.stringContaining('/api/transmissions?favorites=true&tones=true'), expect.anything()));
     });
 });
+
+describe('TransmissionLog dense (Ops layout)', () => {
+    const logs: CallLog[] = [
+        { id: 'a', frequency: 155.0325, timestamp: '2023-10-27T10:00:00Z', audio_path: 'a.wav', alphaTag: 'County PD', description: '', duration: 4.2,
+          sourceID: 1214, targetID: 1, transcription: 'Unit 214, respond to Maple Avenue.' },
+        { id: 'b', frequency: 154.43, timestamp: '2023-10-27T09:59:00Z', audio_path: 'b.wav', alphaTag: 'County Fire', description: '', duration: 9,
+          detectedTone: 'Station 3', transcription: 'Station 3, structure fire.' },
+    ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        fetchMock.mockResolvedValue({ ok: true, json: async () => [] });
+    });
+
+    it('shows each recording on one line with its source, talkgroup, tone and duration', async () => {
+        render(<TransmissionLog dense liveLogs={logs} playingId={null} onPlay={vi.fn()} onDelete={vi.fn()} />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history/years'));
+
+        expect(screen.getByText('TRANSCRIPT')).toBeInTheDocument();
+        const rows = screen.getAllByRole('listitem');
+        expect(rows).toHaveLength(2);
+        expect(within(rows[0]).getByText('County PD')).toBeInTheDocument();
+        expect(within(rows[0]).getByText('1214')).toBeInTheDocument();
+        expect(within(rows[0]).getByText('4.2s')).toBeInTheDocument();
+        expect(within(rows[1]).getByText('Station 3')).toBeInTheDocument();
+        expect(within(rows[1]).getByText(/structure fire/)).toBeInTheDocument();
+    });
+
+    it('keeps play and delete working', async () => {
+        const onPlay = vi.fn();
+        const onDelete = vi.fn();
+        render(<TransmissionLog dense liveLogs={logs} playingId={null} onPlay={onPlay} onDelete={onDelete} />);
+        const row = screen.getAllByRole('listitem')[0];
+
+        fireEvent.click(within(row).getByRole('button', { name: 'Play recording' }));
+        expect(onPlay).toHaveBeenCalledWith('a', 'a.wav', 4.2, 'County PD');
+
+        fireEvent.click(within(row).getByRole('button', { name: 'Delete recording' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+        await waitFor(() => expect(onDelete).toHaveBeenCalledWith('a'));
+    });
+});

@@ -8,9 +8,12 @@ import NowPlayingBar from './components/NowPlayingBar';
 import ConnectionOverlay from './components/ConnectionOverlay';
 import AppDialogs from './components/AppDialogs';
 import { useScannerApp } from './hooks/useScannerApp';
+import { useDashboardLayout } from './hooks/useDashboardLayout';
+import OpsDashboard from './components/ops/OpsDashboard';
 
 function App() {
   const app = useScannerApp();
+  const [layout] = useDashboardLayout();
   const {
     volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
     scannerState, manualHold, mapAvailable, openMap, updateAvailable, resumeScan,
@@ -46,6 +49,11 @@ function App() {
           onOpenMap={mapAvailable ? openMap : undefined}
         />
 
+        {layout === 'ops' ? (
+        <Box sx={{ flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' } }}>
+          <OpsDashboard app={app} />
+        </Box>
+        ) : (
         <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 2 }, height: '100%', overflowY: { xs: 'auto', md: 'hidden' } }}>
           <Grid container spacing={2} sx={{ height: { xs: 'auto', md: '100%' } }}>
             {/* Left: scanner hero + channel grid */}
@@ -94,6 +102,7 @@ function App() {
             </Grid>
           </Grid>
         </Box>
+        )}
 
         {audio.nowPlaying && (
           <NowPlayingBar

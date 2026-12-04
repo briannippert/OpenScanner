@@ -8,6 +8,7 @@ export type SettingsSection =
   | 'notifications'
   | 'integrations'
   | 'storage'
+  | 'display'
   | 'update'
   | 'diagnostics'
   | 'power';

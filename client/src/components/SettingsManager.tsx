@@ -18,6 +18,11 @@ import StorageIcon from '@mui/icons-material/Storage';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import ViewQuiltIcon from '@mui/icons-material/ViewQuilt';
+import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
+import SegmentedControl from './common/SegmentedControl';
+import { useDashboardLayout, type DashboardLayout } from '../hooks/useDashboardLayout';
 import FormDialog from './common/FormDialog';
 import { apiFetch, apiJson } from './common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../types';
@@ -190,6 +195,7 @@ const SettingsManager: React.FC<Props> = ({
 
     const theme = useTheme();
     const narrow = useMediaQuery(theme.breakpoints.down('sm'));
+    const [dashboardLayout, setDashboardLayout] = useDashboardLayout();
     const [ownSection, setOwnSection] = useState<SettingsSection>('transcription');
     const requested = sectionProp ?? ownSection;
     // While an update runs Settings stays open and on the Software Update page.
@@ -482,6 +488,7 @@ const SettingsManager: React.FC<Props> = ({
         { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
         { id: 'integrations', label: 'Integrations', icon: <ExtensionIcon />, group: 'Settings' },
         { id: 'storage', label: 'Storage', icon: <StorageIcon />, group: 'Settings' },
+        { id: 'display', label: 'Display', icon: <DashboardIcon />, group: 'Settings' },
         { id: 'update', label: 'Software Update', icon: <SystemUpdateIcon />, group: 'System' },
         ...(showDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' as const }] : []),
         { id: 'power', label: 'Power', icon: <PowerSettingsNewIcon />, group: 'System' },
@@ -502,6 +509,27 @@ const SettingsManager: React.FC<Props> = ({
 
     const renderPage = (): React.ReactNode => {
         switch (section) {
+            case 'display':
+                return (
+                    <Section>
+                        <Row
+                            label="Dashboard layout"
+                            description="Ops packs channels, the call log, tone-outs and today's activity onto one screen. Classic is the original layout. Saved for this browser only."
+                            control={
+                                <SegmentedControl<DashboardLayout>
+                                    aria-label="Dashboard layout"
+                                    size="small"
+                                    segments={[
+                                        { value: 'ops', label: 'Ops', icon: <ViewQuiltIcon /> },
+                                        { value: 'classic', label: 'Classic', icon: <ViewAgendaIcon /> },
+                                    ]}
+                                    value={dashboardLayout}
+                                    onChange={setDashboardLayout}
+                                />
+                            }
+                        />
+                    </Section>
+                );
             case 'transcription':
                 return (
                     <Section>

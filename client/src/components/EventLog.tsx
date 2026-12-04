@@ -22,6 +22,8 @@ interface EventLogProps {
      * recent window so no transcription is shown.
      */
     transcriptions?: Map<string, string | null>;
+    /** A smaller, one-line header for a narrow column (the Ops layout's right rail). */
+    compact?: boolean;
 }
 
 const formatDetail = (e: RadioEvent): string => {
@@ -30,7 +32,7 @@ const formatDetail = (e: RadioEvent): string => {
     return '';
 };
 
-function EventLog({ events, onClear, onEventClick, transcriptions }: EventLogProps) {
+function EventLog({ events, onClear, onEventClick, transcriptions, compact = false }: EventLogProps) {
     const [open, setOpen] = useState(true);
     const [confirmClear, setConfirmClear] = useState(false);
 
@@ -80,7 +82,9 @@ function EventLog({ events, onClear, onEventClick, transcriptions }: EventLogPro
                 >
                     <Box display="flex" alignItems="center" gap={1} width="100%">
                         <NotificationsActiveIcon sx={{ color: status.warn, fontSize: 18 }} />
-                        <Typography sx={{ color: 'text.primary', fontWeight: 700, fontSize: '0.8rem', letterSpacing: 0.5 }}>
+                        <Typography noWrap={compact} sx={compact
+                            ? { color: 'text.secondary', fontWeight: 700, fontSize: '0.68rem', letterSpacing: '0.12em' }
+                            : { color: 'text.primary', fontWeight: 700, fontSize: '0.8rem', letterSpacing: 0.5 }}>
                             TONE-OUTS &amp; EMERGENCIES
                         </Typography>
                         <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>({events.length})</Typography>

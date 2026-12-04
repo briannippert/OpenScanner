@@ -1,8 +1,13 @@
 # The dashboard
 
-The dashboard is a single page. The scanner and channel controls are on the left; fire tone-out events and the transmission history are on the right.
+The dashboard is a single page with two layouts:
 
-![The OpenScanner dashboard](../assets/screenshot.png){ .screenshot }
+- **Ops** (the default): everything on one screen. Channels are on the left, the current transmission and the call log are in the middle, and tone-outs, today's activity and radio health are on the right.
+- **Classic**: the original layout, with the large scanner readout and channel cards on the left and the history on the right.
+
+To switch between them, open **Settings → Display → Dashboard layout**. The choice is saved per browser, so a wall display and a phone can each use their own.
+
+![The OpenScanner dashboard (Ops layout)](../assets/screenshot.png){ .screenshot }
 
 ## Header
 
@@ -18,10 +23,50 @@ The buttons on the right (collapsed into a menu on phones) open:
 - **Statistics** — [totals, busiest channels and activity patterns](statistics.md).
 - **Fire Tone Outs** — manage [tone-out alerts](fire-tones.md).
 - **Radio Aliases** — name [radio IDs and talkgroups](aliases.md).
-- **Settings** — [transcription, SDR tuning, notifications, storage](settings.md), [software updates](../updating.md), and the [diagnostic tools](../troubleshooting.md#diagnostic-tools).
+- **Settings** — [transcription, SDR tuning, notifications, storage, display](settings.md), [software updates](../updating.md), and the [diagnostic tools](../troubleshooting.md#diagnostic-tools).
 - **Fullscreen** — handy for a dedicated display.
 
-## Scanner display
+## Ops layout
+
+### Channels
+
+Every channel gets one row:
+
+- A green light while it is receiving, plus who is talking (**SRC → TG**) when the radio sends it.
+- Name, mode (**P25**, **DMR**, **FM**) and frequency.
+- When it was last heard and how many calls it had in the last 24 hours (`4m · 67`). Hover for the full wording.
+- A signal bar.
+- **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
+- **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
+
+A held channel is outlined in amber, and an avoided one is dimmed. The edit button opens **Manage Channels**. See [Channels](channels.md).
+
+### Now receiving
+
+The band above the log shows the transmission on the air: channel, frequency, mode, who is talking, the signal level and the live transcript. With several SDRs it also lists any other channels that are live. **Hold** stays on the channel (it becomes **Resume** while held), and **Skip** drops the current transmission and moves on.
+
+It also shows badges: <span class="chip chip--error">! EMERGENCY</span> when a radio signals an emergency, the channel's tone if one is set, and <span class="chip chip--warn">ALERT</span> with the tone set's name when a [fire tone-out](fire-tones.md) is detected.
+
+### Call log
+
+The log has one line per call: time, channel, **SRC → TG**, transcript and duration. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Hover over a row to show its buttons: favorite, play, download and delete. On a touch screen each call takes two lines and the buttons are always shown.
+
+Search, **Recent / Favorites / Browse** and the **Tone-outs / Emergencies** filters work as in [History and playback](history.md).
+
+### Right-hand column
+
+- **Tone-outs & emergencies**: shown once a tone set is configured. Click an event to jump to its recording in the log.
+- **Activity**: calls, airtime, tone-outs and the share transcribed over the last 24 hours, with an hour-by-hour chart.
+- **Busiest channels**: the top five channels by calls in the last 24 hours.
+- **Radios & system**: each SDR's state, gain and channel count, then CPU, memory, temperature and the number of calls waiting for transcription.
+
+On a smaller screen this column moves below the channels; on a phone everything stacks, with the log first.
+
+## Classic layout
+
+![The classic layout](../assets/dashboard-classic.png){ .screenshot }
+
+### Scanner display
 
 The large readout shows what the scanner is doing right now: the channel name and frequency, its mode (**P25**, **DMR**, or **ANALOG** for narrowband FM), the signal strength, and a live view of the audio.
 
@@ -33,7 +78,7 @@ Extra badges appear when relevant:
 
 **SKIP** drops the current transmission and moves on, without changing the channel's settings.
 
-## Channel Control
+### Channel Control
 
 Every channel is listed here with two controls:
 
@@ -42,7 +87,7 @@ Every channel is listed here with two controls:
 
 The edit button opens **Manage Channels**. See [Channels](channels.md).
 
-Holds and avoids are shared: change one and every open browser updates.
+Holds and avoids are shared in both layouts: change one and every open browser updates.
 
 ## Command palette
 
@@ -54,4 +99,4 @@ Press ++ctrl+k++ (++cmd+k++ on a Mac), or click the search icon in the header, a
 
 ## History
 
-The right-hand panel lists transmissions as they arrive, and lets you search and replay older ones. See [History and playback](history.md).
+The log lists transmissions as they arrive, and lets you search and replay older ones. See [History and playback](history.md).
