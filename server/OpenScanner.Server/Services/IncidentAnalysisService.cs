@@ -210,38 +210,76 @@ public class IncidentAnalysisService : IHostedService, IDisposable
     /// <summary>
     /// The current call and its history for <c>/v2/transmission</c>: up to
     /// <see cref="RemoteTranscriptionClient.MaxHistoryItems"/> earlier transcribed calls on the
-    /// same channel within <see cref="IncidentGrouping.Window"/> before it, oldest first, with
-    /// SRC/TG aliases and any stored call type and summary. History is bounded by the call's own
-    /// timestamp, so a backfilled call only sees the calls that came before it.
+    /// same channel, oldest first, with SRC/TG aliases, the radios heard in each call and any
+    /// stored call type and summary. The calls a field unit of this call was heard in during the
+    /// last <see cref="UnitRadios.UnitWindow"/> come first (see <see cref="UnitRadios.SelectHistory"/>),
+    /// then the calls within <see cref="IncidentGrouping.Window"/>. History is bounded by the
+    /// call's own timestamp, so a backfilled call only sees the calls that came before it.
     /// </summary>
     internal async Task<(TransmissionV2Call Current, IReadOnlyList<TransmissionV2Call> History)> BuildV2ContextAsync(CallLog log)
     {
         var aliases = (await _db.GetAliasesAsync())
             .Where(a => a.AlphaTag == log.AlphaTag && Math.Abs(a.Frequency - log.Frequency) < 0.0005)
             .ToList();
+        string? Alias(int id) => AliasName(aliases, "SRC", id);
 
-        var current = ToV2Call(null, log.Transcription, log.Timestamp, log.SourceID, log.TargetID, log.SpeakerChain, null, null, aliases);
-
-        var history = new List<TransmissionV2Call>();
-        if (DateTime.TryParse(log.Timestamp, CultureInfo.InvariantCulture,
+        if (!DateTime.TryParse(log.Timestamp, CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var when))
         {
-            var rows = await _db.GetChannelHistoryAsync(log.AlphaTag, log.Frequency,
-                (when - IncidentGrouping.Window).ToString("o", CultureInfo.InvariantCulture),
-                when.ToString("o", CultureInfo.InvariantCulture),
-                log.Id, RemoteTranscriptionClient.MaxHistoryItems);
-            // Newest first from the database; the server reads history oldest first.
-            history.AddRange(rows
-                .Where(r => !string.IsNullOrWhiteSpace(r.Transcription))
-                .OrderBy(r => r.Timestamp, StringComparer.Ordinal)
-                .Select(r => ToV2Call(r.Id, r.Transcription, r.Timestamp, r.SourceID, r.TargetID, r.SpeakerChain, r.CallType, r.Summary, aliases)));
+            return (ToV2Call(null, log.Transcription, log.Timestamp, log.SourceID, log.TargetID, log.SpeakerChain,
+                null, null, aliases, UnitRadios.ChannelRadios.Unknown), Array.Empty<TransmissionV2Call>());
         }
+
+        var radios = await GetChannelRadiosAsync(log.AlphaTag, log.Frequency, when, log.Id);
+        var current = ToV2Call(null, log.Transcription, log.Timestamp, log.SourceID, log.TargetID, log.SpeakerChain,
+            null, null, aliases, radios);
+        var rows = await _db.GetChannelHistoryAsync(log.AlphaTag, log.Frequency,
+            (when - UnitRadios.UnitWindow).ToString("o", CultureInfo.InvariantCulture),
+            when.ToString("o", CultureInfo.InvariantCulture),
+            log.Id, HistoryCandidates);
+        var units = UnitRadios.Units(log.SpeakerChain, log.SourceID, radios, Alias);
+        var history = UnitRadios.SelectHistory(units, rows, radios, Alias, when, IncidentGrouping.Window,
+                RemoteTranscriptionClient.MaxHistoryItems)
+            .Select(h => ToV2Call(h.Row.Id, h.Row.Transcription, h.Row.Timestamp, h.Row.SourceID, h.Row.TargetID,
+                h.Row.SpeakerChain, h.Row.CallType, h.Row.Summary, aliases, radios) with { SharesUnit = h.SharesUnit })
+            .ToList();
         return (current, history);
+    }
+
+    // How many of the channel's calls in the unit window are considered for history.
+    internal const int HistoryCandidates = 200;
+    // How many of the channel's calls in the console window are counted.
+    private const int ConsoleSampleSize = 2000;
+
+    // Console classification per channel and hour; a day of traffic changes little in an hour.
+    private readonly Dictionary<(string?, double, DateTime), UnitRadios.ChannelRadios> _radioCache = new();
+    private readonly object _radioLock = new();
+
+    /// <summary>Which radios on the channel are consoles, from the day of traffic before <paramref name="when"/>.</summary>
+    private async Task<UnitRadios.ChannelRadios> GetChannelRadiosAsync(string? alphaTag, double frequency, DateTime when, string excludeId)
+    {
+        var hour = new DateTime(when.Year, when.Month, when.Day, when.Hour, 0, 0, DateTimeKind.Utc);
+        var key = (alphaTag, Math.Round(frequency, 4), hour);
+        lock (_radioLock)
+        {
+            if (_radioCache.TryGetValue(key, out var cached)) return cached;
+        }
+        var rows = await _db.GetChannelHistoryAsync(alphaTag ?? string.Empty, frequency,
+            (hour - UnitRadios.ConsoleWindow).ToString("o", CultureInfo.InvariantCulture),
+            hour.ToString("o", CultureInfo.InvariantCulture), excludeId, ConsoleSampleSize);
+        var radios = UnitRadios.Classify(rows.Select(r => (r.SpeakerChain, r.SourceID)));
+        lock (_radioLock)
+        {
+            if (_radioCache.Count > 256) _radioCache.Clear();
+            _radioCache[key] = radios;
+        }
+        return radios;
     }
 
     /// <summary>One call for <c>/v2/transmission</c>, with its SRC and TG named from the channel's aliases.</summary>
     internal static TransmissionV2Call ToV2Call(string? id, string? text, string? timestamp, int? sourceId, int? talkgroupId,
-        string? speakerChain, string? callType, string? summary, IReadOnlyList<RadioAlias> channelAliases) => new()
+        string? speakerChain, string? callType, string? summary, IReadOnlyList<RadioAlias> channelAliases,
+        UnitRadios.ChannelRadios? radios = null) => new()
     {
         Id = id,
         Text = text ?? string.Empty,
@@ -253,6 +291,12 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         SpeakerChain = speakerChain,
         CallType = callType,
         Summary = summary,
+        Speakers = UnitRadios.Heard(speakerChain, sourceId).Select(radio =>
+        {
+            var alias = AliasName(channelAliases, "SRC", radio);
+            return new TransmissionV2Speaker(radio, alias,
+                (radios ?? UnitRadios.ChannelRadios.Unknown).IsConsole(radio, alias));
+        }).ToList(),
     };
 
     internal static string? AliasName(IReadOnlyList<RadioAlias> aliases, string kind, int? value) =>

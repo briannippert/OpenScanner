@@ -87,7 +87,8 @@ public partial class IncidentAnalysisServiceTests
             new RadioAlias { Kind = "SRC", Value = 1201, Name = "Wrong", AlphaTag = "Salem PD", Frequency = 155.0 },
         });
         string? since = null, until = null;
-        _db.Setup(d => d.GetChannelHistoryAsync("Salem FD", 154.43, It.IsAny<string>(), It.IsAny<string>(), "tx1", 10))
+        _db.Setup(d => d.GetChannelHistoryAsync("Salem FD", 154.43, It.IsAny<string>(), It.IsAny<string>(), "tx1",
+                IncidentAnalysisService.HistoryCandidates))
             .Callback<string, double, string, string, string, int>((_, _, s, u, _, _) => { since = s; until = u; })
             .ReturnsAsync(new[]
             {
@@ -103,7 +104,7 @@ public partial class IncidentAnalysisServiceTests
         await service.AnalyzeAsync(V2Log(), CancellationToken.None);
 
         Assert.DoesNotContain("/transmission", _handler.Paths);
-        Assert.Equal((CallTime - IncidentGrouping.Window).ToString("o"), since);
+        Assert.Equal((CallTime - UnitRadios.UnitWindow).ToString("o"), since);
         Assert.Equal(CallTime.ToString("o"), until);
 
         var body = V2Body();
@@ -116,6 +117,12 @@ public partial class IncidentAnalysisServiceTests
         Assert.Equal(3, tx.GetProperty("talkgroupId").GetInt32());
         Assert.Equal("Fire Ops", tx.GetProperty("talkgroupAlias").GetString());
         Assert.Equal("1201 → 1", tx.GetProperty("speakerChain").GetString());
+        // Each radio of the chain, named from the aliases: "Dispatch" is a console, "Engine 1" a unit.
+        var speakers = tx.GetProperty("speakers").EnumerateArray().ToList();
+        Assert.Equal(new[] { 1201, 1 }, speakers.Select(sp => sp.GetProperty("id").GetInt32()));
+        Assert.Equal("Engine 1", speakers[0].GetProperty("alias").GetString());
+        Assert.False(speakers[0].GetProperty("console").GetBoolean());
+        Assert.True(speakers[1].GetProperty("console").GetBoolean());
 
         var history = body.GetProperty("history").EnumerateArray().ToList();
         Assert.Equal(new[] { "h1", "h2" }, history.Select(h => h.GetProperty("id").GetString()));
@@ -348,5 +355,99 @@ public partial class IncidentAnalysisServiceTests
         Assert.Null(insight!.IncidentId);
         _db.Verify(d => d.FindIncidentCandidatesAsync(It.IsAny<string?>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(),
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    // ---- Field-unit radios ----
+
+    private static ChannelHistoryCall ChainRow(string id, DateTime when, string text, string chain, string? callType = null) => new()
+    {
+        Id = id, Timestamp = when.ToString("o"), Transcription = text, SourceID = 1, TargetID = 3, SpeakerChain = chain, CallType = callType,
+    };
+
+    [Fact]
+    public void UnitRadios_HeardReadsTheChainThenTheSource()
+    {
+        Assert.Equal(new[] { 864256, 2 }, UnitRadios.Heard("864256 → 2 → 864256 → 2", 2).Distinct());
+        Assert.Equal(new[] { 5 }, UnitRadios.Heard(null, 5));
+        Assert.Equal(new[] { 7, 1 }, UnitRadios.Heard("7 -> x", 1));
+        Assert.Empty(UnitRadios.Heard("  ", null));
+    }
+
+    [Fact]
+    public void UnitRadios_ClassifyFindsTheRadioThatAnswersEveryone()
+    {
+        var traffic = new[] { ("101 → 1", (int?)1), ("102 → 1", 1), ("103 → 1", 1), ("104 → 1", 1), ("101 → 1", 1) };
+        var radios = UnitRadios.Classify(traffic.Select(t => ((string?)t.Item1, t.Item2)));
+        Assert.True(radios.Decided);
+        Assert.Equal(new[] { 1 }, radios.Consoles);
+        Assert.True(radios.IsConsole(1, null));
+        Assert.False(radios.IsConsole(101, null));
+        Assert.True(radios.IsConsole(101, "Fire Alarm"));   // an alias decides first
+        Assert.False(radios.IsConsole(1, "Engine 1"));
+        // Too little traffic to tell: unknown, unless an alias says.
+        var quiet = UnitRadios.Classify(new[] { ((string?)"101 → 1", (int?)1) });
+        Assert.False(quiet.Decided);
+        Assert.Null(quiet.IsConsole(1, null));
+    }
+
+    [Fact]
+    public void UnitRadios_SelectHistoryPutsTheUnitsOwnCallsBeforeRecentTraffic()
+    {
+        var radios = new UnitRadios.ChannelRadios(new HashSet<int> { 1 }, true);
+        // The unit's dispatch 40 minutes ago, then a busy channel of other units.
+        var rows = new List<ChannelHistoryCall> { ChainRow("dispatch", CallTime.AddMinutes(-40), "Car 12, stop at 5 Elm St", "864012 → 1", "traffic_stop") };
+        for (var i = 0; i < 15; i++)
+            rows.Add(ChainRow($"other{i}", CallTime.AddMinutes(-14 + i * 0.5), $"Car {i} copy", $"8641{i:00} → 1"));
+        var picked = UnitRadios.SelectHistory(new HashSet<int> { 864012 }, rows, radios, _ => null, CallTime,
+            IncidentGrouping.Window, 10);
+
+        Assert.Equal(10, picked.Count);
+        Assert.Equal("dispatch", picked[0].Row.Id);           // oldest first, and kept
+        Assert.True(picked[0].SharesUnit);
+        Assert.All(picked.Skip(1), p => Assert.False(p.SharesUnit));
+        Assert.Equal("other14", picked[^1].Row.Id);           // then the newest traffic
+        // Without a unit, history is the recent window as before.
+        var plain = UnitRadios.SelectHistory(new HashSet<int>(), rows, radios, _ => null, CallTime, IncidentGrouping.Window, 10);
+        Assert.DoesNotContain(plain, p => p.Row.Id == "dispatch");
+    }
+
+    [Fact]
+    public void BuildV2Request_TrimsOtherTrafficBeforeTheUnitsOwnCalls()
+    {
+        var history = new List<TransmissionV2Call> { Call("unit dispatch", CallTime.AddMinutes(-40), "u") with { SharesUnit = true } };
+        history.AddRange(Enumerable.Range(0, 12).Select(i => Call($"chatter {i}", CallTime.AddMinutes(-12 + i), $"c{i}")));
+
+        var body = RemoteTranscriptionClient.BuildTransmissionV2Request(Call("now"), history, null, null, null)!;
+
+        var ids = body["history"]!.AsArray().Select(h => h!["id"]!.GetValue<string>()).ToList();
+        Assert.Equal(RemoteTranscriptionClient.MaxHistoryItems, ids.Count);
+        Assert.Equal("u", ids[0]);
+        Assert.Equal("c11", ids[^1]);
+        Assert.DoesNotContain("c0", ids);
+    }
+
+    [Fact]
+    public async Task Analyze_V2SendsAUnitsEarlierDispatchAndMarksConsolesFromChannelTraffic()
+    {
+        var rows = new List<ChannelHistoryCall> { ChainRow("dispatch", CallTime.AddMinutes(-40), "Car 12, stop at 5 Elm St", "864012 → 1", "traffic_stop") };
+        for (var i = 0; i < 12; i++)
+            rows.Add(ChainRow($"other{i}", CallTime.AddMinutes(-12 + i * 0.5), $"Car {i} copy", $"8641{i:00} → 1"));
+        _db.Setup(d => d.GetChannelHistoryAsync(It.IsAny<string>(), It.IsAny<double>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .ReturnsAsync(rows);
+        var service = CreateService(out _);
+        _handler.Responses["/swagger/v1/swagger.json"] = (HttpStatusCode.OK, SwaggerWithV2);
+        _handler.Responses["/v2/transmission"] = (HttpStatusCode.OK, "{}");
+        var log = new CallLog("tx1", CallTime.ToString("o"), 154.43, "Salem PD", "Police", null, null, "tx1.raw", 4,
+            "Warrant confirmed", sourceID: 1, targetID: 3, speakerChain: "864012 → 1");
+
+        await service.AnalyzeAsync(log, CancellationToken.None);
+
+        var body = V2Body();
+        var speakers = body.GetProperty("transmission").GetProperty("speakers").EnumerateArray().ToList();
+        Assert.False(speakers[0].GetProperty("console").GetBoolean());   // 864012: a unit
+        Assert.True(speakers[1].GetProperty("console").GetBoolean());    // 1: answers everyone
+        var history = body.GetProperty("history").EnumerateArray().Select(h => h.GetProperty("id").GetString()).ToList();
+        Assert.Equal("dispatch", history[0]);
+        Assert.Equal(RemoteTranscriptionClient.MaxHistoryItems, history.Count);
     }
 }

@@ -30,7 +30,17 @@ public sealed record TransmissionV2Call
     public string? SpeakerChain { get; init; }
     public string? CallType { get; init; }
     public string? Summary { get; init; }
+    /// <summary>The radios heard in the call, in key-up order, with their aliases and console flags.</summary>
+    public IReadOnlyList<TransmissionV2Speaker>? Speakers { get; init; }
+    /// <summary>
+    /// A history call in which a unit of the current call was heard. Not sent; when history is
+    /// trimmed to the server's limits these calls are kept over other traffic.
+    /// </summary>
+    public bool SharesUnit { get; init; }
 }
+
+/// <summary>One radio heard in a <c>/v2/transmission</c> call. <see cref="Console"/> null means unknown.</summary>
+public sealed record TransmissionV2Speaker(int Id, string? Alias, bool? Console);
 
 /// <summary>
 /// One call of an incident in a <c>/v2/incident/summary</c> request, with what its own
@@ -192,6 +202,7 @@ public class RemoteTranscriptionClient
     public const int MaxHistoryTextLength = 6000;
     public const int MaxShortFieldLength = 100;
     public const int MaxSummaryLength = 500;
+    public const int MaxSpeakers = 32;
 
     /// <summary><c>/v2/incident/summary</c> limits; breaking one gets a 400, so requests are trimmed to fit.</summary>
     public const int MaxIncidentCalls = 20;
@@ -379,7 +390,7 @@ public class RemoteTranscriptionClient
         if (text == null) return null;
         var currentTime = ParseUtc(current.Timestamp);
 
-        var items = new List<JsonObject>();
+        var items = new List<(JsonObject Item, bool SharesUnit)>();
         foreach (var h in history)
         {
             var hText = CleanField(h.Text, MaxTransmissionTextLength);
@@ -391,16 +402,19 @@ public class RemoteTranscriptionClient
             item["id"] = CleanField(h.Id, MaxShortFieldLength);
             item["callType"] = CleanField(h.CallType, MaxShortFieldLength);
             item["summary"] = CleanField(h.Summary, MaxSummaryLength);
-            items.Add(item);
+            items.Add((item, h.SharesUnit));
         }
 
-        // Keep the most recent calls: they are the likeliest to be what this call follows up.
-        if (items.Count > MaxHistoryItems) items.RemoveRange(0, items.Count - MaxHistoryItems);
-        var total = items.Sum(i => i["text"]!.GetValue<string>().Length);
-        while (total > MaxHistoryTextLength)
+        // Keep the calls the current call's unit was heard in, then the most recent: they are
+        // the likeliest to be what this call follows up. The oldest other call goes first.
+        int Length(int i) => items[i].Item["text"]!.GetValue<string>().Length;
+        var total = items.Select((_, i) => Length(i)).Sum();
+        while (items.Count > MaxHistoryItems || total > MaxHistoryTextLength)
         {
-            total -= items[0]["text"]!.GetValue<string>().Length;
-            items.RemoveAt(0);
+            var drop = items.FindIndex(i => !i.SharesUnit);
+            if (drop < 0) drop = 0;
+            total -= Length(drop);
+            items.RemoveAt(drop);
         }
 
         return new JsonObject
@@ -409,7 +423,7 @@ public class RemoteTranscriptionClient
             ["defaultCity"] = CleanLocality(defaultCity),
             ["defaultState"] = CleanLocality(defaultState),
             ["transmission"] = CallFields(current, text, currentTime),
-            ["history"] = new JsonArray(items.ToArray<JsonNode?>()),
+            ["history"] = new JsonArray(items.Select(i => (JsonNode?)i.Item).ToArray()),
         };
     }
 
@@ -422,6 +436,14 @@ public class RemoteTranscriptionClient
         ["talkgroupId"] = call.TalkgroupId,
         ["talkgroupAlias"] = CleanField(call.TalkgroupAlias, MaxShortFieldLength),
         ["speakerChain"] = CleanSpeakerChain(call.SpeakerChain),
+        ["speakers"] = call.Speakers is { Count: > 0 } speakers
+            ? new JsonArray(speakers.Take(MaxSpeakers).Select(sp => (JsonNode?)new JsonObject
+            {
+                ["id"] = sp.Id,
+                ["alias"] = CleanField(sp.Alias, MaxShortFieldLength),
+                ["console"] = sp.Console,
+            }).ToArray())
+            : null,
     };
 
     private static DateTime? ParseUtc(string? value) =>
