@@ -88,6 +88,8 @@ The live **System Debug** view, and a button that opens **RF Spectrum Debug**. S
 
 ## Power
 
+**Uptime** is how long the device has been running since it last started, and when that was.
+
 **Reboot** restarts the whole device (the Pi), after you confirm. Scanning, recording and live audio stop for everyone until it is back up, usually within a minute or two. The page reconnects by itself.
 
 The button works only on an installed OpenScanner running under systemd. When OpenScanner is run from a source checkout, the button is disabled, so it can't reboot a development machine.

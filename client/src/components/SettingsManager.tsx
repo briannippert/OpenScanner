@@ -24,6 +24,7 @@ import type { AiCapabilities, ScannerState, UpdateState } from '../types';
 import type { SettingsSection } from './settingsSections';
 import RadiosSection from './RadiosSection';
 import { useRadios } from '../hooks/useRadios';
+import { formatDuration } from '../lib/stats';
 import { SystemDebugPanel, UpdatePanel } from '../lazyDialogs';
 
 interface StorageInfo {
@@ -39,11 +40,13 @@ interface RemoteModel {
     label: string;
 }
 
-/** GET /api/system/power: whether this server may reboot the host. */
+/** GET /api/system/power: whether this server may reboot the host, and how long it has been up. */
 interface PowerStatus {
     canReboot: boolean;
     reason?: string | null;
     rebootPending: boolean;
+    /** Seconds since the host booted. */
+    uptimeSeconds?: number;
 }
 
 type RemoteHealth = { status: 'idle' | 'testing' | 'ok' | 'error'; message: string };
@@ -158,6 +161,25 @@ const Row: React.FC<{ label: string; description?: string; control: React.ReactN
     </Box>
 );
 
+const BOOT_TIME_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+
+// The host's uptime, counted on from when the power status was fetched. Its own component,
+// so the ticking re-renders only this row.
+const UptimeRow: React.FC<{ bootedAt: number }> = ({ bootedAt }) => {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 30_000);
+        return () => clearInterval(id);
+    }, []);
+    return (
+        <Row
+            label="Uptime"
+            description={`Running since ${new Date(bootedAt).toLocaleString(undefined, BOOT_TIME_FORMAT)}, the last time the device started.`}
+            control={<Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{formatDuration((now - bootedAt) / 1000)}</Typography>}
+        />
+    );
+};
+
 const SettingsManager: React.FC<Props> = ({
     open, onClose, onRecordingsDeleted, scannerState, onOpenRfDebug,
     section: sectionProp, onSectionChange, updateAvailable,
@@ -181,6 +203,8 @@ const SettingsManager: React.FC<Props> = ({
     const [deleting, setDeleting] = useState(false);
     // undefined while loading, null when the server doesn't say (an older server).
     const [power, setPower] = useState<PowerStatus | null | undefined>(undefined);
+    // When the host booted (ms), worked out from the uptime it reported; null if unknown.
+    const [bootedAt, setBootedAt] = useState<number | null>(null);
     const [confirmReboot, setConfirmReboot] = useState(false);
     const [rebooting, setRebooting] = useState(false);
     const [rebootError, setRebootError] = useState('');
@@ -206,7 +230,10 @@ const SettingsManager: React.FC<Props> = ({
             fetchSystemInfo();
             fetchStorage();
             setPower(undefined);
-            void apiJson<PowerStatus>('/api/system/power').then(p => setPower(p ?? null));
+            void apiJson<PowerStatus>('/api/system/power').then(p => {
+                setPower(p ?? null);
+                setBootedAt(p?.uptimeSeconds != null ? Date.now() - p.uptimeSeconds * 1000 : null);
+            });
         }
     }, [open]);
 
@@ -918,6 +945,7 @@ const SettingsManager: React.FC<Props> = ({
             case 'power':
                 return (
                     <Section>
+                        {bootedAt != null && <UptimeRow bootedAt={bootedAt} />}
                         <Row
                             label="Reboot"
                             description={

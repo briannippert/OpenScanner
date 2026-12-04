@@ -248,7 +248,7 @@ export async function mockApi(page: Page) {
   await json(/\/api\/system\/services/, services);
   await json(/\/api\/system\/diagnostics/, diagnostics);
   await json(/\/api\/system\/storage/, { recordingsBytes: 18_400_000_000, recordingsCount: 48213, databaseBytes: 92_000_000, diskFreeBytes: 41_300_000_000, diskTotalBytes: 63_800_000_000 });
-  await json(/\/api\/system\/power/, { canReboot: true, reason: null, rebootPending: false });
+  await json(/\/api\/system\/power/, { canReboot: true, reason: null, rebootPending: false, uptimeSeconds: 6 * 86_400 + 4 * 3600 + 12 * 60 });
   await json(/\/api\/transcription\/backfill(\?.*)?$/, { running: false, total: 0, processed: 0, succeeded: 0, failed: 0 });
   await json(/\/api\/ai\/backfill(\?.*)?$/, { running: false, total: 0, processed: 0, succeeded: 0, failed: 0 });
   await page.route(/\/api\/system\/logs/, (route) => route.fulfill({ contentType: 'text/plain', body: logs }));

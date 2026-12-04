@@ -183,6 +183,15 @@ describe('SettingsManager reboot', () => {
     expect(await within(await rebootRow()).findByRole('button', { name: 'Reboot' })).toBeDisabled();
   });
 
+  it('shows how long the device has been up', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false, uptimeSeconds: 2 * 86_400 + 5 * 3600 + 120 }));
+    render(<SettingsManager open onClose={() => {}} section="power" />);
+
+    expect(await screen.findByText('Uptime')).toBeInTheDocument();
+    expect(screen.getByText('2d 5h')).toBeInTheDocument();
+    expect(screen.getByText(/^Running since /)).toBeInTheDocument();
+  });
+
   it('disables the button and says why when the server cannot reboot', async () => {
     fetchMock.mockImplementation(respond({ canReboot: false, reason: 'Running from a source checkout.', rebootPending: false }));
     render(<SettingsManager open onClose={() => {}} section="power" />);
