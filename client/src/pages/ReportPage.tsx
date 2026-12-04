@@ -5,7 +5,7 @@
  * incident until asked for.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Box, Button, ButtonBase, CircularProgress, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Checkbox, Chip, CircularProgress, GlobalStyles, ListItemText, MenuItem, Select, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -37,6 +37,9 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
+/** The stations (channels) named by ?station=…, repeatable; none means every station. */
+const stationsFromUrl = () => new URLSearchParams(window.location.search).getAll('station').filter(Boolean);
+
 /** The day named by ?date=YYYY-MM-DD, else today (local time). */
 function dayFromUrl(): Date {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(new URLSearchParams(window.location.search).get('date') ?? '');
@@ -46,6 +49,16 @@ function dayFromUrl(): Date {
 const timeOf = (iso: string) => Date.parse(iso);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const pretty = (s?: string | null) => (s ? s.replace(/_/g, ' ') : '');
+/**
+ * A follow-up's time as a short clock time. The step's own call is the source when it is known;
+ * else the AI's time, which may be a full ISO date ("2026-12-04T04:20:29.99Z") or already short ("09:31").
+ */
+function stepTime(time: string | null | undefined, call?: MapCall): string {
+  if (call) return clock(call.timestamp);
+  if (!time) return '';
+  return /^\d{4}-\d{2}-\d{2}T/.test(time) && !Number.isNaN(Date.parse(time)) ? clock(time) : time;
+}
+
 /** Statuses that mean the incident is over. */
 const isClosed = (status: string) => /clear|closed|resolved|complete|transport|cancel|false alarm|unfounded/i.test(status);
 
@@ -159,7 +172,7 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
 
   // Follow-ups: the AI timeline when there is one, else each call's own summary.
   const followUps = s?.timeline.length
-    ? s.timeline.map((t, i) => ({ key: `${t.callId}-${i}`, time: t.time || (byId.get(t.callId) ? clock(byId.get(t.callId)!.timestamp) : ''), unit: t.unit, text: t.event, call: byId.get(t.callId) }))
+    ? s.timeline.map((t, i) => ({ key: `${t.callId}-${i}`, time: stepTime(t.time, byId.get(t.callId)), unit: t.unit, text: t.event, call: byId.get(t.callId) }))
     : r.calls.length > 1
       ? r.calls.map(c => ({ key: c.id, time: clock(c.timestamp), unit: null, text: c.summary || c.transcription || '—', call: c }))
       : [];
@@ -263,6 +276,8 @@ export default function ReportPage() {
   const [query, setQuery] = useState('');
   const [groups, setGroups] = useState<Set<CallGroup>>(() => new Set());
   const [order, setOrder] = useState<Order>('newest');
+  // A station report: only incidents heard on these channels, totals included.
+  const [stations, setStations] = useState<string[]>(stationsFromUrl);
 
   const volume = useMemo(() => {
     try {
@@ -277,11 +292,13 @@ export default function ReportPage() {
   const isToday = dayKey(day) === dayKey(new Date());
   const calls = loaded?.key === dayKey(day) ? loaded.calls : null;
   useEffect(() => {
-    document.title = `Daily Report · ${day.toLocaleDateString([], { month: 'short', day: 'numeric' })} · OpenScanner`;
+    document.title = `${stations.length ? `${stations.join(', ')} · ` : ''}Daily Report · ${day.toLocaleDateString([], { month: 'short', day: 'numeric' })} · OpenScanner`;
     const url = new URL(window.location.href);
     if (isToday) url.searchParams.delete('date'); else url.searchParams.set('date', dayKey(day));
+    url.searchParams.delete('station');
+    for (const st of stations) url.searchParams.append('station', st);
     window.history.replaceState(null, '', url);
-  }, [day, isToday]);
+  }, [day, isToday, stations]);
 
   useEffect(() => { void apiJson<AiCapabilities>('/api/ai/capabilities').then(c => setCaps(c ?? { supported: false, enabled: false })); }, []);
 
@@ -296,7 +313,18 @@ export default function ReportPage() {
     return () => { cancelled = true; clearInterval(t); };
   }, [day, isToday]);
 
-  const incidents = useMemo(() => (calls ? groupIncidents(calls).map(describe) : []), [calls]);
+  const allIncidents = useMemo(() => (calls ? groupIncidents(calls).map(describe) : []), [calls]);
+  // Every station heard that day, busiest first, plus any picked that had nothing.
+  const stationList = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const r of allIncidents) for (const ch of r.channels) n.set(ch, (n.get(ch) ?? 0) + 1);
+    for (const st of stations) if (!n.has(st)) n.set(st, 0);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [allIncidents, stations]);
+  const incidents = useMemo(
+    () => (stations.length ? allIncidents.filter(r => r.channels.some(ch => stations.includes(ch))) : allIncidents),
+    [allIncidents, stations],
+  );
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = incidents.filter(r => (groups.size === 0 || groups.has(r.group)) && (!q || r.search.includes(q)));
@@ -308,8 +336,9 @@ export default function ReportPage() {
     for (const r of incidents) byGroup[r.group]++;
     const units = new Set(incidents.flatMap(r => r.units));
     const open = incidents.filter(r => r.status && !isClosed(r.status)).length;
-    return { byGroup, units: units.size, open, calls: calls?.length ?? 0 };
-  }, [incidents, calls]);
+    const withStatus = incidents.filter(r => r.status).length;
+    return { byGroup, units: units.size, open, withStatus, calls: incidents.reduce((n, r) => n + r.calls.length, 0) };
+  }, [incidents]);
 
   const onPlay = useCallback((c: MapCall) => {
     if (audio.playingId === c.id) { audio.stop(); return; }
@@ -325,15 +354,36 @@ export default function ReportPage() {
   const aiOff = caps && !(caps.supported && caps.enabled);
 
   return (
-    <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default', color: 'text.primary', pb: audio.nowPlaying ? 10 : 4,
+    // The app's body never scrolls (the dashboard scrolls inside its panels), so the report is its own scroll area.
+    <Box data-testid="report-scroll" sx={{ height: '100dvh', overflowY: 'auto', bgcolor: 'background.default', color: 'text.primary', pb: audio.nowPlaying ? 10 : 4,
       // Print on white: invert the dark theme, then turn the hues back so the colours keep their meaning.
-      '@media print': { '& .no-print': { display: 'none !important' }, filter: 'invert(1) hue-rotate(180deg)', bgcolor: '#000', pb: 0 } }}>
+      '@media print': { '& .no-print': { display: 'none !important' }, filter: 'invert(1) hue-rotate(180deg)', bgcolor: '#000', pb: 0, height: 'auto', overflow: 'visible' } }}>
+      {/* Printing runs past one screen, so the body's fixed height and hidden overflow are lifted. */}
+      <GlobalStyles styles={{ '@media print': { 'html, body, #root': { height: 'auto !important', overflow: 'visible !important' } } }} />
       {/* Title bar */}
       <Box className="no-print" sx={{ position: 'sticky', top: 0, zIndex: 2, bgcolor: 'surface.surface', borderBottom: '1px solid', borderColor: 'surface.border',
         px: { xs: 1, md: 3 }, py: 1, display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1.5 } }}>
         <SummarizeIcon sx={{ color: 'primary.main' }} />
         <Typography sx={{ fontWeight: 800, letterSpacing: '0.14em', fontSize: '0.85rem', color: 'primary.main', display: { xs: 'none', sm: 'block' } }}>DAILY REPORT</Typography>
+        <Tooltip title="The daily report is experimental: it is built from AI summaries, which can be wrong, and it may change.">
+          <Chip label="Experimental" size="small" variant="outlined" color="warning"
+            sx={{ height: 22, fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', flexShrink: 0 }} />
+        </Tooltip>
         <Box sx={{ flex: 1 }} />
+        <Select multiple size="small" displayEmpty value={stations} onChange={e => setStations(typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value)}
+          inputProps={{ 'aria-label': 'Stations' }}
+          renderValue={v => (v.length === 0 ? 'All stations' : v.length === 1 ? v[0] : `${v.length} stations`)}
+          sx={{ minWidth: { xs: 0, sm: 170 }, maxWidth: { xs: 130, sm: 240 }, fontSize: '0.85rem', '& .MuiSelect-select': { py: 0.6 } }}
+          MenuProps={{ slotProps: { paper: { sx: { maxHeight: 420 } } } }}>
+          {stationList.length === 0 && <MenuItem disabled>No stations this day</MenuItem>}
+          {stationList.map(([name, count]) => (
+            <MenuItem key={name} value={name} dense>
+              <Checkbox size="small" checked={stations.includes(name)} sx={{ p: 0.5, mr: 1 }} />
+              <ListItemText primary={name} />
+              <Typography sx={{ fontFamily: MONO, fontSize: '0.75rem', color: 'text.disabled', ml: 2 }}>{count}</Typography>
+            </MenuItem>
+          ))}
+        </Select>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <IconButton size="small" onClick={() => setDay(d => addDays(d, -1))} aria-label="Previous day"><ChevronLeft /></IconButton>
           <TextField type="date" size="small" value={dayKey(day)} inputProps={{ 'aria-label': 'Report date', max: dayKey(new Date()) }}
@@ -346,6 +396,17 @@ export default function ReportPage() {
       </Box>
 
       <Box sx={{ maxWidth: 1180, mx: 'auto', px: { xs: 1.5, md: 3 }, pt: 3 }}>
+        {stations.length > 0 && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.5 }}>
+            <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'primary.main' }}>
+              {stations.join(' · ')}
+            </Typography>
+            <ButtonBase className="no-print" onClick={() => setStations([])}
+              sx={{ fontSize: '0.72rem', color: 'text.secondary', px: 0.75, borderRadius: '6px', '&:hover': { color: 'text.primary', bgcolor: 'surface.raised' } }}>
+              Show all stations
+            </ButtonBase>
+          </Box>
+        )}
         <Typography component="h1" sx={{ fontSize: { xs: '1.6rem', md: '2.1rem' }, fontWeight: 800, lineHeight: 1.15 }}>
           {day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
         </Typography>
@@ -363,12 +424,13 @@ export default function ReportPage() {
           <Box sx={{ display: 'grid', placeItems: 'center', py: 10 }}><CircularProgress /></Box>
         ) : incidents.length === 0 ? (
           <Box sx={{ mt: 6 }}>
-            <EmptyState icon={<EventBusyIcon />} title="No incidents this day" hint="Nothing was analysed as an incident. Try another day." />
+            <EmptyState icon={<EventBusyIcon />} title={stations.length ? `No incidents for ${stations.join(', ')} this day` : 'No incidents this day'}
+              hint={stations.length ? 'Try another day, or show all stations.' : 'Nothing was analysed as an incident. Try another day.'} />
           </Box>
         ) : (
           <>
             <Box sx={{ display: 'grid', gap: 1.25, mt: 2.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' } }}>
-              <Tile label="Incidents" value={incidents.length} sub={counts.open ? `${counts.open} still open` : 'all cleared'} />
+              <Tile label="Incidents" value={incidents.length} sub={counts.open ? `${counts.open} still open` : counts.withStatus ? 'all cleared' : undefined} />
               {GROUP_ORDER.map(g => <Tile key={g} label={CALL_GROUPS[g].label} value={counts.byGroup[g]} color={CALL_GROUPS[g].color} />)}
               <Tile label="Units" value={counts.units} sub={`${counts.calls} calls`} />
             </Box>
