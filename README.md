@@ -16,6 +16,7 @@ OpenScanner is a high-performance, web-based digital radio scanner designed for 
 - **Fire Tone Out Detection**: Detects and alerts on specific 2-tone paging sequences (e.g., Fire/EMS dispatch).
 - **Real-Time Synchronization**: State (locks, holds, status) is synced instantly across all connected browsers.
 - **Modern Dashboard**:
+    - **Ops Layout**: Channels, the live transmission, a dense call log, tone-outs, 24-hour activity and radio health on one screen. The original layout is one click away under Settings → Display.
     - **Live Waterfall**: Visual scrolling spectrogram of decoded audio.
     - **Transmission History**:
         - **Hierarchical Tree View**: Organize logs by Year, Month, Day, and Channel for easy browsing of massive datasets.

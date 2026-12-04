@@ -202,3 +202,22 @@ describe('SettingsManager reboot', () => {
     expect(await within(dialog).findByText('Not on this box.')).toBeInTheDocument();
   });
 });
+
+describe('SettingsManager display', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+  });
+
+  it('switches the dashboard layout, starting on Ops', async () => {
+    render(<SettingsManager open onClose={() => {}} />);
+    goTo('Display');
+    const layout = await screen.findByRole('tablist', { name: 'Dashboard layout' });
+    expect(within(layout).getByRole('tab', { name: 'Ops' })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(within(layout).getByRole('tab', { name: 'Classic' }));
+    expect(within(layout).getByRole('tab', { name: 'Classic' })).toHaveAttribute('aria-selected', 'true');
+    expect(localStorage.getItem('dashboardLayout')).toBe('classic');
+  });
+});

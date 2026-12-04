@@ -14,6 +14,7 @@ import {
     InputAdornment,
     Tooltip,
     Button,
+    useMediaQuery,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
@@ -43,7 +44,8 @@ import { Chip } from '@mui/material';
 import type { CallLog, Channel } from '../types';
 import { CALL_GROUPS, callTypeLabel, groupOf } from '../lib/callTypes';
 import { chainLabel, srcLabel, tgLabel, type NameFor } from '../lib/aliasLabels';
-import { status } from '../theme/tokens';
+import { accent, status, surface, text } from '../theme/tokens';
+import { channelColor } from './ops/opsData';
 import EmptyState from './common/EmptyState';
 import PanelSkeleton from './common/PanelSkeleton';
 import SegmentedControl from './common/SegmentedControl';
@@ -99,6 +101,24 @@ const AliasContext = createContext<NameFor | null>(null);
  */
 type RequestDelete = (log: CallLog, proceed: () => void) => void;
 const DeleteContext = createContext<RequestDelete | null>(null);
+/**
+ * Ops layout rows: 'line' is one dense line with the buttons on hover; 'touch' (no hover, e.g. a
+ * phone) is two lines with the buttons always shown; false is the classic row.
+ */
+type DenseMode = false | 'line' | 'touch';
+const DenseContext = createContext<DenseMode>(false);
+
+/** Dense row columns: time · channel · SRC→TG · transcript · duration (SRC→TG hides on a phone). */
+const DENSE_COLS = {
+    xs: '68px minmax(0, 110px) minmax(0, 1fr) 38px',
+    md: '84px minmax(0, 140px) minmax(0, 160px) minmax(0, 1fr) 44px',
+    xl: '84px minmax(0, 170px) minmax(0, 200px) minmax(0, 1fr) 46px',
+};
+const denseGrid = {
+    display: 'grid', gridTemplateColumns: DENSE_COLS, columnGap: 1.5, alignItems: 'center',
+} as const;
+const showFromMd = { display: { xs: 'none', md: 'block' } } as const;
+
 
 /** "today 14:03:22" style label for a recording, in the viewer's time zone. */
 const formatLogTime = (timestamp: string): string => {
@@ -121,9 +141,13 @@ interface Props {
     toneOutIds?: Set<string>;
     /** Resolves per-channel display names for SRC/TG. */
     nameFor?: NameFor;
+    /** One line per recording and a one-row toolbar (the Ops layout). */
+    dense?: boolean;
 }
 
-const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor }) => {
+const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false }) => {
+    const noHover = useMediaQuery('(hover: none)');
+    const denseMode: DenseMode = dense ? (noHover ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
     const [years, setYears] = useState<string[]>([]);
@@ -248,10 +272,14 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
         <AliasContext.Provider value={nameFor ?? null}>
         <HighlightContext.Provider value={highlight ?? null}>
         <DeleteContext.Provider value={requestDelete}>
+        <DenseContext.Provider value={denseMode}>
         <Box data-testid="transmission-log" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ p: 1.5, borderBottom: '1px solid', borderColor: 'surface.border', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+            <Box sx={{
+                p: dense ? 1 : 1.5, borderBottom: '1px solid', borderColor: 'surface.border', display: 'flex', gap: dense ? 1 : 1.25,
+                ...(dense ? { flexDirection: { xs: 'column', lg: 'row' }, alignItems: { lg: 'center' } } : { flexDirection: 'column' }),
+            }}>
                 <TextField
-                    fullWidth
+                    fullWidth={!dense}
                     variant="outlined"
                     size="small"
                     placeholder="Search logs…"
@@ -276,14 +304,16 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                         },
                     }}
                     sx={{
+                        ...(dense ? { width: { xs: '100%', lg: 260 }, flexShrink: 0 } : {}),
                         '& .MuiOutlinedInput-root': {
                             bgcolor: 'surface.base',
                             '&.Mui-focused fieldset': { borderColor: 'primary.main' },
+                            ...(dense ? { '& input': { py: 0.75, fontSize: '0.85rem' } } : {}),
                         },
                     }}
                 />
                 {!searchResults && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', ...(dense ? { flex: 1, minWidth: 0 } : {}) }}>
                         <SegmentedControl<LogTab>
                             aria-label="Recording view"
                             size="small"
@@ -319,6 +349,14 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                 )}
             </Box>
 
+            {denseMode === 'line' && (searchResults || tab !== 'browse') && (
+                <Box aria-hidden sx={{
+                    ...denseGrid, px: 1.5, py: 0.6, ...monoFont, fontSize: '0.6rem', letterSpacing: '0.1em', color: 'text.disabled',
+                    borderBottom: '1px solid', borderColor: 'surface.border',
+                }}>
+                    <span>TIME</span><span>CHANNEL</span><Box component="span" sx={showFromMd}>SRC → TG</Box><span>TRANSCRIPT</span><span style={{ textAlign: 'right' }}>DUR</span>
+                </Box>
+            )}
             <Box data-log-scroll sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
                 {searchLoading && <Box sx={{ p: 2, textAlign: 'center' }}><CircularProgress size={20} /></Box>}
 
@@ -397,6 +435,7 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                 )}
             </ConfirmDialog>
         </Box>
+        </DenseContext.Provider>
         </DeleteContext.Provider>
         </HighlightContext.Provider>
         </AliasContext.Provider>
@@ -688,6 +727,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
     const highlight = useContext(HighlightContext);
     const nameFor = useContext(AliasContext);
     const requestDelete = useContext(DeleteContext);
+    const dense = useContext(DenseContext);
     const itemRef = useRef<HTMLLIElement>(null);
 
     // Per-channel SRC/TG display names (fall back to the raw number; raw kept on hover).
@@ -739,6 +779,148 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             });
     };
 
+
+    const playing = playingId === log.id;
+    const actions = (
+        <>
+            <IconButton size="small" onClick={handleFavoriteClick} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
+                {isFavorite
+                    ? <Star sx={{ color: GOLD, fontSize: 18 }} />
+                    : <StarBorder sx={{ color: 'text.disabled', fontSize: 18 }} />
+                }
+            </IconButton>
+            {log.audio_path && (
+                <>
+                    <IconButton size="small" onClick={() => onPlay(log.id, log.audio_path!, log.duration, log.alphaTag)} aria-label={playing ? 'Stop playback' : 'Play recording'}>
+                        {playing
+                            ? <StopCircle sx={{ color: 'error.main', fontSize: 20 }} />
+                            : <PlayCircleOutline sx={{ color: 'primary.main', fontSize: 20 }} />
+                        }
+                    </IconButton>
+                    <IconButton
+                        size="small"
+                        component="a"
+                        href={`/audio/${log.audio_path}`}
+                        download={log.audio_path.split('/').pop() || 'recording.wav'}
+                        aria-label="Download recording"
+                        title="Download recording"
+                    >
+                        <Download sx={{ color: 'primary.main', fontSize: 20, opacity: 0.7 }} />
+                    </IconButton>
+                </>
+            )}
+            <IconButton
+                size="small"
+                onClick={() => (requestDelete ? requestDelete(log, () => onDelete(log.id)) : onDelete(log.id))}
+                aria-label="Delete recording"
+                title="Delete recording"
+            >
+                <Delete sx={{ color: 'text.disabled', fontSize: 18 }} />
+            </IconButton>
+        </>
+    );
+
+    if (dense) {
+        const emergency = log.detectedTone === 'EMRG';
+        const tone = !emergency ? log.detectedTone : undefined;
+        const who = log.speakerChain
+            ? chainLabel(nameFor, log.speakerChain, at, fq)
+            : log.sourceID != null ? srcLabel(nameFor, log.sourceID, at, fq) : null;
+        const badge = (label: string, color: string, solid = false) => (
+            <Box component="span" sx={{
+                fontSize: '0.6rem', fontWeight: 700, fontStyle: 'normal', whiteSpace: 'nowrap', px: 0.5, mr: 0.75, borderRadius: 0.5,
+                color: solid ? '#fff' : color, bgcolor: solid ? color : 'transparent', border: `1px solid ${alpha(color, 0.6)}`,
+            }}>{label}</Box>
+        );
+        const marks = (
+            <>
+                {isFavorite && <Star sx={{ color: GOLD, fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />}
+                {emergency && badge('! EMRG', status.error, true)}
+                {tone && badge(log.detectedTone!, status.warn)}
+                {log.insight?.isIncident && badge(callTypeLabel(log.insight.callType), CALL_GROUPS[groupOf(log.insight.callType)].color)}
+            </>
+        );
+        if (dense === 'touch') {
+            return (
+                <ListItem
+                    ref={itemRef}
+                    disablePadding
+                    sx={{
+                        ...(tree ? indent(5) : { pl: 1.25 }), pr: 0.5, py: 0.6, display: 'flex', alignItems: 'center', gap: 1,
+                        borderBottom: '1px solid', borderColor: alpha(surface.border, 0.6),
+                        bgcolor: emergency ? alpha(status.error, 0.08) : playing ? alpha(accent.main, 0.06) : tone ? alpha(status.warn, 0.05) : 'transparent',
+                    }}
+                >
+                    <Box sx={{ width: 3, alignSelf: 'stretch', borderRadius: 1, bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+                            <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'text.primary', minWidth: 0 }} noWrap>
+                                {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
+                            </Typography>
+                            <Typography sx={{ ...monoFont, fontSize: '0.66rem', color: 'text.disabled', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                {formatLogTime(log.timestamp)}{log.duration ? ` · ${log.duration.toFixed(1)}s` : ''}
+                            </Typography>
+                        </Box>
+                        <Typography noWrap sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2 }}>
+                            {marks}{log.transcription || (log.insight?.summary ?? '')}
+                        </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', flexShrink: 0 }}>{actions}</Box>
+                </ListItem>
+            );
+        }
+        return (
+            <ListItem
+                ref={itemRef}
+                disablePadding
+                sx={{
+                    ...denseGrid,
+                    ...(tree ? indent(5) : { pl: 1.5 }),
+                    pr: 1.5, py: 0.4, minHeight: 31, position: 'relative',
+                    borderBottom: '1px solid', borderColor: alpha(surface.border, 0.6),
+                    bgcolor: emergency ? alpha(status.error, 0.08) : playing ? alpha(accent.main, 0.06) : tone ? alpha(status.warn, 0.05) : 'transparent',
+                    animation: 'rowEnter 220ms ease',
+                    '&:hover': { bgcolor: 'surface.raised' },
+                    '&:hover .row-actions, &:focus-within .row-actions': { opacity: 1 },
+                }}
+            >
+                <Typography sx={{ ...monoFont, fontSize: '0.72rem', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                    {formatLogTime(log.timestamp)}
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }} title={`${log.frequency.toFixed(4)} MHz`}>
+                    <Box sx={{ width: 3, height: 14, borderRadius: 1, bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
+                    <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary' }} noWrap>
+                        {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
+                    </Typography>
+                </Box>
+                <Typography sx={{ ...monoFont, fontSize: '0.7rem', ...showFromMd }} noWrap
+                    title={[log.speakerChain || (log.sourceID != null ? `SRC ${log.sourceID}` : ''), log.targetID != null ? `TG ${log.targetID}` : ''].filter(Boolean).join(' → ')}>
+                    {who || log.targetID != null ? (
+                        <>
+                            <span style={{ color: status.warn }}>{who ?? '?'}</span>
+                            <span style={{ color: text.disabled }}> → </span>
+                            <span style={{ color: status.info }}>{tgLabel(nameFor, log.targetID, at, fq)}</span>
+                        </>
+                    ) : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
+                </Typography>
+                <Typography noWrap title={log.transcription || undefined} sx={{ fontSize: '0.8rem', color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0 }}>
+                    {marks}
+                    {log.transcription || (log.insight?.summary ?? '')}
+                </Typography>
+                <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
+                    {log.duration ? `${log.duration.toFixed(1)}s` : ''}
+                </Typography>
+                <Box className="row-actions" sx={{
+                    position: 'absolute', right: 52, top: '50%', transform: 'translateY(-50%)', display: 'flex',
+                    opacity: playing ? 1 : 0, transition: 'opacity 120ms',
+                    bgcolor: 'surface.raised', borderRadius: 1.5, pl: 1, boxShadow: `-14px 0 12px ${surface.raised}`,
+                }}>
+                    {actions}
+                </Box>
+            </ListItem>
+        );
+    }
+
     return (
         <React.Fragment>
             <ListItem
@@ -755,40 +937,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 }}
                 secondaryAction={
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <IconButton size="small" onClick={handleFavoriteClick} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
-                            {isFavorite
-                                ? <Star sx={{ color: GOLD, fontSize: 18 }} />
-                                : <StarBorder sx={{ color: 'text.disabled', fontSize: 18 }} />
-                            }
-                        </IconButton>
-                        {log.audio_path && (
-                            <>
-                                <IconButton size="small" onClick={() => onPlay(log.id, log.audio_path!, log.duration, log.alphaTag)} aria-label={playingId === log.id ? 'Stop playback' : 'Play recording'}>
-                                    {playingId === log.id
-                                        ? <StopCircle sx={{ color: 'error.main', fontSize: 20 }} />
-                                        : <PlayCircleOutline sx={{ color: 'primary.main', fontSize: 20 }} />
-                                    }
-                                </IconButton>
-                                <IconButton
-                                    size="small"
-                                    component="a"
-                                    href={`/audio/${log.audio_path}`}
-                                    download={log.audio_path.split('/').pop() || 'recording.wav'}
-                                    aria-label="Download recording"
-                                    title="Download recording"
-                                >
-                                    <Download sx={{ color: 'primary.main', fontSize: 20, opacity: 0.7 }} />
-                                </IconButton>
-                            </>
-                        )}
-                        <IconButton
-                            size="small"
-                            onClick={() => (requestDelete ? requestDelete(log, () => onDelete(log.id)) : onDelete(log.id))}
-                            aria-label="Delete recording"
-                            title="Delete recording"
-                        >
-                            <Delete sx={{ color: 'text.disabled', fontSize: 18 }} />
-                        </IconButton>
+                        {actions}
                     </Box>
                 }
             >

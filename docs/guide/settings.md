@@ -2,7 +2,7 @@
 
 Open **Settings** from the header. Pick a page from the list on the left (a row of tabs on a phone). Changes apply immediately.
 
-The pages are in two groups: **Settings** (Transcription, Radios, Notifications, Integrations, Storage) and **System** (Software Update, Diagnostics, Power).
+The pages are in two groups: **Settings** (Transcription, Radios, Notifications, Integrations, Storage, Display) and **System** (Software Update, Diagnostics, Power).
 
 ![Settings, with the list of pages on the left](../assets/settings.png){ .screenshot }
 
@@ -73,6 +73,12 @@ Shows how much disk is used, and how much of that is recordings and the database
 **Delete All Recordings** removes every recording. This cannot be undone.
 
 Recordings are also cleaned up automatically when the disk runs low; see [Automatic cleanup](history.md#automatic-cleanup).
+
+## Display
+
+**Dashboard layout** switches the dashboard between **Ops**, the default with everything on one screen, and **Classic**, the original layout. The choice is saved in this browser only, so each screen can use its own. See [The dashboard](dashboard.md).
+
+![The Display page](../assets/settings-display.png){ .screenshot }
 
 ## Software Update
 

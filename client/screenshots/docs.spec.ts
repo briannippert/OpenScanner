@@ -9,7 +9,7 @@ const settle = (page: Page) => page.waitForTimeout(800);
 /** Load the dashboard and dismiss the "enable live audio" prompt the way a user would. */
 async function load(page: Page) {
   await page.goto('/');
-  await expect(page.getByText('County PD Disp').first()).toBeVisible();
+  await expect(page.getByText('County PD Disp').first()).toBeVisible({ timeout: 30_000 });
   const prompt = page.getByText('Click anywhere to enable live audio');
   await prompt.click();
   await expect(prompt).toBeHidden();
@@ -33,6 +33,22 @@ test.describe('desktop', () => {
     await settle(page);
     await page.screenshot({ path: '../screenshot.png' });
     await page.screenshot({ path: `${ASSETS}/screenshot.png` });
+  });
+
+  test('dashboard classic', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.addInitScript(() => localStorage.setItem('dashboardLayout', 'classic'));
+    await load(page);
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/dashboard-classic.png` });
+  });
+
+  test('display settings', async ({ page }) => {
+    await load(page);
+    await openSettings(page);
+    await goTo(page, 'Display');
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/settings-display.png` });
   });
 
   test('settings', async ({ page }) => {
