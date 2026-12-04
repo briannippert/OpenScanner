@@ -115,13 +115,13 @@ export default function DeckPage() {
       { key: 'palette', label: 'Search channels & commands', icon: MENU_ICONS.palette, onSelect: dialog.palette.open, hint: 'View button' },
     ];
     if (app.mapAvailable) items.push({ key: 'map', label: 'Call map', icon: MENU_ICONS.map, onSelect: () => { window.location.href = '/map'; } });
-    if (app.updateAvailable) items.push({ key: 'update', label: 'Update available', icon: MENU_ICONS.update, onSelect: dialog.update.open });
+    if (app.updateAvailable) items.push({ key: 'update', label: 'Update available', icon: MENU_ICONS.update, onSelect: app.openUpdate });
     items.push(
       { key: 'fullscreen', label: app.isFullscreen ? 'Exit full screen' : 'Full screen', icon: MENU_ICONS.fullscreen, onSelect: app.toggleFullscreen },
       { key: 'desktop', label: 'Desktop dashboard', icon: MENU_ICONS.desktop, onSelect: () => { window.location.href = '/'; } },
     );
     return items;
-  }, [dialog, app.mapAvailable, app.updateAvailable, app.isFullscreen, app.toggleFullscreen]);
+  }, [dialog, app.mapAvailable, app.updateAvailable, app.openUpdate, app.isFullscreen, app.toggleFullscreen]);
 
   const held = manualHold != null;
   const hints: Hint[] = menuOpen || hasOpenModal()

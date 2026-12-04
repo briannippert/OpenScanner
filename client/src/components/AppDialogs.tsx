@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
-  SystemDebugDialog, StatsDialog, UpdateManager, CommandPalette,
+  StatsDialog, CommandPalette,
 } from '../lazyDialogs';
 import type { ScannerApp } from '../hooks/useScannerApp';
 
@@ -38,8 +38,14 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onRecordingsDeleted={app.clearCallLog}
           // Only needed while open; withholding it lets the closed dialog skip state updates.
           scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
-          onOpenSystemDebug={dialog.systemDebug.open}
           onOpenRfDebug={app.openDebug}
+          section={app.settingsSection}
+          onSectionChange={app.setSettingsSection}
+          updateAvailable={app.updateAvailable}
+          updateLog={scanner.updateLog}
+          updateState={scanner.updateState}
+          onSeedUpdate={scanner.seedUpdate}
+          onDownloadSupport={app.downloadSupportPackage}
         />
       )}
       {dialogs.wasOpened('aliases') && (
@@ -52,15 +58,6 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onDelete={scanner.handleDeleteAlias}
           onImport={scanner.importAliases}
           onOpened={app.loadAliasCandidates}
-        />
-      )}
-      {dialogs.wasOpened('update') && (
-        <UpdateManager
-          open={dialogs.isOpen('update')}
-          onClose={dialog.update.close}
-          log={scanner.updateLog}
-          state={scanner.updateState}
-          onSeed={scanner.seedUpdate}
         />
       )}
       {dialogs.wasOpened('palette') && (
@@ -78,7 +75,8 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onOpenAliases={dialog.aliases.open}
           onOpenStats={dialog.stats.open}
           onOpenDebug={app.openDebug}
-          onOpenSystemDebug={dialog.systemDebug.open}
+          onOpenSystemDebug={app.openSystemDebug}
+          onOpenUpdate={app.openUpdate}
           onToggleFullscreen={app.toggleFullscreen}
           onOpenMap={app.mapAvailable ? app.openMap : undefined}
         />
@@ -102,13 +100,6 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           open={dialogs.isOpen('stats')}
           onClose={dialog.stats.close}
           nameFor={scanner.nameFor}
-        />
-      )}
-      {dialogs.wasOpened('systemDebug') && (
-        <SystemDebugDialog
-          open={dialogs.isOpen('systemDebug')}
-          onClose={dialog.systemDebug.close}
-          onDownloadSupport={app.downloadSupportPackage}
         />
       )}
     </Suspense>

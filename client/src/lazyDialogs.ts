@@ -32,22 +32,23 @@ const importers = {
   FireToneManager: () => import('./components/FireToneManager'),
   SettingsManager: () => import('./components/SettingsManager'),
   AliasManager: () => import('./components/AliasManager'),
-  UpdateManager: () => import('./components/UpdateManager'),
   CommandPalette: () => import('./components/CommandPalette'),
   RfDebugDialog: () => import('./components/RfDebugDialog'),
-  SystemDebugDialog: () => import('./components/SystemDebugDialog'),
   StatsDialog: () => import('./components/StatsDialog'),
+  // Pages of Settings, split out of its chunk because they are large and seldom shown.
+  UpdatePanel: () => import('./components/UpdatePanel'),
+  SystemDebugPanel: () => import('./components/SystemDebugPanel'),
 };
 
 export const ChannelManager = lazy(() => load(importers.ChannelManager));
 export const FireToneManager = lazy(() => load(importers.FireToneManager));
 export const SettingsManager = lazy(() => load(importers.SettingsManager));
 export const AliasManager = lazy(() => load(importers.AliasManager));
-export const UpdateManager = lazy(() => load(importers.UpdateManager));
 export const CommandPalette = lazy(() => load(importers.CommandPalette));
 export const RfDebugDialog = lazy(() => load(importers.RfDebugDialog));
-export const SystemDebugDialog = lazy(() => load(importers.SystemDebugDialog));
 export const StatsDialog = lazy(() => load(importers.StatsDialog));
+export const UpdatePanel = lazy(() => load(importers.UpdatePanel));
+export const SystemDebugPanel = lazy(() => load(importers.SystemDebugPanel));
 
 /**
  * Fetch every dialog chunk in the background. Goes around load() on purpose: a failed

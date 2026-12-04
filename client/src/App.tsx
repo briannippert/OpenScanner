@@ -41,7 +41,7 @@ function App() {
           onOpenStats={dialog.stats.open}
           onOpenAliases={dialog.aliases.open}
           updateAvailable={updateAvailable}
-          onOpenUpdate={dialog.update.open}
+          onOpenUpdate={app.openUpdate}
           onOpenPalette={dialog.palette.open}
           onOpenMap={mapAvailable ? openMap : undefined}
         />

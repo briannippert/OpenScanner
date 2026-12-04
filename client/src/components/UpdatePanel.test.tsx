@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import UpdateManager from './UpdateManager';
+import UpdatePanel from './UpdatePanel';
 import { isAhead } from '../lib/versions';
 import type { UpdateStatus } from '../types';
 
@@ -20,10 +20,10 @@ const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
 const jsonOnce = (body: unknown) =>
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => body });
 
-const renderDialog = (props: Partial<React.ComponentProps<typeof UpdateManager>> = {}) =>
+const renderDialog = (props: Partial<React.ComponentProps<typeof UpdatePanel>> = {}) =>
     render(
-        <UpdateManager
-            open
+        <UpdatePanel
+            active
             onClose={vi.fn()}
             log={[]}
             state="idle"
@@ -32,7 +32,7 @@ const renderDialog = (props: Partial<React.ComponentProps<typeof UpdateManager>>
         />,
     );
 
-describe('UpdateManager — manual check', () => {
+describe('UpdatePanel — manual check', () => {
     beforeEach(() => fetchMock.mockReset());
 
     it('shows when the last check happened, so the 30-minute poll is visible', async () => {
@@ -104,7 +104,7 @@ describe('UpdateManager — manual check', () => {
     });
 });
 
-describe('UpdateManager — release channel', () => {
+describe('UpdatePanel — release channel', () => {
     beforeEach(() => fetchMock.mockReset());
 
     it('switches to beta and shows the beta release it found', async () => {

@@ -6,6 +6,7 @@ import { preloadDialogs } from '../lazyDialogs';
 import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
+import type { SettingsSection } from '../components/settingsSections';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -27,6 +28,17 @@ export function useScannerApp() {
 
   const dialogs = useDialogs();
   const dialog = dialogs.handlers;
+
+  // Which page of Settings is showing. Kept here so it survives closing Settings, and so
+  // the UPDATE chip and the command palette can open Settings on a given page.
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('transcription');
+  const openSettings = dialog.settings.open;
+  const openSettingsAt = useCallback((section: SettingsSection) => {
+    setSettingsSection(section);
+    openSettings();
+  }, [openSettings]);
+  const openUpdate = useCallback(() => openSettingsAt('update'), [openSettingsAt]);
+  const openSystemDebug = useCallback(() => openSettingsAt('diagnostics'), [openSettingsAt]);
 
   const audio = useAudioPipeline(volume);
   const scanner = useScannerSocket();
@@ -237,6 +249,7 @@ export function useScannerApp() {
     highlightLog,
     debugFreq, setDebugFreq, debugGain, setDebugGain, debugDevice, setDebugDevice,
     dialogs, dialog,
+    settingsSection, setSettingsSection, openUpdate, openSystemDebug,
     audio, scanner, scannerState, manualHold,
     mapAvailable, openMap,
     updateAvailable,

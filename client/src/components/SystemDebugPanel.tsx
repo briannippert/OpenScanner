@@ -3,13 +3,11 @@ import {
   Box, Typography, Button, Paper, Grid, CircularProgress, Tooltip,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import BugReportIcon from '@mui/icons-material/BugReport';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import HistoryIcon from '@mui/icons-material/History';
-import FormDialog from './common/FormDialog';
 import StatusChip from './common/StatusChip';
 import type { StatusTone } from './common/StatusChip';
 import { apiFetch, apiJson } from './common/apiBase';
@@ -87,8 +85,8 @@ const fmtTs = (iso?: string | null): string => {
 const FIX_LABEL = ['No fix', 'No fix', '2D fix', '3D fix'];
 
 interface Props {
-  open: boolean;
-  onClose: () => void;
+  /** True while the page is showing: it polls the server only then. */
+  active: boolean;
   onDownloadSupport: () => void;
 }
 
@@ -240,7 +238,8 @@ const PanelTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 700 }}>{children}</Typography>
 );
 
-const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }) => {
+/** The Diagnostics page of Settings: live resources, services, SDR, GPS, storage and logs. */
+const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
   const [samples, setSamples] = useState<Sample[]>([]);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [services, setServices] = useState<ServicesSnapshot | null>(null);
@@ -268,10 +267,10 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     }
   }, []);
 
-  // Poll resource stats once per second while the dialog is open, keeping a
+  // Poll resource stats once per second while the page is showing, keeping a
   // rolling WINDOW-second buffer that drives the graphs and the queue readout.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     const poll = async () => {
       const s = await apiJson<SystemStats>('/api/system/stats');
@@ -285,11 +284,11 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     poll();
     const id = setInterval(poll, 1000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open]);
+  }, [active]);
 
   // Services/ports refresh less often; they change rarely.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     const poll = async () => {
       const s = await apiJson<ServicesSnapshot>('/api/system/services');
@@ -298,11 +297,11 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     poll();
     const id = setInterval(poll, 5000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open]);
+  }, [active]);
 
   // Composite diagnostics (scanner/GPS/DB/connections/recording/reliability) — ~2s.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     const poll = async () => {
       const d = await apiJson<DiagnosticsSnapshot>('/api/system/diagnostics');
@@ -311,11 +310,11 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     poll();
     const id = setInterval(poll, 2000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open]);
+  }, [active]);
 
   // Storage refreshes slowly; it's disk-bound to compute.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     const poll = async () => {
       const s = await apiJson<StorageInfo>('/api/system/storage');
@@ -324,11 +323,11 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     poll();
     const id = setInterval(poll, 15000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open]);
+  }, [active]);
 
   // Transcription backfill job status.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     const poll = async () => {
       const b = await apiJson<BackfillStatus>('/api/transcription/backfill');
@@ -337,7 +336,7 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     poll();
     const id = setInterval(poll, 2000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open]);
+  }, [active]);
 
   const controlBackfill = useCallback(async (action: 'start' | 'stop') => {
     setBackfillBusy(true);
@@ -349,14 +348,14 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
     }
   }, []);
 
-  // Reset the graph buffer, load one-shot build info, and (re)load logs on open.
+  // Reset the graph buffer, load one-shot build info, and (re)load logs when shown.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     setSamples([]);
     setStats(null);
     apiJson<SystemInfo>('/api/system/info').then((i) => { if (i) setInfo(i); });
     fetchLogs();
-  }, [open, fetchLogs]);
+  }, [active, fetchLogs]);
 
   // Keep the log view pinned to the newest lines when they update.
   useEffect(() => {
@@ -378,29 +377,21 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
   const sortedPorts = useMemo(() => services?.ports ?? [], [services]);
 
   return (
-    <FormDialog
-      open={open}
-      onClose={onClose}
-      title="System Debug"
-      icon={<BugReportIcon />}
-      maxWidth="lg"
-      actions={(
-        <>
-          <Button
-            onClick={onDownloadSupport}
-            variant="contained"
-            color="primary"
-            startIcon={<SupportAgentIcon />}
-          >
-            Download Support Package
-          </Button>
-          <Button onClick={onClose} color="inherit">Close</Button>
-        </>
-      )}
-    >
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+        <Button
+          onClick={onDownloadSupport}
+          variant="contained"
+          color="primary"
+          size="small"
+          startIcon={<SupportAgentIcon />}
+        >
+          Download Support Package
+        </Button>
+      </Box>
       <Grid container spacing={2}>
         {/* Resource graphs */}
-        <Grid size={{ xs: 12, md: 6 }}>
+        <Grid size={{ xs: 12, lg: 6 }}>
           <Paper variant="outlined" sx={{ p: 2, bgcolor: 'surface.base', height: '100%' }}>
             <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 700 }}>Resources · last {WINDOW}s</Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -414,7 +405,7 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
         </Grid>
 
         {/* Services + transcription queue */}
-        <Grid size={{ xs: 12, md: 6 }}>
+        <Grid size={{ xs: 12, lg: 6 }}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%' }}>
             <Paper variant="outlined" sx={{ p: 2, bgcolor: 'surface.base' }}>
               <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 700 }}>Transcription Queue</Typography>
@@ -535,7 +526,7 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
         </Grid>
 
         {/* SDR / Scanner */}
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, lg: 4 }}>
           <Paper variant="outlined" sx={{ p: 2, bgcolor: 'surface.base', height: '100%' }}>
             <PanelTitle>SDR / Scanner</PanelTitle>
             {diag ? (
@@ -563,7 +554,7 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
         </Grid>
 
         {/* GPS */}
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, lg: 4 }}>
           <Paper variant="outlined" sx={{ p: 2, bgcolor: 'surface.base', height: '100%' }}>
             <PanelTitle>GPS</PanelTitle>
             {diag ? (
@@ -593,7 +584,7 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
         </Grid>
 
         {/* Recordings / DB + Connections */}
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, lg: 4 }}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%' }}>
             <Paper variant="outlined" sx={{ p: 2, bgcolor: 'surface.base' }}>
               <PanelTitle>Recordings &amp; DB</PanelTitle>
@@ -695,9 +686,9 @@ const SystemDebugDialog: React.FC<Props> = ({ open, onClose, onDownloadSupport }
           </Paper>
         </Grid>
       </Grid>
-    </FormDialog>
+    </Box>
   );
 };
 
 // Memoized: the app re-renders on every scanner state update, which rarely changes these props.
-export default memo(SystemDebugDialog);
+export default memo(SystemDebugPanel);

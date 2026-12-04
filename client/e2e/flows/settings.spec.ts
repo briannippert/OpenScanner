@@ -6,9 +6,10 @@ test.describe('Settings', () => {
   });
 
   test('displays git commit hash', async ({ page }) => {
-    // Open Settings
+    // Open Settings on its Software Update page, which shows the version
     await page.getByRole('button', { name: 'Settings' }).click();
-    
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Software Update' }).click();
+
     // Verify Git Commit is visible
     await expect(page.getByText('Git Commit')).toBeVisible();
     await expect(page.getByText('test-commit-hash')).toBeVisible();
@@ -37,9 +38,9 @@ test.describe('Settings', () => {
     const updateChip = page.getByText('UPDATE', { exact: true });
     await expect(updateChip).toBeVisible();
 
-    // Clicking it opens the Software Update dialog targeting the new release.
+    // Clicking it opens Settings on the Software Update page, targeting the new release.
     await updateChip.click();
-    await expect(page.getByText('Software Update')).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Software Update' })).toBeVisible();
     await expect(page.getByText(/latest v9\.9\.9/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', /releases\/tag\/v9\.9\.9/);
   });

@@ -10,6 +10,7 @@
     "test": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "screenshots": "playwright test -c playwright.screenshots.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
