@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -228,16 +229,24 @@ public partial class IncidentAnalysisServiceTests
         var service = SummaryService(IncidentRow("c2", 4), IncidentRow("c1", 0));
         var saves = 0;
         _db.Setup(d => d.SaveIncidentSummaryAsync(It.IsAny<IncidentSummary>())).Callback(() => Interlocked.Increment(ref saves)).Returns(Task.CompletedTask);
-        service.Summaries.Debounce = TimeSpan.FromMilliseconds(200);
+        // A fake clock: the countdown only moves when the test advances it, so a slow machine
+        // cannot let it expire between steps.
+        var time = new FakeTimeProvider();
+        service.Summaries.Time = time;
+        service.Summaries.Debounce = TimeSpan.FromSeconds(30);
 
         service.Summaries.Schedule("c1");
-        await Task.Delay(100);
+        time.Advance(TimeSpan.FromSeconds(20));
         service.Summaries.Schedule("c1");       // a new call restarts the countdown
-        await Task.Delay(120);
+        time.Advance(TimeSpan.FromSeconds(20)); // 40 s after the first call, 20 s after the last
+        await Task.Delay(100);                  // room for a wrongly expired timer to run
         Assert.Equal(0, Volatile.Read(ref saves));
+        Assert.Equal(1, service.Summaries.PendingCount);
 
+        time.Advance(TimeSpan.FromSeconds(10)); // 30 s after the last call
         await WaitUntil(() => Volatile.Read(ref saves) > 0);
-        await Task.Delay(300);
+        time.Advance(TimeSpan.FromMinutes(5));
+        await Task.Delay(100);
         Assert.Equal(1, saves);
         Assert.Equal(1, _handler.Paths.Count(p => p == "/v2/incident/summary"));
         Assert.Equal(0, service.Summaries.PendingCount);
