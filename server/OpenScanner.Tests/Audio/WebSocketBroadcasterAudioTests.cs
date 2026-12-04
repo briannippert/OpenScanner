@@ -75,6 +75,14 @@ public class WebSocketBroadcasterAudioTests
         return (socket, session);
     }
 
+    /// <summary>Waits (up to 5s) until the frames sent so far satisfy <paramref name="done"/>.</summary>
+    private static async Task WaitForFrames(FakeWebSocket socket, Func<IReadOnlyList<(byte[] Data, WebSocketMessageType Type)>, bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!done(socket.Snapshot()) && DateTime.UtcNow < deadline) await Task.Delay(5);
+        Assert.True(done(socket.Snapshot()), "timed out waiting for audio frames");
+    }
+
     private static async Task Drain(FakeWebSocket socket, Task session)
     {
         socket.EndSession();
@@ -170,11 +178,13 @@ public class WebSocketBroadcasterAudioTests
         var (broadcaster, radio) = Create();
         var (socket, session) = await Connect(broadcaster, LiveAudioCodec.Pcm);
 
+        // Wait for the frames rather than a fixed delay: a slow CI runner can take longer than
+        // a few milliseconds to send them, which shifted the indexes below.
         RaiseAudio(radio, AudioChunk.Mono48k(Pcm(3840)));
-        await Task.Delay(30);
+        await WaitForFrames(socket, f => f.Any(x => x.Type == WebSocketMessageType.Binary));
         int beforeSwitch = socket.Snapshot().Count;
         RaiseAudio(radio, AudioChunk.Stereo48k(Pcm(3840)));
-        await Task.Delay(30);
+        await WaitForFrames(socket, f => f.Count >= beforeSwitch + 2);
         await Drain(socket, session);
 
         var frames = socket.Snapshot();
