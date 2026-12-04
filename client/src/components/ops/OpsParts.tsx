@@ -85,12 +85,12 @@ export const ActivityBars = ({ buckets, height = 40 }: { buckets: ActivityBucket
 };
 
 /** Ranked bars: label · bar · value. */
-export const RankBars = ({ rows }: { rows: { label: string; value: number; color?: string }[] }) => {
+export const RankBars = ({ rows }: { rows: { key: string; label: string; value: number; color?: string }[] }) => {
   const max = Math.max(1, ...rows.map(r => r.value));
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 110px) 1fr 36px', alignItems: 'center', columnGap: 1, rowGap: 0.6 }}>
       {rows.map(r => (
-        <Box key={r.label} sx={{ display: 'contents' }}>
+        <Box key={r.key} sx={{ display: 'contents' }}>
           <Typography sx={{ fontSize: '0.72rem', color: text.secondary }} noWrap>{r.label}</Typography>
           <Box sx={{ height: 6, borderRadius: 3, bgcolor: alpha('#fff', 0.05) }}>
             <Box sx={{ width: `${(r.value / max) * 100}%`, height: '100%', borderRadius: 3, bgcolor: r.color ?? accent.dim }} />

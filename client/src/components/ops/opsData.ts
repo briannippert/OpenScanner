@@ -48,25 +48,59 @@ export interface ChannelActivity {
   count: number;
 }
 
-/** Each configured channel with its live parallel-scan state, last call and 24h count. */
+const later = (a: string | undefined, b: string | null | undefined) =>
+  !b ? a : !a ? b : parse(b).getTime() > parse(a).getTime() ? b : a;
+
+/**
+ * Each configured channel with its live parallel-scan state, last call and 24h count.
+ * The history part changes only with the log or the stats; the live part (cheap) with
+ * every scanner update.
+ */
 export function useChannelActivity(
   channels: Channel[], state: ScannerState, callLog: CallLog[], manualHold: number | undefined, stats: TransmissionStats | null,
 ): ChannelActivity[] {
-  return useMemo(() => channels.map(channel => {
-    const live = state.parallelChannels?.find(p => sameFrequency(p.channel.frequency, channel.frequency));
+  const history = useMemo(() => channels.map(channel => {
     const calls = callLog.filter(c => sameFrequency(c.frequency, channel.frequency));
-    const lastHeard = calls.reduce<string | undefined>((a, c) => (!a || c.timestamp > a ? c.timestamp : a), undefined);
-    const single = !state.parallelChannels?.length && state.status === 'RECEIVING' && sameFrequency(state.currentFrequency, channel.frequency);
+    const fromLog = calls.reduce<string | undefined>((a, c) => later(a, c.timestamp), undefined);
     const stat = stats?.channels.find(c => c.alphaTag === channel.alphaTag && sameFrequency(c.frequency, channel.frequency));
     return {
-      channel, live,
-      active: !!live?.isActive || single,
-      signal: live ? (live.isActive ? dbToPercent(live.signalStrength) : 0) : single ? state.signalStrength : 0,
-      held: sameFrequency(manualHold, channel.frequency),
-      lastHeard,
-      count: stat?.count ?? calls.length,
+      lastHeard: later(fromLog, stat?.lastHeard),
+      // Once the stats are in, a channel they leave out had no calls in the window.
+      count: stats ? stat?.count ?? 0 : calls.length,
     };
-  }), [channels, state.parallelChannels, state.status, state.currentFrequency, state.signalStrength, callLog, manualHold, stats]);
+  }), [channels, callLog, stats]);
+
+  const { parallelChannels, status, currentFrequency, signalStrength } = state;
+  return useMemo(() => {
+    // A held channel reports reception as MONITORING rather than RECEIVING.
+    const receiving = status === 'RECEIVING' || status === 'MONITORING';
+    return channels.map((channel, i) => {
+      const live = parallelChannels?.find(p => sameFrequency(p.channel.frequency, channel.frequency));
+      const single = !parallelChannels?.length && receiving && sameFrequency(currentFrequency, channel.frequency);
+      return {
+        channel, live,
+        active: !!live?.isActive || single,
+        signal: live ? (live.isActive ? dbToPercent(live.signalStrength) : 0) : single ? signalStrength : 0,
+        held: sameFrequency(manualHold, channel.frequency),
+        ...history[i],
+      };
+    });
+  }, [channels, history, parallelChannels, status, currentFrequency, signalStrength, manualHold]);
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * The API leaves out hours with no calls; fill them in so there is one bucket for each of the
+ * last 24 hours, the last being the current hour.
+ */
+export function last24Hours(buckets: ActivityBucket[], now = Date.now()): ActivityBucket[] {
+  const counts = new Map(buckets.map(b => [Math.floor(parse(b.hour).getTime() / HOUR), b.count]));
+  const current = Math.floor(now / HOUR);
+  return Array.from({ length: 24 }, (_, i) => {
+    const h = current - 23 + i;
+    return { hour: new Date(h * HOUR).toISOString(), count: counts.get(h) ?? 0 };
+  });
 }
 
 export interface SystemStats {
@@ -87,13 +121,13 @@ export function useInsights() {
     let alive = true;
     const load = async () => {
       const [s, a, y] = await Promise.all([
-        apiJson<TransmissionStats>('/api/history/stats?days=1'),
+        apiJson<TransmissionStats>('/api/history/stats?days=1&top=500'),
         apiJson<ActivityBucket[]>('/api/history/activity?days=1'),
         apiJson<SystemStats>('/api/system/stats'),
       ]);
       if (!alive) return;
       if (s) setStats(s);
-      if (a) setActivity(a.slice(-24));
+      if (a) setActivity(last24Hours(a));
       if (y) setSys(y);
     };
     load();

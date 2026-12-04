@@ -6,7 +6,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import SkipNext from '@mui/icons-material/SkipNext';
 import PanTool from '@mui/icons-material/PanTool';
-import type { ScannerState } from '../../types';
+import type { Channel, ScannerState } from '../../types';
 import { chainLabel, srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
 import { accent, status, surface, text, typography } from '../../theme/tokens';
 import { dbToPercent } from './opsData';
@@ -17,8 +17,10 @@ interface Props {
   manualHold?: number;
   channelCount: number;
   nameFor?: NameFor;
-  onSkip: () => void;
-  onHold: () => void;
+  /** Skip what is on the air; given the displayed channel's frequency when there is one. */
+  onSkip: (frequency?: number) => void;
+  /** Hold the displayed channel, or resume scanning while something is held. */
+  onHold: (channel?: Channel) => void;
   variant: 'strip' | 'card';
 }
 
@@ -85,11 +87,11 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
   const btn = { fontSize: '0.68rem', py: 0.2, px: 1, minWidth: 0, borderColor: surface.borderStrong, whiteSpace: 'nowrap' } as const;
   const buttons = (
     <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 0 }}>
-      <Button size="small" variant={held ? 'contained' : 'outlined'} color={held ? 'warning' : 'inherit'} onClick={onHold} disabled={!held && !ch}
+      <Button size="small" variant={held ? 'contained' : 'outlined'} color={held ? 'warning' : 'inherit'} onClick={() => onHold(ch)} disabled={!held && !ch}
         startIcon={<PanTool sx={{ fontSize: '14px !important' }} />} sx={btn}>
         {held ? 'Resume' : 'Hold'}
       </Button>
-      <Button size="small" variant="outlined" color="inherit" onClick={onSkip} disabled={!receiving}
+      <Button size="small" variant="outlined" color="inherit" onClick={() => onSkip(ch?.frequency)} disabled={!receiving}
         startIcon={<SkipNext sx={{ fontSize: '16px !important' }} />} sx={btn}>
         Skip
       </Button>

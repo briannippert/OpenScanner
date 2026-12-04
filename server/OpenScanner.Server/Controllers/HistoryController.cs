@@ -65,12 +65,15 @@ public class HistoryController : ControllerBase
     /// totals and the busiest channels, talkgroups, source radios and tone sets.
     /// </summary>
     /// <param name="days">Window length in days (1–90, default 7).</param>
+    /// <param name="top">How many of each ranked list to return (1–500, default 10). The dashboard
+    /// asks for more so every channel gets its own count.</param>
     [HttpGet("stats")]
     [ProducesResponseType(typeof(TransmissionStats), StatusCodes.Status200OK)]
-    public async Task<TransmissionStats> GetStats([FromQuery] int days = 7)
+    public async Task<TransmissionStats> GetStats([FromQuery] int days = 7, [FromQuery] int top = 10)
     {
         days = Math.Clamp(days, 1, 90);
-        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-days), top: 10);
+        top = Math.Clamp(top, 1, 500);
+        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-days), top);
         stats.Days = days;
         return stats;
     }

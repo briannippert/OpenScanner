@@ -146,7 +146,9 @@ interface Props {
 }
 
 const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false }) => {
-    const noHover = useMediaQuery('(hover: none)');
+    // Touch rows when there is no hover, or any coarse pointer (a touch laptop or a Steam Deck
+    // in desktop mode reports hover, but a tap there could hit the hidden row buttons).
+    const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
     const denseMode: DenseMode = dense ? (noHover ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -832,6 +834,10 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 color: solid ? '#fff' : color, bgcolor: solid ? color : 'transparent', border: `1px solid ${alpha(color, 0.6)}`,
             }}>{label}</Box>
         );
+        const insightText = log.insight?.isIncident
+            ? [log.insight.summary, log.insight.matchedAddress || log.insight.address].filter(Boolean).join(' · ')
+            : '';
+        const location = log.lat && log.lat !== 0 ? `${log.lat.toFixed(3)}, ${log.lon?.toFixed(3)}` : '';
         const marks = (
             <>
                 {isFavorite && <Star sx={{ color: GOLD, fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />}
@@ -861,8 +867,14 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                 {formatLogTime(log.timestamp)}{log.duration ? ` · ${log.duration.toFixed(1)}s` : ''}
                             </Typography>
                         </Box>
-                        <Typography noWrap sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2 }}>
-                            {marks}{log.transcription || (log.insight?.summary ?? '')}
+                        {(insightText || location) && (
+                            <Typography sx={{ fontSize: '0.72rem', color: 'text.primary', mt: 0.2 }}>
+                                {[insightText, location].filter(Boolean).join(' · ')}
+                            </Typography>
+                        )}
+                        {/* No hover on a touch screen, so the whole transcript is shown. */}
+                        <Typography sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2, overflowWrap: 'anywhere' }}>
+                            {marks}{log.transcription}
                         </Typography>
                     </Box>
                     <Box sx={{ display: 'flex', flexShrink: 0 }}>{actions}</Box>
@@ -887,7 +899,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 <Typography sx={{ ...monoFont, fontSize: '0.72rem', color: 'text.secondary', whiteSpace: 'nowrap' }}>
                     {formatLogTime(log.timestamp)}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }} title={`${log.frequency.toFixed(4)} MHz`}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }} title={[`${log.frequency.toFixed(4)} MHz`, location].filter(Boolean).join(' · ')}>
                     <Box sx={{ width: 3, height: 14, borderRadius: 1, bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary' }} noWrap>
                         {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
@@ -903,9 +915,11 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         </>
                     ) : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
                 </Typography>
-                <Typography noWrap title={log.transcription || undefined} sx={{ fontSize: '0.8rem', color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0 }}>
+                <Typography noWrap title={[insightText, log.transcription, location].filter(Boolean).join('\n') || undefined}
+                    sx={{ fontSize: '0.8rem', color: log.transcription ? 'text.primary' : 'text.disabled', minWidth: 0 }}>
                     {marks}
-                    {log.transcription || (log.insight?.summary ?? '')}
+                    {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightText}{log.transcription ? ' —' : ''}</Box>}
+                    {log.transcription}
                 </Typography>
                 <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
                     {log.duration ? `${log.duration.toFixed(1)}s` : ''}

@@ -39,7 +39,7 @@ function InsightsRail({ stats, activity, sys, devices }: Props) {
       {busiest.length > 0 && (
         <Panel>
           <Label>Busiest channels</Label>
-          <RankBars rows={busiest.map(c => ({ label: c.alphaTag || `${c.frequency} MHz`, value: c.count, color: channelColor(c.alphaTag) }))} />
+          <RankBars rows={busiest.map(c => ({ key: `${c.alphaTag}|${c.frequency}`, label: c.alphaTag || `${c.frequency} MHz`, value: c.count, color: channelColor(c.alphaTag) }))} />
         </Panel>
       )}
 

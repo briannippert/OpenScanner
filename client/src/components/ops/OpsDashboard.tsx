@@ -3,7 +3,9 @@
  * in the middle; tone-outs, today's numbers and radio health on the right. The default layout;
  * Settings → Display switches back to the classic one.
  */
+import { useCallback } from 'react';
 import { Box, useMediaQuery } from '@mui/material';
+import type { Channel } from '../../types';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 import { surface } from '../../theme/tokens';
 import EventLog from '../EventLog';
@@ -23,6 +25,17 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
   const rows = useChannelActivity(scanner.channels, scannerState, scanner.callLog, manualHold, stats);
   const narrow = useMediaQuery('(max-width: 899.95px)');
 
+  // Act on the channel the band shows: with a wideband bank the scanner's own current
+  // frequency is null, so the generic "hold / skip current" would do nothing.
+  const { resumeScan, handleHold, holdCurrent } = app;
+  const { handleSkip } = scanner;
+  const holdShown = useCallback((ch?: Channel) => {
+    if (manualHold != null) resumeScan();
+    else if (ch) handleHold(ch);
+    else holdCurrent();
+  }, [manualHold, resumeScan, handleHold, holdCurrent]);
+  const skipShown = useCallback((frequency?: number) => handleSkip(frequency), [handleSkip]);
+
   return (
     <Box sx={{
       height: { lg: '100%' }, display: 'grid', gap: 1.25,
@@ -37,7 +50,7 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minHeight: 0, minWidth: 0, order: { xs: 1, md: 0 } }}>
         <NowReceiving variant={narrow ? 'card' : 'strip'} state={scannerState} manualHold={manualHold}
           channelCount={scanner.channels.filter(c => !c.avoid).length} nameFor={scanner.nameFor}
-          onSkip={app.skipCurrent} onHold={app.holdCurrent} />
+          onSkip={skipShown} onHold={holdShown} />
         <Box sx={{ ...panel, flex: 1, display: 'flex', flexDirection: 'column', minHeight: { xs: 520, md: 520, lg: 0 } }}>
           <TransmissionLog
             dense

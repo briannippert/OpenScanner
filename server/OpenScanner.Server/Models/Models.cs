@@ -194,6 +194,8 @@ public class ChannelStat
     public int Count { get; set; }
     /// <summary>Total recorded audio, in seconds.</summary>
     public double AirtimeSeconds { get; set; }
+    /// <summary>Timestamp of the channel's latest transmission in the window, as stored (ISO 8601 UTC).</summary>
+    public string? LastHeard { get; set; }
 }
 
 /// <summary>Activity for one talkgroup or source radio on one channel.</summary>

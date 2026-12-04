@@ -191,6 +191,7 @@ public class DatabaseTests : IDisposable
         Assert.Equal(2, stats.Summary.ActiveChannels);
 
         Assert.Equal(new[] { ("PD", 3, 35.0), ("Fire", 1, 30.0) }, stats.Channels.Select(c => (c.AlphaTag, c.Count, c.AirtimeSeconds)));
+        Assert.All(stats.Channels, c => Assert.Equal(inWindow, c.LastHeard));
         Assert.Equal(new[] { (4021L, 3) }, stats.Talkgroups.Select(t => (t.Id, t.Count)));
         Assert.Equal(new[] { (101L, 2), (202L, 1) }, stats.Sources.Select(s => (s.Id, s.Count)));
         Assert.Equal(new[] { ("Station 4", 1) }, stats.Tones.Select(t => (t.Name, t.Count)));

@@ -11,7 +11,7 @@ export interface TransmissionStats {
     toneOuts: number;
     activeChannels: number;
   };
-  channels: { alphaTag: string; frequency: number; count: number; airtimeSeconds: number }[];
+  channels: { alphaTag: string; frequency: number; count: number; airtimeSeconds: number; lastHeard?: string | null }[];
   talkgroups: RadioIdStat[];
   sources: RadioIdStat[];
   tones: { name: string; count: number }[];

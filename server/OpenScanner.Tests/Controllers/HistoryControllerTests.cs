@@ -40,6 +40,21 @@ public class HistoryControllerTests
     }
 
     [Theory]
+    [InlineData(10, 10)]
+    [InlineData(200, 200)]
+    [InlineData(0, 1)]
+    [InlineData(5000, 500)]
+    public async Task GetStats_ClampsTheTopLimit(int requestedTop, int expectedTop)
+    {
+        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), expectedTop))
+            .ReturnsAsync(new TransmissionStats());
+
+        await _controller.GetStats(1, requestedTop);
+
+        _dbMock.Verify(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), expectedTop), Times.Once);
+    }
+
+    [Theory]
     [InlineData(7, 7)]
     [InlineData(-3, 1)]
     [InlineData(400, 90)]
