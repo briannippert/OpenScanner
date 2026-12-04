@@ -87,16 +87,12 @@ const AppHeader: React.FC<Props> = ({
   };
 
   // The toolbar actions, shared between the desktop icon row and the mobile menu.
-  // Kept to what is used day to day: the diagnostic tools (System Debug, RF
-  // Spectrum Debug) live under Settings → Diagnostics.
-  // Software Update is always listed: it's the only way into the update dialog,
-  // and gating it on updateAvailable meant you couldn't check on demand until the
-  // server's 30-minute poll had already found something. The UPDATE chip below
-  // stays gated — that's the "there's something waiting" nudge.
+  // Kept to what is used day to day: Software Update and the diagnostic tools
+  // (System Debug, RF Spectrum Debug) are pages of Settings. The UPDATE chip below
+  // is the "there's something waiting" nudge and goes straight to that page.
   const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
   const actions = [
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
-    { label: 'Software Update', icon: <SystemUpdateIcon />, onClick: onOpenUpdate },
     ...(onOpenMap ? [{ label: 'Call Map (new tab)', icon: <MapIcon />, onClick: onOpenMap }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },

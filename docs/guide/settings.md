@@ -1,6 +1,8 @@
 # Settings
 
-Open **Settings** from the header. Changes apply immediately.
+Open **Settings** from the header. Pick a page from the list on the left (a row of tabs on a phone). Changes apply immediately.
+
+The pages are in two groups: **Settings** (Transcription, Radios, Notifications, Integrations, Storage) and **System** (Software Update, Diagnostics, Power).
 
 ## Transcription
 
@@ -66,16 +68,16 @@ Shows how much disk is used, and how much of that is recordings and the database
 
 Recordings are also cleaned up automatically when the disk runs low; see [Automatic cleanup](history.md#automatic-cleanup).
 
+## Software Update
+
+The installed **Software Version** and the **Git Commit** it was built from (include these when reporting a problem), and the update controls. See [Updating](../updating.md). The <span class="chip chip--warn">UPDATE</span> badge in the header opens this page.
+
 ## Diagnostics
 
-Opens the two diagnostic tools, **System Debug** and **RF Spectrum Debug**. See [Diagnostic tools](../troubleshooting.md#diagnostic-tools) for what each one shows.
+The live **System Debug** view, and a button that opens **RF Spectrum Debug**. See [Diagnostic tools](../troubleshooting.md#diagnostic-tools) for what each one shows.
 
 ## Power
 
 **Reboot** restarts the whole device (the Pi), after you confirm. Scanning, recording and live audio stop for everyone until it is back up, usually within a minute or two. The page reconnects by itself.
 
 The button works only on an installed OpenScanner running under systemd. When OpenScanner is run from a source checkout, the button is disabled, so it can't reboot a development machine.
-
-## About
-
-The installed **Software Version** and the **Git Commit** it was built from. Include these when reporting a problem.

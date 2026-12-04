@@ -1,19 +1,30 @@
-import React, { memo, useState, useEffect } from 'react';
+import React, { memo, useState, useEffect, Suspense } from 'react';
 import {
     Button, Switch,
     Box, CircularProgress, TextField,
     Typography, LinearProgress, Select, MenuItem,
+    List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Tabs, Tab, Badge, useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import SettingsIcon from '@mui/icons-material/Settings';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import BugReportIcon from '@mui/icons-material/BugReport';
 import MonitorIcon from '@mui/icons-material/Monitor';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import SubtitlesIcon from '@mui/icons-material/Subtitles';
+import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
+import NotificationsIcon from '@mui/icons-material/Notifications';
+import ExtensionIcon from '@mui/icons-material/Extension';
+import StorageIcon from '@mui/icons-material/Storage';
+import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
+import BugReportIcon from '@mui/icons-material/BugReport';
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import FormDialog from './common/FormDialog';
 import { apiFetch, apiJson } from './common/apiBase';
-import type { AiCapabilities, ScannerState } from '../types';
+import type { AiCapabilities, ScannerState, UpdateState } from '../types';
+import type { SettingsSection } from './settingsSections';
 import RadiosSection from './RadiosSection';
 import { useRadios } from '../hooks/useRadios';
+import { SystemDebugPanel, UpdatePanel } from '../lazyDialogs';
 
 interface StorageInfo {
     recordingsBytes: number;
@@ -53,10 +64,23 @@ interface Props {
     onRecordingsDeleted?: () => void;
     /** Live scanner state, for the measured frequency offset shown beside the PPM setting. */
     scannerState?: ScannerState;
-    /** Open the diagnostic tools. Settings closes itself first; these just open the tool. */
-    onOpenSystemDebug?: () => void;
+    /** Open RF Spectrum Debug. Settings closes itself first; this just opens the tool. */
     onOpenRfDebug?: () => void;
+    /** The page showing. Optional: without it Settings keeps track of the page itself. */
+    section?: SettingsSection;
+    onSectionChange?: (section: SettingsSection) => void;
+    /** Marks the Software Update page while a newer release is waiting. */
+    updateAvailable?: boolean;
+    /** Live update console and state from the control WebSocket, for the Software Update page. */
+    updateLog?: string[];
+    updateState?: UpdateState;
+    onSeedUpdate?: (lines: string[], state: UpdateState) => void;
+    /** Downloads the support package. The Diagnostics page is offered only when this is given. */
+    onDownloadSupport?: () => void;
 }
+
+const NO_LOG: string[] = [];
+const noSeed = () => {};
 
 /**
  * Turns the live per-channel frequency error into a ppm figure the user can act on.
@@ -111,11 +135,13 @@ const parseModelStatus = (raw?: string): { text: string; downloading: boolean } 
 };
 
 // A titled, bordered settings section (card).
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Section: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => (
     <Box sx={{ border: '1px solid', borderColor: 'surface.border', borderRadius: 2, p: 2, mb: 2, bgcolor: 'surface.base' }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: 'text.secondary', mb: 1.5 }}>
-            {title}
-        </Typography>
+        {title && (
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: 'text.secondary', mb: 1.5 }}>
+                {title}
+            </Typography>
+        )}
         {children}
     </Box>
 );
@@ -131,9 +157,20 @@ const Row: React.FC<{ label: string; description?: string; control: React.ReactN
     </Box>
 );
 
-const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, scannerState, onOpenSystemDebug, onOpenRfDebug }) => {
-    // The tools are dialogs of their own, so leave Settings before opening one.
+const SettingsManager: React.FC<Props> = ({
+    open, onClose, onRecordingsDeleted, scannerState, onOpenRfDebug,
+    section: sectionProp, onSectionChange, updateAvailable,
+    updateLog = NO_LOG, updateState = 'idle', onSeedUpdate = noSeed, onDownloadSupport,
+}) => {
+    // RF Spectrum Debug is a dialog of its own, so leave Settings before opening it.
     const openTool = (openIt: () => void) => () => { onClose(); openIt(); };
+
+    const theme = useTheme();
+    const narrow = useMediaQuery(theme.breakpoints.down('sm'));
+    const [ownSection, setOwnSection] = useState<SettingsSection>('transcription');
+    const requested = sectionProp ?? ownSection;
+    // While an update runs Settings stays open and on the Software Update page.
+    const [updateBusy, setUpdateBusy] = useState(false);
 
     const [settings, setSettings] = useState<Record<string, string>>({});
     const [systemInfo, setSystemInfo] = useState<Record<string, string>>({});
@@ -141,7 +178,8 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
     const [storage, setStorage] = useState<StorageInfo | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const [power, setPower] = useState<PowerStatus | null>(null);
+    // undefined while loading, null when the server doesn't say (an older server).
+    const [power, setPower] = useState<PowerStatus | null | undefined>(undefined);
     const [confirmReboot, setConfirmReboot] = useState(false);
     const [rebooting, setRebooting] = useState(false);
     const [rebootError, setRebootError] = useState('');
@@ -166,7 +204,8 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
             fetchSettings();
             fetchSystemInfo();
             fetchStorage();
-            void apiJson<PowerStatus>('/api/system/power').then(setPower);
+            setPower(undefined);
+            void apiJson<PowerStatus>('/api/system/power').then(p => setPower(p ?? null));
         }
     }, [open]);
 
@@ -406,211 +445,230 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
         }
     ];
 
-    return (
-        <FormDialog
-            open={open}
-            onClose={onClose}
-            title="System Settings"
-            icon={<SettingsIcon />}
-            maxWidth="md"
-            actions={<Button onClick={onClose} color="inherit">Close</Button>}
-        >
-                {loading ? (
-                    <Box display="flex" justifyContent="center" p={4}>
-                        <CircularProgress />
-                    </Box>
-                ) : (
-                    <Box>
-                        <Section title="Transcription">
-                            {knownSettings.map((setting) => (
+    // The pages, in the order the list shows them. Diagnostics needs the tools wired up.
+    const hasRadios = !!sdrs.radios && sdrs.radios.devices.length > 0;
+    const showDiagnostics = !!onDownloadSupport || !!onOpenRfDebug;
+    const pages: { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' }[] = [
+        { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
+        { id: 'radios', label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' },
+        { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
+        { id: 'integrations', label: 'Integrations', icon: <ExtensionIcon />, group: 'Settings' },
+        { id: 'storage', label: 'Storage', icon: <StorageIcon />, group: 'Settings' },
+        { id: 'update', label: 'Software Update', icon: <SystemUpdateIcon />, group: 'System' },
+        ...(showDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' as const }] : []),
+        { id: 'power', label: 'Power', icon: <PowerSettingsNewIcon />, group: 'System' },
+    ];
+    const section: SettingsSection = updateBusy ? 'update'
+        : pages.some(p => p.id === requested) ? requested : 'transcription';
+    const current = pages.find(p => p.id === section)!;
+
+    const selectSection = (next: SettingsSection) => {
+        if (updateBusy) return;
+        setOwnSection(next);
+        onSectionChange?.(next);
+    };
+
+    const pageIcon = (p: typeof pages[number]) => (p.id === 'update' && updateAvailable
+        ? <Badge variant="dot" color="warning">{p.icon}</Badge>
+        : p.icon);
+
+    const renderPage = (): React.ReactNode => {
+        switch (section) {
+            case 'transcription':
+                return (
+                    <Section>
+                        {knownSettings.map((setting) => (
+                            <Row
+                                key={setting.key}
+                                label={setting.label}
+                                description={setting.description}
+                                control={
+                                    <Switch
+                                        checked={settings[setting.key] === 'true'}
+                                        onChange={() => handleToggle(setting.key, settings[setting.key] || 'false')}
+                                    />
+                                }
+                            />
+                        ))}
+                        {settings['EnableTranscription'] === 'true' && (
+                            <>
                                 <Row
-                                    key={setting.key}
-                                    label={setting.label}
-                                    description={setting.description}
+                                    label="Backend"
+                                    description="Transcribe on this device, or offload to a remote OpenScanner.WhisperServer."
                                     control={
-                                        <Switch
-                                            checked={settings[setting.key] === 'true'}
-                                            onChange={() => handleToggle(setting.key, settings[setting.key] || 'false')}
-                                        />
+                                        <Select
+                                            size="small"
+                                            variant="outlined"
+                                            style={{ minWidth: 160 }}
+                                            value={backend}
+                                            onChange={(e) => handleValueChange('TranscriptionBackend', e.target.value)}
+                                        >
+                                            <MenuItem value="local">Local (this device)</MenuItem>
+                                            <MenuItem value="remote">Remote server</MenuItem>
+                                        </Select>
                                     }
                                 />
-                            ))}
-                            {settings['EnableTranscription'] === 'true' && (
-                                <>
-                                    <Row
-                                        label="Backend"
-                                        description="Transcribe on this device, or offload to a remote OpenScanner.WhisperServer."
-                                        control={
-                                            <Select
-                                                size="small"
-                                                variant="outlined"
-                                                style={{ minWidth: 160 }}
-                                                value={backend}
-                                                onChange={(e) => handleValueChange('TranscriptionBackend', e.target.value)}
-                                            >
-                                                <MenuItem value="local">Local (this device)</MenuItem>
-                                                <MenuItem value="remote">Remote server</MenuItem>
-                                            </Select>
-                                        }
-                                    />
-                                    {backend === 'local' ? (
-                                        <>
-                                            <Row
-                                                label="Model"
-                                                description={(() => {
-                                                    const s = parseModelStatus(settings['TranscriptionModelStatus']);
-                                                    return s.text
-                                                        ? `Larger models are more accurate but slower on a Pi. Status: ${s.text}`
-                                                        : 'Larger models are more accurate but slower on a Pi. Downloaded automatically when changed.';
-                                                })()}
-                                                control={
-                                                    <Select
-                                                        size="small"
-                                                        variant="outlined"
-                                                        style={{ minWidth: 260 }}
-                                                        value={settings['TranscriptionModel'] || 'large-v3-turbo-q5_0'}
-                                                        onChange={(e) => handleValueChange('TranscriptionModel', e.target.value)}
-                                                    >
-                                                        {TRANSCRIPTION_MODELS.map((m) => (
-                                                            <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
-                                                        ))}
-                                                    </Select>
-                                                }
-                                            />
-                                            <Row
-                                                label="Transcription Threads"
-                                                description={`Number of recordings transcribed at once. With a large model, 1 is recommended (each run already uses all cores). CPU cores: ${systemInfo.CpuCores || 'Unknown'}`}
-                                                control={
+                                {backend === 'local' ? (
+                                    <>
+                                        <Row
+                                            label="Model"
+                                            description={(() => {
+                                                const s = parseModelStatus(settings['TranscriptionModelStatus']);
+                                                return s.text
+                                                    ? `Larger models are more accurate but slower on a Pi. Status: ${s.text}`
+                                                    : 'Larger models are more accurate but slower on a Pi. Downloaded automatically when changed.';
+                                            })()}
+                                            control={
+                                                <Select
+                                                    size="small"
+                                                    variant="outlined"
+                                                    style={{ minWidth: 260 }}
+                                                    value={settings['TranscriptionModel'] || 'large-v3-turbo-q5_0'}
+                                                    onChange={(e) => handleValueChange('TranscriptionModel', e.target.value)}
+                                                >
+                                                    {TRANSCRIPTION_MODELS.map((m) => (
+                                                        <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            }
+                                        />
+                                        <Row
+                                            label="Transcription Threads"
+                                            description={`Number of recordings transcribed at once. With a large model, 1 is recommended (each run already uses all cores). CPU cores: ${systemInfo.CpuCores || 'Unknown'}`}
+                                            control={
+                                                <TextField
+                                                    type="number"
+                                                    size="small"
+                                                    variant="outlined"
+                                                    style={{ width: '80px', minWidth: '80px' }}
+                                                    value={settings['TranscriptionThreads'] || ''}
+                                                    inputProps={{ min: 1, max: 32 }}
+                                                    onChange={(e) => handleValueChange('TranscriptionThreads', e.target.value)}
+                                                />
+                                            }
+                                        />
+                                    </>
+                                ) : (
+                                    <>
+                                        <Row
+                                            label="Server URL"
+                                            description={
+                                                remoteHealth.status === 'ok' ? `✓ ${remoteHealth.message}`
+                                                : remoteHealth.status === 'error' ? `✗ ${remoteHealth.message}`
+                                                : 'Address of the WhisperServer, e.g. http://192.168.1.100:8090'
+                                            }
+                                            control={
+                                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                                                     <TextField
-                                                        type="number"
                                                         size="small"
                                                         variant="outlined"
-                                                        style={{ width: '80px', minWidth: '80px' }}
-                                                        value={settings['TranscriptionThreads'] || ''}
-                                                        inputProps={{ min: 1, max: 32 }}
-                                                        onChange={(e) => handleValueChange('TranscriptionThreads', e.target.value)}
+                                                        placeholder="http://192.168.1.100:8090"
+                                                        style={{ width: '240px' }}
+                                                        value={remoteUrl}
+                                                        onChange={(e) => handleValueChange('RemoteTranscriptionUrl', e.target.value)}
                                                     />
-                                                }
-                                            />
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Row
-                                                label="Server URL"
-                                                description={
-                                                    remoteHealth.status === 'ok' ? `✓ ${remoteHealth.message}`
-                                                    : remoteHealth.status === 'error' ? `✗ ${remoteHealth.message}`
-                                                    : 'Address of the WhisperServer, e.g. http://192.168.1.100:8090'
-                                                }
-                                                control={
-                                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                                                        <TextField
-                                                            size="small"
-                                                            variant="outlined"
-                                                            placeholder="http://192.168.1.100:8090"
-                                                            style={{ width: '240px' }}
-                                                            value={remoteUrl}
-                                                            onChange={(e) => handleValueChange('RemoteTranscriptionUrl', e.target.value)}
-                                                        />
-                                                        <Button
-                                                            size="small"
-                                                            variant="outlined"
-                                                            onClick={testRemoteServer}
-                                                            disabled={!remoteUrl || remoteHealth.status === 'testing'}
-                                                        >
-                                                            {remoteHealth.status === 'testing' ? '…' : 'Test'}
-                                                        </Button>
-                                                    </Box>
-                                                }
-                                            />
-                                            <Row
-                                                label="Model"
-                                                description={
-                                                    remoteModels.length > 0
-                                                        ? 'Models installed on the remote server.'
-                                                        : 'Enter a reachable server URL to load its available models.'
-                                                }
-                                                control={
-                                                    <Select
+                                                    <Button
                                                         size="small"
                                                         variant="outlined"
-                                                        displayEmpty
-                                                        style={{ minWidth: 260 }}
-                                                        value={settings['RemoteTranscriptionModel'] || ''}
-                                                        onChange={(e) => handleValueChange('RemoteTranscriptionModel', e.target.value)}
-                                                        disabled={remoteModels.length === 0}
+                                                        onClick={testRemoteServer}
+                                                        disabled={!remoteUrl || remoteHealth.status === 'testing'}
                                                     >
-                                                        <MenuItem value="" disabled>
-                                                            {remoteModels.length === 0 ? 'No models loaded' : 'Select a model'}
-                                                        </MenuItem>
-                                                        {remoteModels.map((m) => (
-                                                            <MenuItem key={m.id} value={m.id}>{m.label}</MenuItem>
-                                                        ))}
-                                                    </Select>
-                                                }
-                                            />
-                                            {aiSupported && (
-                                                <>
+                                                        {remoteHealth.status === 'testing' ? '…' : 'Test'}
+                                                    </Button>
+                                                </Box>
+                                            }
+                                        />
+                                        <Row
+                                            label="Model"
+                                            description={
+                                                remoteModels.length > 0
+                                                    ? 'Models installed on the remote server.'
+                                                    : 'Enter a reachable server URL to load its available models.'
+                                            }
+                                            control={
+                                                <Select
+                                                    size="small"
+                                                    variant="outlined"
+                                                    displayEmpty
+                                                    style={{ minWidth: 260 }}
+                                                    value={settings['RemoteTranscriptionModel'] || ''}
+                                                    onChange={(e) => handleValueChange('RemoteTranscriptionModel', e.target.value)}
+                                                    disabled={remoteModels.length === 0}
+                                                >
+                                                    <MenuItem value="" disabled>
+                                                        {remoteModels.length === 0 ? 'No models loaded' : 'Select a model'}
+                                                    </MenuItem>
+                                                    {remoteModels.map((m) => (
+                                                        <MenuItem key={m.id} value={m.id}>{m.label}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            }
+                                        />
+                                        {aiSupported && (
+                                            <>
+                                                <Row
+                                                    label="AI call analysis"
+                                                    description="Send each transcript to the remote server to pick out the call type, a summary and the incident location. Powers the live call map."
+                                                    control={
+                                                        <Switch
+                                                            checked={aiEnabled}
+                                                            inputProps={{ 'aria-label': 'AI call analysis' }}
+                                                            onChange={() => handleToggle('AiFeaturesEnabled', settings['AiFeaturesEnabled'] || 'false')}
+                                                        />
+                                                    }
+                                                />
+                                                {aiEnabled && (
                                                     <Row
-                                                        label="AI call analysis"
-                                                        description="Send each transcript to the remote server to pick out the call type, a summary and the incident location. Powers the live call map."
+                                                        label="Analyze history"
+                                                        description={
+                                                            aiBackfill?.running
+                                                                ? `Analyzing ${aiBackfill.processed} / ${aiBackfill.total}…`
+                                                                : aiBackfill?.message || 'Analyze calls transcribed before AI analysis was on, so they appear on the map.'
+                                                        }
                                                         control={
-                                                            <Switch
-                                                                checked={aiEnabled}
-                                                                inputProps={{ 'aria-label': 'AI call analysis' }}
-                                                                onChange={() => handleToggle('AiFeaturesEnabled', settings['AiFeaturesEnabled'] || 'false')}
-                                                            />
+                                                            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                                                <Select
+                                                                    size="small"
+                                                                    variant="outlined"
+                                                                    value={aiBackfillRange}
+                                                                    disabled={aiBackfill?.running}
+                                                                    inputProps={{ 'aria-label': 'History range to analyze' }}
+                                                                    onChange={(e) => setAiBackfillRange(e.target.value)}
+                                                                >
+                                                                    <MenuItem value="1">Last day</MenuItem>
+                                                                    <MenuItem value="2">Last 2 days</MenuItem>
+                                                                    <MenuItem value="7">Last week</MenuItem>
+                                                                    <MenuItem value="30">Last 30 days</MenuItem>
+                                                                    <MenuItem value="all">All history</MenuItem>
+                                                                </Select>
+                                                                <Button
+                                                                    size="small"
+                                                                    variant="outlined"
+                                                                    color={aiBackfill?.running ? 'inherit' : 'primary'}
+                                                                    onClick={() => controlAiBackfill(aiBackfill?.running ? 'stop' : 'start')}
+                                                                >
+                                                                    {aiBackfill?.running ? 'Stop' : 'Start'}
+                                                                </Button>
+                                                            </Box>
                                                         }
                                                     />
-                                                    {aiEnabled && (
-                                                        <Row
-                                                            label="Analyze history"
-                                                            description={
-                                                                aiBackfill?.running
-                                                                    ? `Analyzing ${aiBackfill.processed} / ${aiBackfill.total}…`
-                                                                    : aiBackfill?.message || 'Analyze calls transcribed before AI analysis was on, so they appear on the map.'
-                                                            }
-                                                            control={
-                                                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                                                                    <Select
-                                                                        size="small"
-                                                                        variant="outlined"
-                                                                        value={aiBackfillRange}
-                                                                        disabled={aiBackfill?.running}
-                                                                        inputProps={{ 'aria-label': 'History range to analyze' }}
-                                                                        onChange={(e) => setAiBackfillRange(e.target.value)}
-                                                                    >
-                                                                        <MenuItem value="1">Last day</MenuItem>
-                                                                        <MenuItem value="2">Last 2 days</MenuItem>
-                                                                        <MenuItem value="7">Last week</MenuItem>
-                                                                        <MenuItem value="30">Last 30 days</MenuItem>
-                                                                        <MenuItem value="all">All history</MenuItem>
-                                                                    </Select>
-                                                                    <Button
-                                                                        size="small"
-                                                                        variant="outlined"
-                                                                        color={aiBackfill?.running ? 'inherit' : 'primary'}
-                                                                        onClick={() => controlAiBackfill(aiBackfill?.running ? 'stop' : 'start')}
-                                                                    >
-                                                                        {aiBackfill?.running ? 'Stop' : 'Start'}
-                                                                    </Button>
-                                                                </Box>
-                                                            }
-                                                        />
-                                                    )}
-                                                    {aiBackfill?.running && aiBackfill.total > 0 && (
-                                                        <LinearProgress variant="determinate" value={(aiBackfill.processed / aiBackfill.total) * 100} sx={{ mb: 1 }} />
-                                                    )}
-                                                </>
-                                            )}
-                                        </>
-                                    )}
-                                </>
-                            )}
-                        </Section>
-
+                                                )}
+                                                {aiBackfill?.running && aiBackfill.total > 0 && (
+                                                    <LinearProgress variant="determinate" value={(aiBackfill.processed / aiBackfill.total) * 100} sx={{ mb: 1 }} />
+                                                )}
+                                            </>
+                                        )}
+                                    </>
+                                )}
+                            </>
+                        )}
+                    </Section>
+                );
+            case 'radios':
+                return (
+                    <>
                         {sdrs.radios && sdrs.radios.devices.length > 0 ? (
-                            <Section title="Radios">
+                            <Section>
                                 <RadiosSection
                                     radios={sdrs.radios}
                                     error={sdrs.error}
@@ -623,7 +681,7 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                         ) : (
                         // No dongle has been listed (none plugged in, or rtl_test is missing):
                         // the scanner runs on the default device with these global settings.
-                        <Section title="SDR Tuning">
+                        <Section>
                             <Row
                                 label="Tuner Gain"
                                 description="RTL-SDR tuner gain in dB. 0 uses the tuner's own AGC, which suits most setups; raise it manually if weak signals are being missed, lower it if a strong local transmitter is desensitising the front end."
@@ -673,196 +731,151 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                             />
                         </Section>
                         )}
-
-                        <Section title="Notifications">
-                            <Row
-                                label="Push tone-outs via ntfy"
-                                description="Send a phone notification for each fire tone-out, with the dispatch transcript as the message."
-                                control={
-                                    <Switch
-                                        checked={settings['NtfyEnabled'] === 'true'}
-                                        onChange={() => handleToggle('NtfyEnabled', settings['NtfyEnabled'] || 'false')}
-                                    />
-                                }
-                            />
-                            <Row
-                                label="Server URL"
-                                description="Leave blank to use the public ntfy.sh server."
-                                control={
+                    </>
+                );
+            case 'notifications':
+                return (
+                    <Section>
+                        <Row
+                            label="Push tone-outs via ntfy"
+                            description="Send a phone notification for each fire tone-out, with the dispatch transcript as the message."
+                            control={
+                                <Switch
+                                    checked={settings['NtfyEnabled'] === 'true'}
+                                    onChange={() => handleToggle('NtfyEnabled', settings['NtfyEnabled'] || 'false')}
+                                />
+                            }
+                        />
+                        <Row
+                            label="Server URL"
+                            description="Leave blank to use the public ntfy.sh server."
+                            control={
+                                <TextField
+                                    size="small"
+                                    variant="outlined"
+                                    placeholder="https://ntfy.sh"
+                                    style={{ width: '240px' }}
+                                    value={settings['NtfyServerUrl'] || ''}
+                                    onChange={(e) => handleValueChange('NtfyServerUrl', e.target.value)}
+                                />
+                            }
+                        />
+                        <Row
+                            label="Topic"
+                            description="Subscribe to this topic in the ntfy app. ntfy.sh topics are public, so pick a hard-to-guess name."
+                            control={
+                                <TextField
+                                    size="small"
+                                    variant="outlined"
+                                    placeholder="e.g. station1-tones-x7q2"
+                                    style={{ width: '240px' }}
+                                    value={settings['NtfyTopic'] || ''}
+                                    onChange={(e) => handleValueChange('NtfyTopic', e.target.value)}
+                                />
+                            }
+                        />
+                        <Row
+                            label="Access Token"
+                            description={
+                                ntfyTest.status === 'ok' ? `✓ ${ntfyTest.message}`
+                                : ntfyTest.status === 'error' ? `✗ ${ntfyTest.message}`
+                                : 'Optional, for protected topics or self-hosted servers.'
+                            }
+                            control={
+                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                                     <TextField
                                         size="small"
                                         variant="outlined"
-                                        placeholder="https://ntfy.sh"
-                                        style={{ width: '240px' }}
-                                        value={settings['NtfyServerUrl'] || ''}
-                                        onChange={(e) => handleValueChange('NtfyServerUrl', e.target.value)}
+                                        type="password"
+                                        placeholder="tk_…"
+                                        style={{ width: '160px' }}
+                                        value={settings['NtfyToken'] || ''}
+                                        onChange={(e) => handleValueChange('NtfyToken', e.target.value)}
                                     />
-                                }
-                            />
-                            <Row
-                                label="Topic"
-                                description="Subscribe to this topic in the ntfy app. ntfy.sh topics are public, so pick a hard-to-guess name."
-                                control={
-                                    <TextField
-                                        size="small"
-                                        variant="outlined"
-                                        placeholder="e.g. station1-tones-x7q2"
-                                        style={{ width: '240px' }}
-                                        value={settings['NtfyTopic'] || ''}
-                                        onChange={(e) => handleValueChange('NtfyTopic', e.target.value)}
-                                    />
-                                }
-                            />
-                            <Row
-                                label="Access Token"
-                                description={
-                                    ntfyTest.status === 'ok' ? `✓ ${ntfyTest.message}`
-                                    : ntfyTest.status === 'error' ? `✗ ${ntfyTest.message}`
-                                    : 'Optional, for protected topics or self-hosted servers.'
-                                }
-                                control={
-                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                                        <TextField
-                                            size="small"
-                                            variant="outlined"
-                                            type="password"
-                                            placeholder="tk_…"
-                                            style={{ width: '160px' }}
-                                            value={settings['NtfyToken'] || ''}
-                                            onChange={(e) => handleValueChange('NtfyToken', e.target.value)}
-                                        />
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            onClick={sendNtfyTest}
-                                            disabled={!settings['NtfyTopic'] || ntfyTest.status === 'testing'}
-                                        >
-                                            {ntfyTest.status === 'testing' ? '…' : 'Send test'}
-                                        </Button>
-                                    </Box>
-                                }
-                            />
-                        </Section>
-
-                        <Section title="Integrations">
-                            <Row
-                                label="PowerDMS Department"
-                                description="Public PowerDMS department slug for daily-log links. Leave blank to disable."
-                                control={
-                                    <TextField
-                                        size="small"
-                                        variant="outlined"
-                                        placeholder="e.g. mytown-pd"
-                                        style={{ width: '180px' }}
-                                        value={settings['PowerDmsDepartment'] || ''}
-                                        onChange={(e) => handleValueChange('PowerDmsDepartment', e.target.value)}
-                                    />
-                                }
-                            />
-                        </Section>
-
-                        <Section title="Storage">
-                            {storage ? (
-                                <Box>
-                                    {storage.diskTotalBytes > 0 && (
-                                        <Box sx={{ mb: 1.5 }}>
-                                            <Box display="flex" justifyContent="space-between">
-                                                <Typography variant="caption" color="text.secondary">Disk used</Typography>
-                                                <Typography variant="caption" color="text.secondary">
-                                                    {formatBytes(storage.diskTotalBytes - storage.diskFreeBytes)} / {formatBytes(storage.diskTotalBytes)}
-                                                    {' '}({formatBytes(storage.diskFreeBytes)} free)
-                                                </Typography>
-                                            </Box>
-                                            <LinearProgress
-                                                variant="determinate"
-                                                value={Math.min(100, ((storage.diskTotalBytes - storage.diskFreeBytes) / storage.diskTotalBytes) * 100)}
-                                                sx={{ mt: 0.5, height: 6, borderRadius: 3 }}
-                                            />
-                                        </Box>
-                                    )}
-                                    <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                                        <Typography variant="body2" color="text.secondary">Recordings ({storage.recordingsCount})</Typography>
-                                        <Typography variant="body2">{formatBytes(storage.recordingsBytes)}</Typography>
-                                    </Box>
-                                    <Box display="flex" justifyContent="space-between">
-                                        <Typography variant="body2" color="text.secondary">Database</Typography>
-                                        <Typography variant="body2">{formatBytes(storage.databaseBytes)}</Typography>
-                                    </Box>
                                     <Button
-                                        variant="outlined"
-                                        color="error"
                                         size="small"
-                                        fullWidth
-                                        startIcon={<DeleteForeverIcon />}
-                                        onClick={() => setConfirmDelete(true)}
-                                        disabled={storage.recordingsCount === 0}
-                                        sx={{ mt: 1.5 }}
+                                        variant="outlined"
+                                        onClick={sendNtfyTest}
+                                        disabled={!settings['NtfyTopic'] || ntfyTest.status === 'testing'}
                                     >
-                                        Delete All Recordings
+                                        {ntfyTest.status === 'testing' ? '…' : 'Send test'}
                                     </Button>
                                 </Box>
-                            ) : (
-                                <Typography variant="caption" color="text.secondary">Loading…</Typography>
-                            )}
-                        </Section>
-
-                        {(onOpenSystemDebug || onOpenRfDebug) && (
-                            <Section title="Diagnostics">
-                                {onOpenSystemDebug && (
-                                    <Row
-                                        label="System Debug"
-                                        description="CPU, memory and temperature, service and SDR status, the transcription queue, GPS, and the support package download."
-                                        control={
-                                            <Button size="small" variant="outlined" startIcon={<BugReportIcon />} onClick={openTool(onOpenSystemDebug)} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                                Open
-                                            </Button>
-                                        }
-                                    />
-                                )}
-                                {onOpenRfDebug && (
-                                    <Row
-                                        label="RF Spectrum Debug"
-                                        description="Live waterfall of the raw RF around a frequency. Scanning and decoding pause while it is open."
-                                        control={
-                                            <Button size="small" variant="outlined" startIcon={<MonitorIcon />} onClick={openTool(onOpenRfDebug)} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                                Open
-                                            </Button>
-                                        }
-                                    />
-                                )}
-                            </Section>
-                        )}
-
-                        {power && (
-                            <Section title="Power">
-                                <Row
-                                    label="Reboot"
-                                    description={
-                                        power.rebootPending
-                                            ? 'Rebooting… The page reconnects once it is back up, usually within a minute or two.'
-                                            : power.canReboot
-                                                ? 'Restart the whole device. Scanning and live audio stop until it is back up.'
-                                                : (power.reason || 'Rebooting is not available on this server.')
-                                    }
-                                    control={
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            color="warning"
-                                            startIcon={<RestartAltIcon />}
-                                            onClick={() => { setRebootError(''); setConfirmReboot(true); }}
-                                            disabled={!power.canReboot || power.rebootPending}
-                                            sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                                        >
-                                            Reboot
-                                        </Button>
-                                    }
+                            }
+                        />
+                    </Section>
+                );
+            case 'integrations':
+                return (
+                    <Section>
+                        <Row
+                            label="PowerDMS Department"
+                            description="Public PowerDMS department slug for daily-log links. Leave blank to disable."
+                            control={
+                                <TextField
+                                    size="small"
+                                    variant="outlined"
+                                    placeholder="e.g. mytown-pd"
+                                    style={{ width: '180px' }}
+                                    value={settings['PowerDmsDepartment'] || ''}
+                                    onChange={(e) => handleValueChange('PowerDmsDepartment', e.target.value)}
                                 />
-                            </Section>
+                            }
+                        />
+                    </Section>
+                );
+            case 'storage':
+                return (
+                    <Section>
+                        {storage ? (
+                            <Box>
+                                {storage.diskTotalBytes > 0 && (
+                                    <Box sx={{ mb: 1.5 }}>
+                                        <Box display="flex" justifyContent="space-between">
+                                            <Typography variant="caption" color="text.secondary">Disk used</Typography>
+                                            <Typography variant="caption" color="text.secondary">
+                                                {formatBytes(storage.diskTotalBytes - storage.diskFreeBytes)} / {formatBytes(storage.diskTotalBytes)}
+                                                {' '}({formatBytes(storage.diskFreeBytes)} free)
+                                            </Typography>
+                                        </Box>
+                                        <LinearProgress
+                                            variant="determinate"
+                                            value={Math.min(100, ((storage.diskTotalBytes - storage.diskFreeBytes) / storage.diskTotalBytes) * 100)}
+                                            sx={{ mt: 0.5, height: 6, borderRadius: 3 }}
+                                        />
+                                    </Box>
+                                )}
+                                <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                                    <Typography variant="body2" color="text.secondary">Recordings ({storage.recordingsCount})</Typography>
+                                    <Typography variant="body2">{formatBytes(storage.recordingsBytes)}</Typography>
+                                </Box>
+                                <Box display="flex" justifyContent="space-between">
+                                    <Typography variant="body2" color="text.secondary">Database</Typography>
+                                    <Typography variant="body2">{formatBytes(storage.databaseBytes)}</Typography>
+                                </Box>
+                                <Button
+                                    variant="outlined"
+                                    color="error"
+                                    size="small"
+                                    fullWidth
+                                    startIcon={<DeleteForeverIcon />}
+                                    onClick={() => setConfirmDelete(true)}
+                                    disabled={storage.recordingsCount === 0}
+                                    sx={{ mt: 1.5 }}
+                                >
+                                    Delete All Recordings
+                                </Button>
+                            </Box>
+                        ) : (
+                            <Typography variant="caption" color="text.secondary">Loading…</Typography>
                         )}
-
+                    </Section>
+                );
+            case 'update':
+                return (
+                    <>
                         {(systemInfo.Version || systemInfo.Commit) && (
-                            <Section title="About">
+                            <Section>
                                 {systemInfo.Version && <Row label="Software Version" control={<Typography variant="body2" color="text.secondary">{systemInfo.Version}</Typography>} />}
                                 {systemInfo.Commit && (
                                     <Row
@@ -872,8 +885,140 @@ const SettingsManager: React.FC<Props> = ({ open, onClose, onRecordingsDeleted, 
                                 )}
                             </Section>
                         )}
+                        <UpdatePanel
+                            active={open}
+                            onClose={onClose}
+                            onBusyChange={setUpdateBusy}
+                            log={updateLog}
+                            state={updateState}
+                            onSeed={onSeedUpdate}
+                        />
+                    </>
+                );
+            case 'diagnostics':
+                return (
+                    <>
+                        {onOpenRfDebug && (
+                            <Section>
+                                <Row
+                                    label="RF Spectrum Debug"
+                                    description="Live waterfall of the raw RF around a frequency. Scanning and decoding pause while it is open."
+                                    control={
+                                        <Button size="small" variant="outlined" startIcon={<MonitorIcon />} onClick={openTool(onOpenRfDebug)} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                            Open
+                                        </Button>
+                                    }
+                                />
+                            </Section>
+                        )}
+                        {onDownloadSupport && <SystemDebugPanel active={open} onDownloadSupport={onDownloadSupport} />}
+                    </>
+                );
+            case 'power':
+                return (
+                    <Section>
+                        <Row
+                            label="Reboot"
+                            description={
+                                power === undefined
+                                    ? 'Checking whether this device can be rebooted…'
+                                    : power?.rebootPending
+                                    ? 'Rebooting… The page reconnects once it is back up, usually within a minute or two.'
+                                    : power?.canReboot
+                                        ? 'Restart the whole device. Scanning and live audio stop until it is back up.'
+                                        : (power?.reason || 'Rebooting is not available on this server.')
+                            }
+                            control={
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    color="warning"
+                                    startIcon={<RestartAltIcon />}
+                                    onClick={() => { setRebootError(''); setConfirmReboot(true); }}
+                                    disabled={!power?.canReboot || power.rebootPending}
+                                    sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                >
+                                    Reboot
+                                </Button>
+                            }
+                        />
+                    </Section>
+                );
+        }
+    };
+
+    const groups = (['Settings', 'System'] as const).map(g => ({ g, items: pages.filter(p => p.group === g) }));
+
+    return (
+        <FormDialog
+            open={open}
+            onClose={onClose}
+            title="Settings"
+            icon={<SettingsIcon />}
+            maxWidth="lg"
+            disableContentPadding
+            disableClose={updateBusy}
+            actions={<Button onClick={onClose} color="inherit" disabled={updateBusy}>Close</Button>}
+        >
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, height: { xs: '75vh', sm: 'min(80vh, 760px)' } }}>
+                {narrow ? (
+                    <Tabs
+                        value={section}
+                        onChange={(_, v: SettingsSection) => selectSection(v)}
+                        variant="scrollable"
+                        scrollButtons="auto"
+                        aria-label="Settings sections"
+                        sx={{ borderBottom: '1px solid', borderColor: 'surface.border', flexShrink: 0 }}
+                    >
+                        {pages.map(p => (
+                            <Tab key={p.id} value={p.id} label={p.label} disabled={updateBusy && p.id !== 'update'} />
+                        ))}
+                    </Tabs>
+                ) : (
+                    <Box
+                        component="nav"
+                        aria-label="Settings sections"
+                        sx={{ width: 210, flexShrink: 0, borderRight: '1px solid', borderColor: 'surface.border', overflowY: 'auto', py: 1 }}
+                    >
+                        {groups.map(({ g, items }) => (
+                            <List
+                                key={g}
+                                dense
+                                disablePadding
+                                subheader={<ListSubheader disableSticky sx={{ bgcolor: 'transparent', lineHeight: '32px', fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', fontSize: 11 }}>{g}</ListSubheader>}
+                                sx={{ mb: 1 }}
+                            >
+                                {items.map(p => (
+                                    <ListItemButton
+                                        key={p.id}
+                                        selected={p.id === section}
+                                        aria-current={p.id === section ? 'page' : undefined}
+                                        disabled={updateBusy && p.id !== 'update'}
+                                        onClick={() => selectSection(p.id)}
+                                        sx={{ mx: 1, borderRadius: 1.5 }}
+                                    >
+                                        <ListItemIcon sx={{ minWidth: 34, color: p.id === section ? 'primary.main' : 'text.secondary' }}>{pageIcon(p)}</ListItemIcon>
+                                        <ListItemText primary={p.label} />
+                                    </ListItemButton>
+                                ))}
+                            </List>
+                        ))}
                     </Box>
                 )}
+
+                <Box sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
+                    <Typography variant="h6" component="h2" sx={{ fontWeight: 700, mb: 2 }}>{current.label}</Typography>
+                    {loading ? (
+                        <Box display="flex" justifyContent="center" p={4}>
+                            <CircularProgress />
+                        </Box>
+                    ) : (
+                        <Suspense fallback={<Box display="flex" justifyContent="center" p={4}><CircularProgress /></Box>}>
+                            {renderPage()}
+                        </Suspense>
+                    )}
+                </Box>
+            </Box>
 
             <FormDialog
                 open={confirmDelete}

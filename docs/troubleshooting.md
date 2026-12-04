@@ -58,7 +58,7 @@ Most often the dongle is off frequency.
 
 ## No transcripts
 
-- Open **System Debug** (Settings → Diagnostics) and look at **Transcription Queue** and the service statuses.
+- Open **Settings → Diagnostics** and look at **Transcription Queue** and the service statuses.
 - The first transcription after an install, or after changing the model, waits for the model to download. Check the model status in **Settings → Transcription**.
 - On slower hardware a large model can fall behind. Try a smaller [model](guide/transcription.md#model), or move transcription to an [AI server](guide/ai-server.md).
 - With the **Remote server** backend, click **Test** in Settings → Transcription. See [AI server troubleshooting](guide/ai-server.md#troubleshooting).
@@ -76,7 +76,7 @@ A failed update rolls back to the previous version by itself, so the scanner kee
 journalctl -u openscanner-selfupdate -n 50 --no-pager
 ```
 
-The release that failed to start is kept in `/opt/openscanner/app.failed` for inspection. You can retry from **Software Update**, or [re-run the installer](updating.md#from-the-command-line).
+The release that failed to start is kept in `/opt/openscanner/app.failed` for inspection. You can retry from **Settings → Software Update**, or [re-run the installer](updating.md#from-the-command-line).
 
 ## The browser warns about the certificate
 
@@ -84,7 +84,7 @@ That is expected. The HTTPS certificate is self-signed, generated on your device
 
 ## Diagnostic tools
 
-Both are under **Settings → Diagnostics**. You can also open either from the [command palette](guide/dashboard.md#command-palette).
+Both are on the **Settings → Diagnostics** page: System Debug is shown on the page itself, and RF Spectrum Debug opens from a button there. You can also reach either from the [command palette](guide/dashboard.md#command-palette).
 
 ### System Debug
 
@@ -112,6 +112,6 @@ The spike in the middle of the display is a DC offset common to RTL-SDR hardware
 
 Open an issue at [github.com/briannippert/OpenScanner/issues](https://github.com/briannippert/OpenScanner/issues) with:
 
-- The **Software Version** and **Git Commit** from [Settings → About](guide/settings.md#about).
+- The **Software Version** and **Git Commit** from [Settings → Software Update](guide/settings.md#software-update).
 - What you expected and what happened.
-- A support package from **System Debug**.
+- A support package from **Settings → Diagnostics**.

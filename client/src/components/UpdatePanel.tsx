@@ -3,20 +3,23 @@ import { Box, Button, Typography, Alert, CircularProgress, Chip, Link } from '@m
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import FormDialog from './common/FormDialog';
 import SegmentedControl from './common/SegmentedControl';
 import { isAhead } from '../lib/versions';
 import { apiFetch, apiJson } from './common/apiBase';
 import type { UpdateChannel, UpdateStatus, UpdateState } from '../types';
 
 interface Props {
-  open: boolean;
+  /** True while the page is showing: it fetches the status and polls only then. */
+  active: boolean;
+  /** Closes Settings; the Done button after a successful update uses it. */
   onClose: () => void;
+  /** Told whenever an update starts or stops running, so Settings can stay open meanwhile. */
+  onBusyChange?: (busy: boolean) => void;
   /** Live update console lines, accumulated from the control WebSocket. */
   log: string[];
   /** Live update state from the control WebSocket. */
   state: UpdateState;
-  /** Seed/replace the shared console (snapshot on open, clear on start). */
+  /** Seed/replace the shared console (snapshot when shown, clear on start). */
   onSeed: (lines: string[], state: UpdateState) => void;
 }
 
@@ -39,16 +42,17 @@ const sinceText = (iso?: string): string => {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 };
 
-const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) => {
+/** The Software Update page of Settings. */
+const UpdatePanel: React.FC<Props> = ({ active, onClose, onBusyChange, log, state, onSeed }) => {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [restarted, setRestarted] = useState(false);
   const [checking, setChecking] = useState(false);
   const [switching, setSwitching] = useState(false);
   const logBoxRef = useRef<HTMLDivElement>(null);
 
-  // Seed from the authoritative snapshot whenever the dialog opens.
+  // Seed from the authoritative snapshot whenever the page is shown.
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     (async () => {
       const s = await apiJson<UpdateStatus>('/api/update/status');
@@ -58,7 +62,7 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
       onSeed(s.log ?? [], s.state);
     })();
     return () => { cancelled = true; };
-  }, [open, onSeed]);
+  }, [active, onSeed]);
 
   // Auto-scroll the console to the newest line.
   useEffect(() => {
@@ -68,7 +72,7 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
 
   // Once the release is staged, poll for the restart to complete (commit changes).
   useEffect(() => {
-    if (!open || state !== 'success' || restarted) return;
+    if (!active || state !== 'success' || restarted) return;
     const before = status?.currentCommit;
     let cancelled = false;
     const id = setInterval(async () => {
@@ -80,7 +84,7 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
       }
     }, 3000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [open, state, restarted, status?.currentCommit]);
+  }, [active, state, restarted, status?.currentCommit]);
 
   const start = useCallback(async () => {
     onSeed([], 'updating');
@@ -122,6 +126,8 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
   const available = status?.updateAvailable ?? false;
   const busyChecking = checking || switching || state === 'checking';
 
+  useEffect(() => { onBusyChange?.(updating); }, [updating, onBusyChange]);
+
   const actionButton = (() => {
     if (state === 'success') {
       return restarted
@@ -142,27 +148,18 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
   })();
 
   return (
-    <FormDialog
-      open={open}
-      onClose={onClose}
-      title="Software Update"
-      icon={<SystemUpdateIcon />}
-      maxWidth="md"
-      disableClose={updating}
-      actions={
-        <>
-          <Button onClick={onClose} color="inherit" disabled={updating}>Close</Button>
-          <Button
-            onClick={check}
-            disabled={updating || busyChecking || state === 'success'}
-            startIcon={busyChecking ? <CircularProgress size={16} /> : <RefreshIcon />}
-          >
-            {busyChecking ? 'Checking…' : 'Check now'}
-          </Button>
-          {actionButton}
-        </>
-      }
-    >
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+        <Button
+          onClick={check}
+          disabled={updating || busyChecking || state === 'success'}
+          startIcon={busyChecking ? <CircularProgress size={16} /> : <RefreshIcon />}
+        >
+          {busyChecking ? 'Checking…' : 'Check now'}
+        </Button>
+        {actionButton}
+      </Box>
+
       {/* Release train */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 2 }}>
         <SegmentedControl<UpdateChannel>
@@ -264,9 +261,9 @@ const UpdateManager: React.FC<Props> = ({ open, onClose, log, state, onSeed }) =
       >
         {log.length ? log.join('\n') : <Typography component="span" sx={{ color: 'text.disabled', fontSize: 12 }}>No output yet.</Typography>}
       </Box>
-    </FormDialog>
+    </Box>
   );
 };
 
 // Memoized: the app re-renders on every scanner state update, which rarely changes these props.
-export default memo(UpdateManager);
+export default memo(UpdatePanel);

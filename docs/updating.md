@@ -4,12 +4,12 @@
 
 When a newer release is available, an <span class="chip chip--warn">UPDATE</span> badge appears in the header.
 
-1. Open **Software Update** from the header.
+1. Click the badge, or open **Settings → Software Update**.
 2. Click **Update**.
 
 OpenScanner downloads the release, verifies its SHA-256 checksum, swaps it in and restarts. The page reconnects by itself, usually within a minute.
 
-You can open **Software Update** at any time and check for a release on demand; OpenScanner also checks every 30 minutes.
+You can open **Settings → Software Update** at any time and check for a release on demand; OpenScanner also checks every 30 minutes.
 
 ## Stable and beta
 

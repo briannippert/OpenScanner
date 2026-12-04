@@ -13,28 +13,64 @@ const render = (ui: ReactElement) => rtlRender(<ThemeProvider theme={theme}>{ui}
 /** The row (label + description + control) that holds the given setting label. */
 const rowFor = (label: string) => screen.getByText(label).parentElement!.parentElement!;
 
+/** Switch Settings to the page with this name in the section list. */
+const goTo = (page: string) =>
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: page }));
+
+describe('SettingsManager sections', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+  });
+
+  it('shows one page at a time, picked from the list', async () => {
+    const onSectionChange = vi.fn();
+    render(<SettingsManager open onClose={() => {}} onSectionChange={onSectionChange} />);
+
+    expect(await screen.findByRole('heading', { name: 'Transcription' })).toBeInTheDocument();
+    expect(screen.queryByText('Push tone-outs via ntfy')).not.toBeInTheDocument();
+
+    goTo('Notifications');
+    expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+    expect(screen.getByText('Push tone-outs via ntfy')).toBeInTheDocument();
+    expect(onSectionChange).toHaveBeenLastCalledWith('notifications');
+  });
+
+  it('opens on the page it is given', async () => {
+    render(<SettingsManager open onClose={() => {}} section="storage" />);
+    expect(await screen.findByRole('heading', { name: 'Storage' })).toBeInTheDocument();
+  });
+
+  it('shows the version on the Software Update page', async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve({
+      ok: true,
+      json: async () => (url.endsWith('/api/system/info') ? { Version: '1.2.3', Commit: 'abc123' } : {}),
+    }));
+    render(<SettingsManager open onClose={() => {}} section="update" />);
+
+    expect(await screen.findByText('abc123')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Check now/ })).toBeInTheDocument();
+  });
+});
+
 describe('SettingsManager diagnostics', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
   });
 
-  it('opens System Debug after closing Settings', async () => {
-    const calls: string[] = [];
-    render(
-      <SettingsManager
-        open
-        onClose={() => calls.push('close settings')}
-        onOpenSystemDebug={() => calls.push('open system debug')}
-        onOpenRfDebug={() => calls.push('open rf debug')}
-      />,
-    );
+  it('shows System Debug inline, without leaving Settings', async () => {
+    const onClose = vi.fn();
+    const onDownloadSupport = vi.fn();
+    render(<SettingsManager open onClose={onClose} onDownloadSupport={onDownloadSupport} onOpenRfDebug={() => {}} />);
 
-    await screen.findByText('Diagnostics');
-    fireEvent.click(within(rowFor('System Debug')).getByRole('button', { name: 'Open' }));
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Diagnostics');
 
-    // Settings must get out of the way first: the tool is a dialog of its own.
-    expect(calls).toEqual(['close settings', 'open system debug']);
+    expect(await screen.findByText(/Resources · last/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Download Support Package/ }));
+    expect(onDownloadSupport).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('opens RF Spectrum Debug after closing Settings', async () => {
@@ -43,22 +79,24 @@ describe('SettingsManager diagnostics', () => {
       <SettingsManager
         open
         onClose={() => calls.push('close settings')}
-        onOpenSystemDebug={() => calls.push('open system debug')}
+        onDownloadSupport={() => {}}
         onOpenRfDebug={() => calls.push('open rf debug')}
       />,
     );
 
-    await screen.findByText('Diagnostics');
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Diagnostics');
     fireEvent.click(within(rowFor('RF Spectrum Debug')).getByRole('button', { name: 'Open' }));
 
+    // Settings must get out of the way first: the tool is a dialog of its own.
     expect(calls).toEqual(['close settings', 'open rf debug']);
   });
 
-  it('leaves the section out when no tools are wired up', async () => {
+  it('leaves the page out when no tools are wired up', async () => {
     render(<SettingsManager open onClose={() => {}} />);
 
-    await screen.findByText('Storage');
-    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Transcription' });
+    expect(screen.queryByRole('button', { name: 'Diagnostics' })).not.toBeInTheDocument();
   });
 });
 
@@ -123,7 +161,7 @@ describe('SettingsManager reboot', () => {
 
   it('reboots only after the confirmation', async () => {
     fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }));
-    render(<SettingsManager open onClose={() => {}} />);
+    render(<SettingsManager open onClose={() => {}} section="power" />);
 
     fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
     const posted = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/api/system/reboot'));
@@ -139,7 +177,7 @@ describe('SettingsManager reboot', () => {
 
   it('disables the button and says why when the server cannot reboot', async () => {
     fetchMock.mockImplementation(respond({ canReboot: false, reason: 'Running from a source checkout.', rebootPending: false }));
-    render(<SettingsManager open onClose={() => {}} />);
+    render(<SettingsManager open onClose={() => {}} section="power" />);
 
     expect(await screen.findByText('Running from a source checkout.')).toBeInTheDocument();
     expect(within(await rebootRow()).getByRole('button', { name: 'Reboot' })).toBeDisabled();
@@ -147,7 +185,7 @@ describe('SettingsManager reboot', () => {
 
   it('shows the server refusal in the dialog', async () => {
     fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }, false));
-    render(<SettingsManager open onClose={() => {}} />);
+    render(<SettingsManager open onClose={() => {}} section="power" />);
 
     fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
     const dialog = await screen.findByRole('dialog', { name: /Reboot\?/ });

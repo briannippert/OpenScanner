@@ -9,8 +9,9 @@ import NowPlayingBar from './components/NowPlayingBar';
 import ConnectionOverlay from './components/ConnectionOverlay';
 import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
-  SystemDebugDialog, StatsDialog, UpdateManager, CommandPalette, preloadDialogs,
+  StatsDialog, CommandPalette, preloadDialogs,
 } from './lazyDialogs';
+import type { SettingsSection } from './components/settingsSections';
 import { useAudioPipeline } from './hooks/useAudioPipeline';
 import { useScannerSocket } from './hooks/useScannerSocket';
 import { useDialogs } from './hooks/useDialogs';
@@ -33,6 +34,17 @@ function App() {
 
   const dialogs = useDialogs();
   const dialog = dialogs.handlers;
+
+  // Which page of Settings is showing. Kept here so it survives closing Settings, and so
+  // the UPDATE chip and the command palette can open Settings on a given page.
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('transcription');
+  const openSettings = dialog.settings.open;
+  const openSettingsAt = useCallback((section: SettingsSection) => {
+    setSettingsSection(section);
+    openSettings();
+  }, [openSettings]);
+  const openUpdate = useCallback(() => openSettingsAt('update'), [openSettingsAt]);
+  const openSystemDebug = useCallback(() => openSettingsAt('diagnostics'), [openSettingsAt]);
 
   const audio = useAudioPipeline(volume);
   const scanner = useScannerSocket();
@@ -251,7 +263,7 @@ function App() {
           onOpenStats={dialog.stats.open}
           onOpenAliases={dialog.aliases.open}
           updateAvailable={updateAvailable}
-          onOpenUpdate={dialog.update.open}
+          onOpenUpdate={openUpdate}
           onOpenPalette={dialog.palette.open}
           onOpenMap={mapAvailable ? openMap : undefined}
         />
@@ -346,8 +358,14 @@ function App() {
               onRecordingsDeleted={clearCallLog}
               // Only needed while open; withholding it lets the closed dialog skip state updates.
               scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
-              onOpenSystemDebug={dialog.systemDebug.open}
               onOpenRfDebug={openDebug}
+              section={settingsSection}
+              onSectionChange={setSettingsSection}
+              updateAvailable={updateAvailable}
+              updateLog={scanner.updateLog}
+              updateState={scanner.updateState}
+              onSeedUpdate={scanner.seedUpdate}
+              onDownloadSupport={downloadSupportPackage}
             />
           )}
           {dialogs.wasOpened('aliases') && (
@@ -360,15 +378,6 @@ function App() {
               onDelete={scanner.handleDeleteAlias}
               onImport={scanner.importAliases}
               onOpened={loadAliasCandidates}
-            />
-          )}
-          {dialogs.wasOpened('update') && (
-            <UpdateManager
-              open={dialogs.isOpen('update')}
-              onClose={dialog.update.close}
-              log={scanner.updateLog}
-              state={scanner.updateState}
-              onSeed={scanner.seedUpdate}
             />
           )}
           {dialogs.wasOpened('palette') && (
@@ -386,7 +395,8 @@ function App() {
               onOpenAliases={dialog.aliases.open}
               onOpenStats={dialog.stats.open}
               onOpenDebug={openDebug}
-              onOpenSystemDebug={dialog.systemDebug.open}
+              onOpenSystemDebug={openSystemDebug}
+              onOpenUpdate={openUpdate}
               onToggleFullscreen={toggleFullscreen}
               onOpenMap={mapAvailable ? openMap : undefined}
             />
@@ -410,13 +420,6 @@ function App() {
               open={dialogs.isOpen('stats')}
               onClose={dialog.stats.close}
               nameFor={scanner.nameFor}
-            />
-          )}
-          {dialogs.wasOpened('systemDebug') && (
-            <SystemDebugDialog
-              open={dialogs.isOpen('systemDebug')}
-              onClose={dialog.systemDebug.close}
-              onDownloadSupport={downloadSupportPackage}
             />
           )}
         </Suspense>

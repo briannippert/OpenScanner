@@ -15,11 +15,10 @@ The dashboard is a single page. The scanner and channel controls are on the left
 
 The buttons on the right (collapsed into a menu on phones) open:
 
-- **Software Update** — check for and install new releases.
 - **Statistics** — [totals, busiest channels and activity patterns](statistics.md).
 - **Fire Tone Outs** — manage [tone-out alerts](fire-tones.md).
 - **Radio Aliases** — name [radio IDs and talkgroups](aliases.md).
-- **Settings** — [transcription, SDR tuning, notifications, storage](settings.md), and the [diagnostic tools](../troubleshooting.md#diagnostic-tools).
+- **Settings** — [transcription, SDR tuning, notifications, storage](settings.md), [software updates](../updating.md), and the [diagnostic tools](../troubleshooting.md#diagnostic-tools).
 - **Fullscreen** — handy for a dedicated display.
 
 ## Scanner display

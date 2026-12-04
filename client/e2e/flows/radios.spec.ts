@@ -44,7 +44,8 @@ test.describe('Multiple SDRs', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
 
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Radios', { exact: true })).toBeVisible();
+    await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Radios' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Radios' })).toBeVisible();
     await expect(dialog.getByTestId('plan-summary')).toHaveText('2 of 2 channels fast-scanned across 2 SDRs');
     await expect(dialog.getByTestId('radio-sn:ROOF').getByLabel('SDR name')).toHaveValue('Roof');
     await expect(dialog.getByTestId('radio-sn:ROOF').getByLabel('Digital dB')).toHaveValue('28');
@@ -58,8 +59,9 @@ test.describe('Multiple SDRs', () => {
     const writes = await mockRadios(page, 'auto');
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Radios' }).click();
 
-    const gain = page.getByTestId('radio-sn:ATTIC').getByLabel('Analog dB');
+    const gain =page.getByTestId('radio-sn:ATTIC').getByLabel('Analog dB');
     await gain.fill('35');
     await gain.press('Enter');
 
