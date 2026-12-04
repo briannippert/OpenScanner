@@ -7,6 +7,8 @@ When a newer release is available, an <span class="chip chip--warn">UPDATE</span
 1. Click the badge, or open **Settings → Software Update**.
 2. Click **Update**.
 
+![The Software Update page, with an update available](assets/settings-update.png){ .screenshot }
+
 OpenScanner downloads the release, verifies its SHA-256 checksum, swaps it in and restarts. The page reconnects by itself, usually within a minute.
 
 You can open **Settings → Software Update** at any time and check for a release on demand; OpenScanner also checks every 30 minutes.

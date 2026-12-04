@@ -4,6 +4,12 @@ Open **Settings** from the header. Pick a page from the list on the left (a row 
 
 The pages are in two groups: **Settings** (Transcription, Radios, Notifications, Integrations, Storage) and **System** (Software Update, Diagnostics, Power).
 
+![Settings, with the list of pages on the left](../assets/settings.png){ .screenshot }
+
+On a phone the pages are a row of tabs, and Settings fills the screen.
+
+![Settings on a phone](../assets/settings-phone.png){ .screenshot width="320" }
+
 ## Transcription
 
 Backend, model and thread count for speech-to-text. See [Transcription](transcription.md).
@@ -72,9 +78,13 @@ Recordings are also cleaned up automatically when the disk runs low; see [Automa
 
 The installed **Software Version** and the **Git Commit** it was built from (include these when reporting a problem), and the update controls. See [Updating](../updating.md). The <span class="chip chip--warn">UPDATE</span> badge in the header opens this page.
 
+![The Software Update page, with an update available](../assets/settings-update.png){ .screenshot }
+
 ## Diagnostics
 
 The live **System Debug** view, and a button that opens **RF Spectrum Debug**. See [Diagnostic tools](../troubleshooting.md#diagnostic-tools) for what each one shows.
+
+![The Diagnostics page](../assets/settings-diagnostics.png){ .screenshot }
 
 ## Power
 

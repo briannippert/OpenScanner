@@ -73,6 +73,17 @@ npm test -- --run
 npm run test:e2e     # Playwright
 ```
 
+## Screenshots
+
+The screenshots in the README and this guide are generated from made-up demo data. No server or SDR is needed:
+
+```bash
+cd client
+npm run screenshots
+```
+
+This starts the Vite dev server, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `screenshot.png` and `docs/assets/*.png`. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
+
 ## API
 
 The server exposes a REST API, documented with Swagger at `/swagger` on any running instance, for example `http://<your-device-ip>/swagger`.

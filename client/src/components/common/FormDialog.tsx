@@ -15,6 +15,8 @@ interface Props {
   children: React.ReactNode;
   maxWidth?: DialogProps['maxWidth'];
   fullWidth?: boolean;
+  /** Fill the screen (e.g. on a phone). */
+  fullScreen?: boolean;
   /** Disable the built-in content padding (e.g. for full-bleed content). */
   disableContentPadding?: boolean;
   /** Prevent closing (e.g. while a destructive action is in flight). */
@@ -35,6 +37,7 @@ const FormDialog: React.FC<Props> = ({
   children,
   maxWidth = 'sm',
   fullWidth = true,
+  fullScreen,
   disableContentPadding,
   disableClose,
 }) => (
@@ -43,6 +46,7 @@ const FormDialog: React.FC<Props> = ({
     onClose={() => !disableClose && onClose()}
     maxWidth={maxWidth}
     fullWidth={fullWidth}
+    fullScreen={fullScreen}
   >
     <DialogTitle sx={{ p: 0 }}>
       <Box

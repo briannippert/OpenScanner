@@ -147,13 +147,14 @@ const Section: React.FC<{ title?: string; children: React.ReactNode }> = ({ titl
 );
 
 // One settings row: label + description on the left, control on the right.
+// On a narrow screen a wide control (a select, a text field) wraps under the label.
 const Row: React.FC<{ label: string; description?: string; control: React.ReactNode }> = ({ label, description, control }) => (
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 0.75 }}>
-        <Box sx={{ minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, py: 0.75 }}>
+        <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
             <Typography variant="body2" fontWeight={600}>{label}</Typography>
             {description && <Typography variant="caption" color="text.secondary">{description}</Typography>}
         </Box>
-        <Box sx={{ flexShrink: 0 }}>{control}</Box>
+        <Box sx={{ flexShrink: 0, maxWidth: '100%' }}>{control}</Box>
     </Box>
 );
 
@@ -522,7 +523,7 @@ const SettingsManager: React.FC<Props> = ({
                                                 <Select
                                                     size="small"
                                                     variant="outlined"
-                                                    style={{ minWidth: 260 }}
+                                                    style={{ minWidth: 260, maxWidth: '100%' }}
                                                     value={settings['TranscriptionModel'] || 'large-v3-turbo-q5_0'}
                                                     onChange={(e) => handleValueChange('TranscriptionModel', e.target.value)}
                                                 >
@@ -590,7 +591,7 @@ const SettingsManager: React.FC<Props> = ({
                                                     size="small"
                                                     variant="outlined"
                                                     displayEmpty
-                                                    style={{ minWidth: 260 }}
+                                                    style={{ minWidth: 260, maxWidth: '100%' }}
                                                     value={settings['RemoteTranscriptionModel'] || ''}
                                                     onChange={(e) => handleValueChange('RemoteTranscriptionModel', e.target.value)}
                                                     disabled={remoteModels.length === 0}
@@ -956,11 +957,12 @@ const SettingsManager: React.FC<Props> = ({
             title="Settings"
             icon={<SettingsIcon />}
             maxWidth="lg"
+            fullScreen={narrow}
             disableContentPadding
             disableClose={updateBusy}
             actions={<Button onClick={onClose} color="inherit" disabled={updateBusy}>Close</Button>}
         >
-            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, height: { xs: '75vh', sm: 'min(80vh, 760px)' } }}>
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, height: { xs: '100%', sm: 'min(80vh, 760px)' } }}>
                 {narrow ? (
                     <Tabs
                         value={section}
