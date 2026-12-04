@@ -70,6 +70,12 @@ Recordings are also cleaned up automatically when the disk runs low; see [Automa
 
 Opens the two diagnostic tools, **System Debug** and **RF Spectrum Debug**. See [Diagnostic tools](../troubleshooting.md#diagnostic-tools) for what each one shows.
 
+## Power
+
+**Reboot** restarts the whole device (the Pi), after you confirm. Scanning, recording and live audio stop for everyone until it is back up, usually within a minute or two. The page reconnects by itself.
+
+The button works only on an installed OpenScanner running under systemd. When OpenScanner is run from a source checkout, the button is disabled, so it can't reboot a development machine.
+
 ## About
 
 The installed **Software Version** and the **Git Commit** it was built from. Include these when reporting a problem.

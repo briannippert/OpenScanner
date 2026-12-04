@@ -103,3 +103,56 @@ describe('SettingsManager AI call analysis', () => {
     expect(screen.queryByText('AI call analysis')).not.toBeInTheDocument();
   });
 });
+
+describe('SettingsManager reboot', () => {
+  const respond = (power: object, rebootOk = true) => (url: string, init?: RequestInit) => {
+    if (url.endsWith('/api/system/reboot') && init?.method === 'POST') {
+      return Promise.resolve({
+        ok: rebootOk,
+        json: async () => (rebootOk ? { ...power, rebootPending: true } : { message: 'Not on this box.' }),
+      });
+    }
+    const body = url.endsWith('/api/system/power') ? power : {};
+    return Promise.resolve({ ok: true, json: async () => body });
+  };
+
+  /** The Reboot row, once the power status has loaded. Its label is a <p>; the button says Reboot too. */
+  const rebootRow = async () => (await screen.findByText('Reboot', { selector: 'p' })).parentElement!.parentElement!;
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reboots only after the confirmation', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }));
+    render(<SettingsManager open onClose={() => {}} />);
+
+    fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
+    const posted = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/api/system/reboot'));
+    expect(posted()).toHaveLength(0);
+
+    const dialog = await screen.findByRole('dialog', { name: /Reboot\?/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reboot' }));
+
+    expect(await screen.findByText(/The page reconnects once it is back up/)).toBeInTheDocument();
+    expect(posted()).toHaveLength(1);
+    expect(await within(await rebootRow()).findByRole('button', { name: 'Reboot' })).toBeDisabled();
+  });
+
+  it('disables the button and says why when the server cannot reboot', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: false, reason: 'Running from a source checkout.', rebootPending: false }));
+    render(<SettingsManager open onClose={() => {}} />);
+
+    expect(await screen.findByText('Running from a source checkout.')).toBeInTheDocument();
+    expect(within(await rebootRow()).getByRole('button', { name: 'Reboot' })).toBeDisabled();
+  });
+
+  it('shows the server refusal in the dialog', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }, false));
+    render(<SettingsManager open onClose={() => {}} />);
+
+    fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
+    const dialog = await screen.findByRole('dialog', { name: /Reboot\?/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reboot' }));
+
+    expect(await within(dialog).findByText('Not on this box.')).toBeInTheDocument();
+  });
+});
