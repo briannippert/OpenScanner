@@ -283,6 +283,12 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                 p: dense ? 1 : 1.5, borderBottom: '1px solid', borderColor: 'surface.border', display: 'flex', gap: dense ? 1 : 1.25,
                 ...(dense ? { flexDirection: { xs: 'column', lg: 'row' }, alignItems: { lg: 'center' } } : { flexDirection: 'column' }),
             }}>
+                {dense && (
+                    <Tooltip title="The Ops call log is experimental: it may change, and Classic (Settings → Display) has the original log.">
+                        <Chip label="Experimental" size="small" variant="outlined" color="warning"
+                            sx={{ alignSelf: { xs: 'flex-start', lg: 'center' }, height: 22, fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', flexShrink: 0 }} />
+                    </Tooltip>
+                )}
                 <TextField
                     fullWidth={!dense}
                     variant="outlined"

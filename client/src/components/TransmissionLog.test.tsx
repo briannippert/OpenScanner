@@ -361,6 +361,7 @@ describe('TransmissionLog dense (Ops layout)', () => {
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history/years'));
 
         expect(screen.getByText('TRANSCRIPT')).toBeInTheDocument();
+        expect(screen.getByText('Experimental')).toBeInTheDocument();
         const rows = screen.getAllByRole('listitem');
         expect(rows).toHaveLength(2);
         expect(within(rows[0]).getByText('County PD')).toBeInTheDocument();
