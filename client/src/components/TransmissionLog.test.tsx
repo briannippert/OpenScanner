@@ -361,6 +361,7 @@ describe('TransmissionLog dense (Ops layout)', () => {
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history/years'));
 
         expect(screen.getByText('TRANSCRIPT')).toBeInTheDocument();
+        expect(screen.getByText('Experimental')).toBeInTheDocument();
         const rows = screen.getAllByRole('listitem');
         expect(rows).toHaveLength(2);
         expect(within(rows[0]).getByText('County PD')).toBeInTheDocument();
@@ -368,6 +369,28 @@ describe('TransmissionLog dense (Ops layout)', () => {
         expect(within(rows[0]).getByText('4.2s')).toBeInTheDocument();
         expect(within(rows[1]).getByText('Station 3')).toBeInTheDocument();
         expect(within(rows[1]).getByText(/structure fire/)).toBeInTheDocument();
+    });
+
+    it('shows the AI summary and keeps the message folded until asked for', async () => {
+        const summarized: CallLog = {
+            ...logs[1], id: 'c',
+            insight: { transmissionId: 'c', analyzedAt: '2023-10-27T10:00:05Z', isIncident: true, callType: 'fire',
+                summary: 'Structure fire, smoke showing', address: '42 Orchard Lane' } as CallLog['insight'],
+        };
+        render(<TransmissionLog dense liveLogs={[summarized, logs[0]]} playingId={null} onPlay={vi.fn()} onDelete={vi.fn()} />);
+        const row = screen.getAllByRole('listitem')[0];
+
+        expect(within(row).getByText('Structure fire, smoke showing · 42 Orchard Lane')).toBeInTheDocument();
+        expect(within(row).queryByText('Station 3, structure fire.')).not.toBeInTheDocument();
+
+        fireEvent.click(within(row).getByRole('button', { name: 'Show message' }));
+        expect(within(row).getByText('Station 3, structure fire.')).toBeInTheDocument();
+        expect(within(row).getByRole('button', { name: 'Hide message' })).toHaveAttribute('aria-expanded', 'true');
+
+        // A call without a summary still shows its message, with no toggle.
+        const plain = screen.getAllByRole('listitem')[1];
+        expect(within(plain).getByText('Unit 214, respond to Maple Avenue.')).toBeInTheDocument();
+        expect(within(plain).queryByRole('button', { name: 'Show message' })).not.toBeInTheDocument();
     });
 
     it('keeps play and delete working', async () => {

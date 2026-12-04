@@ -12,6 +12,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import MonitorIcon from '@mui/icons-material/Monitor';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import MapIcon from '@mui/icons-material/Map';
+import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
@@ -47,11 +48,13 @@ interface Props {
   onToggleFullscreen: () => void;
   /** Opens the call map in a new tab; the command is hidden when undefined (AI off). */
   onOpenMap?: () => void;
+  /** Opens the daily AI report in a new tab; hidden when undefined (AI off). */
+  onOpenReport?: () => void;
 }
 
 const CommandPalette: React.FC<Props> = ({
   open, onClose, channels, manualHold, onHold, onResume, onSkip,
-  onOpenSettings, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenMap,
+  onOpenSettings, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenMap, onOpenReport,
 }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -88,6 +91,7 @@ const CommandPalette: React.FC<Props> = ({
       { id: 'aliases', label: 'Manage radio aliases', section: 'Actions', icon: <BadgeIcon fontSize="small" />, keywords: 'alias name src tg talkgroup unit id', run: run(onOpenAliases) },
       { id: 'stats', label: 'Statistics', section: 'Actions', icon: <InsightsIcon fontSize="small" />, keywords: 'stats statistics heatmap activity busiest airtime charts', run: run(onOpenStats) },
       ...(onOpenMap ? [{ id: 'map', label: 'Open call map', hint: 'new tab', section: 'Actions', icon: <MapIcon fontSize="small" />, keywords: 'map incidents heat calls location ai', run: run(onOpenMap) }] : []),
+      ...(onOpenReport ? [{ id: 'report', label: 'Open daily report', hint: 'new tab', section: 'Actions', icon: <SummarizeIcon fontSize="small" />, keywords: 'report daily summary incidents ai digest follow-ups', run: run(onOpenReport) }] : []),
       { id: 'settings', label: 'Open settings', section: 'Actions', icon: <SettingsIcon fontSize="small" />, keywords: 'settings preferences storage', run: run(onOpenSettings) },
       { id: 'debug', label: 'RF spectrum debug', section: 'Actions', icon: <MonitorIcon fontSize="small" />, keywords: 'rf spectrum debug waterfall', run: run(onOpenDebug) },
       { id: 'systemDebug', label: 'System debug', section: 'Actions', icon: <BugReportIcon fontSize="small" />, keywords: 'system debug diagnostics cpu memory temperature services support package logs', run: run(onOpenSystemDebug) },
@@ -95,7 +99,7 @@ const CommandPalette: React.FC<Props> = ({
       { id: 'fullscreen', label: 'Toggle fullscreen', section: 'Actions', icon: <FullscreenIcon fontSize="small" />, keywords: 'fullscreen full screen', run: run(onToggleFullscreen) },
     ];
     return [...actionCmds, ...channelCmds];
-  }, [channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenMap, onClose]);
+  }, [channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenMap, onOpenReport, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

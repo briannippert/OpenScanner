@@ -820,10 +820,10 @@ public class MapCall
     public string? PlaceName { get; set; }
     /// <summary>The geocoder's matched address.</summary>
     public string? MatchedAddress { get; set; }
-    /// <summary>Incident latitude.</summary>
-    public double Lat { get; set; }
-    /// <summary>Incident longitude.</summary>
-    public double Lon { get; set; }
+    /// <summary>Incident latitude; null when the call has no location (daily report only).</summary>
+    public double? Lat { get; set; }
+    /// <summary>Incident longitude; null when the call has no location (daily report only).</summary>
+    public double? Lon { get; set; }
     /// <summary>
     /// The incident this call belongs to. Calls sharing it are the same incident and are
     /// shown as one marker.
@@ -833,8 +833,8 @@ public class MapCall
     public IncidentSummary? IncidentSummary { get; set; }
 }
 
-/// <summary>Filter for <see cref="MapCall"/> queries.</summary>
-public record MapCallFilter(string SinceUtc, string? UntilUtc, IReadOnlyList<string>? CallTypes, string? Service, int Limit);
+/// <summary>Filter for <see cref="MapCall"/> queries. <paramref name="LocatedOnly"/> keeps calls with a location (the map).</summary>
+public record MapCallFilter(string SinceUtc, string? UntilUtc, IReadOnlyList<string>? CallTypes, string? Service, int Limit, bool LocatedOnly = true);
 
 /// <summary>How often a geocoded address was matched on a channel, for the Whisper prompt.</summary>
 public class AddressCount

@@ -75,6 +75,7 @@ export function useScannerApp() {
     return () => { cancelled = true; };
   }, [settingsOpen]);
   const openMap = useCallback(() => { window.open('/map', '_blank', 'noopener'); }, []);
+  const openReport = useCallback(() => { window.open('/report', '_blank', 'noopener'); }, []);
 
   // Poll update availability for the ribbon indicator.
   useEffect(() => {
@@ -251,7 +252,7 @@ export function useScannerApp() {
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,
     audio, scanner, scannerState, manualHold,
-    mapAvailable, openMap,
+    mapAvailable, openMap, openReport,
     updateAvailable,
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug, closeDebug,
