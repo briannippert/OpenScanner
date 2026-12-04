@@ -54,9 +54,17 @@ describe('SettingsManager sections', () => {
 });
 
 describe('SettingsManager diagnostics', () => {
+  const stats = {
+    cpuPercent: 12, memPercent: 34, memUsedMb: 512, memTotalMb: 2048, tempCelsius: 45,
+    transcription: { queued: 0, workers: 1 },
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    // Only stats answers; every other endpoint fails, so each panel shows its empty state.
+    fetchMock.mockImplementation((url: string) => Promise.resolve(
+      url.endsWith('/api/system/stats') ? { ok: true, json: async () => stats } : { ok: false, json: async () => ({}) },
+    ));
   });
 
   it('shows System Debug inline, without leaving Settings', async () => {
