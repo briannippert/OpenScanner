@@ -18,7 +18,9 @@ public class PowerDmsControllerTests
             { "id": "100", "name": "March 4, 2026 Daily Log", "publicUrl": "" },
             { "id": "105", "name": "March 4, 2026 Daily Log (revised)", "publicUrl": "" },
             { "id": "200", "name": "March 5, 2026 Daily Log", "publicUrl": "" },
-            { "id": "300", "name": "March 6, 2026 Staffing Memo", "publicUrl": "" }
+            { "id": "300", "name": "March 6, 2026 Staffing Memo", "publicUrl": "" },
+            { "id": "999", "name": "March 8, 2026 Daily Log", "publicUrl": "" },
+            { "id": "1000", "name": "March 8, 2026 Daily Log (revised)", "publicUrl": "" }
         ] }
         """;
 
@@ -27,6 +29,7 @@ public class PowerDmsControllerTests
     private readonly Dictionary<string, string?> _config = new();
     private HttpStatusCode _pdfStatus = HttpStatusCode.OK;
     private bool _listFails;
+    private bool _timesOut;
     private readonly StubHttpHandler _http;
 
     public PowerDmsControllerTests()
@@ -34,6 +37,8 @@ public class PowerDmsControllerTests
         _http = new StubHttpHandler(req =>
         {
             var path = req.RequestUri!.AbsolutePath;
+            if (_timesOut)
+                throw new TaskCanceledException("HttpClient.Timeout elapsed");
             if (path.EndsWith("/download"))
                 return new HttpResponseMessage(_pdfStatus) { Content = new ByteArrayContent("%PDF"u8.ToArray()) };
             if (_listFails)
@@ -170,5 +175,52 @@ public class PowerDmsControllerTests
         var uri = Assert.Single(_http.Requests);
         Assert.Equal("public.powerdms.com", uri.Host);
         Assert.StartsWith("/..%2Fadmin/", uri.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task DailyLog_NewestIsChosenNumerically()
+    {
+        Department("pd");
+        await Create().GetDailyLog(2026, 3, 8, default);
+        Assert.Contains(_http.Requests, u => u.AbsolutePath == "/pd/documents/1000/download");
+    }
+
+    [Fact]
+    public async Task UpstreamTimeout_IsA503_NotAnUnhandledCancellation()
+    {
+        // HttpClient reports its own timeout as a TaskCanceledException.
+        Department("pd");
+        _timesOut = true;
+
+        Assert.Equal(503, Assert.IsType<ObjectResult>(await Create().CheckDailyLog(2026, 3, 5, default)).StatusCode);
+        Assert.Equal(503, Assert.IsType<ObjectResult>(await Create().GetDailyLog(2026, 3, 5, default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ACallerLeavingMidFetch_DoesNotThrowTheSharedListAway()
+    {
+        Department("pd");
+        using var leaving = new CancellationTokenSource();
+        var http = new StubHttpHandler(_ =>
+        {
+            leaving.Cancel(); // the visitor closes the page while PowerDMS is answering
+            return StubHttpHandler.Json(DocList);
+        });
+        var client = new PowerDmsClient(http.Factory(), _time);
+
+        await client.FindDailyLogAsync("pd", new DateOnly(2026, 3, 5), leaving.Token);
+        await client.FindDailyLogAsync("pd", new DateOnly(2026, 3, 5));
+
+        Assert.Single(http.Requests);
+    }
+
+    [Fact]
+    public async Task ACancelledRequest_IsRethrown_NotReportedAsA503()
+    {
+        Department("pd");
+        using var gone = new CancellationTokenSource();
+        gone.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().CheckDailyLog(2026, 3, 5, gone.Token));
     }
 }

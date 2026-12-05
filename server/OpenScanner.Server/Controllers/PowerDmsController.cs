@@ -70,7 +70,7 @@ public class PowerDmsController : ControllerBase
         {
             return Ok(new PowerDmsCheckResponse(await _powerDms.FindDailyLogAsync(dept, date, ct) is not null));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested) // an HttpClient timeout is a 503 too
         {
             _logger.LogError(ex, "Failed to fetch PowerDMS document list for check ({Department})", dept);
             return StatusCode(503, "Failed to retrieve PowerDMS document list.");
@@ -100,7 +100,7 @@ public class PowerDmsController : ControllerBase
         {
             doc = await _powerDms.FindDailyLogAsync(dept, date, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested) // an HttpClient timeout is a 503 too
         {
             _logger.LogError(ex, "Failed to fetch PowerDMS document list for {Department}", dept);
             return StatusCode(503, "Failed to retrieve PowerDMS document list.");
@@ -114,7 +114,7 @@ public class PowerDmsController : ControllerBase
         {
             stream = await _powerDms.OpenDocumentAsync(dept, doc.Id, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested) // an HttpClient timeout is a 503 too
         {
             _logger.LogError(ex, "Failed to proxy PowerDMS PDF for document {Id}", doc.Id);
             return StatusCode(503, "Failed to retrieve PDF from PowerDMS.");

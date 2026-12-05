@@ -88,6 +88,15 @@ public class RemoteTranscriptionClient
 
     private static string Normalize(string url) => url.TrimEnd('/');
 
+    /// <summary>
+    /// True for an absolute http(s) URL: the only kind a remote server may be given as. A bare
+    /// check for "absolute" is not enough: on Linux a path such as <c>/srv/x</c> parses as an
+    /// absolute <c>file://</c> URI.
+    /// </summary>
+    public static bool IsHttpUrl([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
     /// <summary>Strips line breaks so a user-supplied URL cannot forge extra log entries.</summary>
     private static string SafeForLog(string? value) =>
         (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);

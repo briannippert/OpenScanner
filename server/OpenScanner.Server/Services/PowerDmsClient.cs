@@ -35,7 +35,10 @@ public class PowerDmsClient
         return docs
             .Where(d => d.Name.Contains(day, StringComparison.OrdinalIgnoreCase)
                      && d.Name.Contains("Daily Log", StringComparison.OrdinalIgnoreCase))
-            .MaxBy(d => d.Id);
+            // Ids are numeric strings: compare by length, then ordinally, so "1000" beats "999".
+            .OrderByDescending(d => d.Id.Length)
+            .ThenByDescending(d => d.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
     }
 
     /// <summary>Opens the PDF of a document for streaming. The caller disposes the stream.</summary>
@@ -65,7 +68,9 @@ public class PowerDmsClient
                 return hit.Docs;
 
             var url = $"{BaseUrl}/{Uri.EscapeDataString(department)}/documents";
-            var response = await _httpFactory.CreateClient().GetFromJsonAsync<PowerDmsDocumentListResponse>(url, ct)
+            // Not the caller's token: the list is shared, so one visitor leaving the page must not
+            // throw the fetch away for everyone waiting on it. HttpClient's timeout still bounds it.
+            var response = await _httpFactory.CreateClient().GetFromJsonAsync<PowerDmsDocumentListResponse>(url, CancellationToken.None)
                 ?? throw new InvalidOperationException("PowerDMS returned null document list.");
             var docs = response.Data
                 ?? throw new InvalidOperationException("PowerDMS document list 'data' field was null.");
