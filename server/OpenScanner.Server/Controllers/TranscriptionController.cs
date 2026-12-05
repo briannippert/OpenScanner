@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
@@ -15,11 +16,52 @@ public class TranscriptionController : ControllerBase
 {
     private readonly IBackfillService _backfill;
     private readonly RemoteTranscriptionClient _remoteClient;
+    private readonly IDatabase _db;
+    private readonly ILogger<TranscriptionController> _logger;
 
-    public TranscriptionController(IBackfillService backfill, RemoteTranscriptionClient remoteClient)
+    public TranscriptionController(IBackfillService backfill, RemoteTranscriptionClient remoteClient, IDatabase db, ILogger<TranscriptionController> logger)
     {
         _backfill = backfill;
         _remoteClient = remoteClient;
+        _db = db;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Downloads every transcribed transmission as a CSV file, oldest first.
+    /// Rows are streamed straight from the database, so large histories don't
+    /// have to fit in memory.
+    /// </summary>
+    [HttpGet("export")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task ExportTranscriptions(CancellationToken ct)
+    {
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"openscanner_transcriptions_{DateTime.UtcNow:yyyyMMdd_HHmm}.csv\"";
+
+        // UTF-8 BOM so Excel detects the encoding.
+        await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), bufferSize: 16 * 1024);
+        await TranscriptExport.WriteCsvAsync(writer, _db.StreamExportRowsAsync(includeUntranscribed: false, ct), ct);
+        await writer.FlushAsync(ct);
+    }
+
+    /// <summary>
+    /// Downloads every recording as a ZIP: the audio files under <c>audio/</c>, plus
+    /// <c>transmissions.csv</c> giving each file's time, channel, IDs and transcript.
+    /// Streamed as it is built, so no temporary copy is made however large it gets.
+    /// </summary>
+    [HttpGet("export/audio")]
+    [Produces("application/zip")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task ExportAudio(CancellationToken ct)
+    {
+        Response.ContentType = "application/zip";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"openscanner_recordings_{DateTime.UtcNow:yyyyMMdd_HHmm}.zip\"";
+
+        var files = await TranscriptExport.WriteAudioZipAsync(
+            Response.Body, () => _db.StreamExportRowsAsync(includeUntranscribed: true, ct), AppPaths.RecordingsDir, ct);
+        _logger.LogInformation("Exported {Count} recording(s) as a ZIP", files);
     }
 
     /// <summary>
