@@ -85,6 +85,7 @@ builder.Services.AddSingleton<ISupportService, SupportService>();
 builder.Services.AddSingleton<IHostPowerService, HostPowerService>();
 builder.Services.AddSingleton<WebSocketBroadcaster>();
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<PowerDmsClient>();
 builder.Services.AddSingleton<IUpdateService, UpdateService>();
 builder.Services.AddHostedService(sp => (UpdateService)sp.GetRequiredService<IUpdateService>());
 builder.Services.AddCors();

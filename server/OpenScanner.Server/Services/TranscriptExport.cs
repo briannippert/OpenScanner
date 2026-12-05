@@ -40,6 +40,7 @@ public static class TranscriptExport
     /// <param name="output">Where the ZIP goes; need not be seekable.</param>
     /// <param name="rows">Called once per pass (manifest, then audio) for the rows to export.</param>
     /// <param name="recordingsDir">Directory the rows' audio paths are relative to.</param>
+    /// <param name="ct">Cancels the export.</param>
     /// <returns>How many audio files were written.</returns>
     public static async Task<int> WriteAudioZipAsync(Stream output, Func<IAsyncEnumerable<CallLog>> rows, string recordingsDir, CancellationToken ct)
     {

@@ -104,7 +104,7 @@ public class TranscriptionController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<RemoteModel>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRemoteModels([FromQuery] string url, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!IsHttpUrl(url))
         {
             return BadRequest(new { error = "A valid absolute server URL is required." });
         }
@@ -126,7 +126,7 @@ public class TranscriptionController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRemoteHealth([FromQuery] string url, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!IsHttpUrl(url))
         {
             return BadRequest(new { error = "A valid absolute server URL is required." });
         }
@@ -137,4 +137,12 @@ public class TranscriptionController : ControllerBase
         }
         return Ok(new { ok = true, health = health.Value });
     }
+
+    /// <summary>
+    /// True for an absolute http(s) URL. A bare check for "absolute" is not enough: on Linux a
+    /// path such as <c>/srv/x</c> parses as an absolute <c>file://</c> URI.
+    /// </summary>
+    private static bool IsHttpUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 }
