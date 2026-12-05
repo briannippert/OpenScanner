@@ -346,11 +346,14 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
-    public async IAsyncEnumerable<CallLog> StreamTranscribedAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    public async IAsyncEnumerable<CallLog> StreamExportRowsAsync(bool includeUntranscribed, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         using var conn = GetConnection();
         // Unbuffered so exporting a large history doesn't hold every row in memory.
-        await foreach (var row in conn.QueryUnbufferedAsync<CallLog>(SqlLoader.GetSql("Transmissions/GetTranscribed.sql")).WithCancellation(ct))
+        var rows = conn.QueryUnbufferedAsync<CallLog>(
+            SqlLoader.GetSql("Transmissions/GetForExport.sql"),
+            new { All = includeUntranscribed ? 1 : 0 });
+        await foreach (var row in rows.WithCancellation(ct))
         {
             yield return row;
         }

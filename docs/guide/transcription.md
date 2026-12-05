@@ -43,3 +43,5 @@ If transcription was off or failing for a while, open **Settings → Diagnostics
 ## Exporting transcripts
 
 To download every transcript, go to **Settings → Diagnostics → Transcriptions** and click **Download**. You get a CSV file with one row per transcribed transmission, oldest first. Each row has the UTC timestamp, frequency, channel, description, duration, source and target IDs, and the transcript text. The same file is available at `GET /api/transcription/export`.
+
+To get the audio too, click **Download** next to **Recordings** on the same page. It downloads a ZIP with every recording under `audio/` and a `transmissions.csv` that lists each file with its time, channel, IDs and transcript (blank for clips that were never transcribed). Recordings already removed by storage cleanup are left out. The archive can be large, so expect it to take a while on a big history. The same file is available at `GET /api/transcription/export/audio`.

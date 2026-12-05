@@ -100,7 +100,7 @@ describe('SettingsManager diagnostics', () => {
     expect(calls).toEqual(['close settings', 'open rf debug']);
   });
 
-  it('offers the transcription download even when no debug tools are wired up', async () => {
+  it('offers the transcript and recording downloads even when no debug tools are wired up', async () => {
     render(<SettingsManager open onClose={() => {}} />);
 
     await screen.findByRole('heading', { name: 'Transcription' });
@@ -110,6 +110,9 @@ describe('SettingsManager diagnostics', () => {
     const link = within(rowFor('Transcriptions')).getByRole('link', { name: 'Download' });
     expect(link.getAttribute('href')).toMatch(/\/api\/transcription\/export$/);
     expect(link).toHaveAttribute('download');
+    const audio = within(rowFor('Recordings')).getByRole('link', { name: 'Download' });
+    expect(audio.getAttribute('href')).toMatch(/\/api\/transcription\/export\/audio$/);
+    expect(audio).toHaveAttribute('download');
   });
 });
 

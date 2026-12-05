@@ -985,6 +985,23 @@ const SettingsManager: React.FC<Props> = ({
                                     </Button>
                                 }
                             />
+                            <Row
+                                label="Recordings"
+                                description="Download every recording's raw audio as a ZIP, with a CSV listing each file's time, channel, IDs and transcript. Can be large."
+                                control={
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<DownloadIcon />}
+                                        component="a"
+                                        href={`${apiBase()}/api/transcription/export/audio`}
+                                        download
+                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Download
+                                    </Button>
+                                }
+                            />
                         </Section>
                         {onDownloadSupport && <SystemDebugPanel active={open} onDownloadSupport={onDownloadSupport} />}
                     </>
