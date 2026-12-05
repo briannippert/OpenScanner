@@ -27,6 +27,13 @@ public class RecordingService : IRecordingService
     // Multi-channel recording state (used by parallel mode)
     private readonly ConcurrentDictionary<double, ActiveRecording> _activeRecordings = new();
 
+    // Finalization (ffmpeg MP3 conversion, DB save, transcription queueing) runs here, one
+    // recording at a time, never on the caller's thread. Recordings are stopped from the SDR's
+    // IQ read loop, and converting there stalled the capture for the length of the ffmpeg run:
+    // rtl_sdr overflowed and every other channel lost audio at the end of each call.
+    private readonly object _finalizeLock = new();
+    private Task _finalizeTail = Task.CompletedTask;
+
     public event Action<CallLog>? OnNewLog;
 
     /// <inheritdoc />
@@ -217,8 +224,8 @@ public class RecordingService : IRecordingService
         }
 
         // Shared convert (RAW -> MP3), save, and transcribe logic.
-        FinalizeRecording(recordingPath, startTime, channel, sourceID, targetID,
-                          lastDetectedTone, speakerChain);
+        QueueFinalize(recordingPath, startTime, channel, sourceID, targetID,
+                      lastDetectedTone, speakerChain);
     }
 
     // --- Multi-channel (parallel mode) methods ---
@@ -350,14 +357,70 @@ public class RecordingService : IRecordingService
                 : null;
         }
 
-        FinalizeRecording(recordingPath, startTime, channel, rec.SourceID, rec.TargetID,
-                          lastDetectedTone, speakerChain);
+        QueueFinalize(recordingPath, startTime, channel, rec.SourceID, rec.TargetID,
+                      lastDetectedTone, speakerChain);
+    }
+
+    /// <summary>
+    /// Recordings shorter than this (0.4 s of 48 kHz s16le) are dropped: a squelch blip, not a call.
+    /// It used to be 4 KB, about 43 ms.
+    /// </summary>
+    internal const int MinRecordingBytes = 96000 * 4 / 10;
+
+    private static bool IsAnalog(Channel channel) =>
+        channel.Mode?.ToUpperInvariant() is "NFM" or "FM" or "AM" or "WFM";
+
+    private bool LooksLikeStatic(string rawPath)
+    {
+        try
+        {
+            return RecordingQuality.LooksLikeStaticOnly(File.ReadAllBytes(rawPath));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not check {Path} for static; keeping it", rawPath);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Completes once every recording stopped so far has been finalized. For tests and shutdown.
+    /// </summary>
+    internal Task WhenFinalized()
+    {
+        lock (_finalizeLock) return _finalizeTail;
+    }
+
+    /// <summary>
+    /// Queues a stopped recording for finalization behind any already waiting. The elapsed
+    /// time is measured now, at stop, so a backlog doesn't stretch it.
+    /// </summary>
+    private void QueueFinalize(string? recordingPath, long startTime, Channel channel,
+                               int? sourceID, int? targetID,
+                               string? lastDetectedTone, string? speakerChain)
+    {
+        long stoppedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        lock (_finalizeLock)
+        {
+            _finalizeTail = _finalizeTail.ContinueWith(_ =>
+            {
+                try
+                {
+                    FinalizeRecording(recordingPath, startTime, stoppedAt, channel, sourceID, targetID,
+                                      lastDetectedTone, speakerChain);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to finalize recording {Path}", recordingPath);
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
     }
 
     /// <summary>
     /// Shared finalization logic: convert RAW to WAV, transcribe, save to DB.
     /// </summary>
-    private void FinalizeRecording(string? recordingPath, long startTime, Channel channel,
+    private void FinalizeRecording(string? recordingPath, long startTime, long stoppedAt, Channel channel,
                                     int? sourceID, int? targetID,
                                     string? lastDetectedTone, string? speakerChain)
     {
@@ -366,16 +429,26 @@ public class RecordingService : IRecordingService
         // matches the playable clip, since wall-clock over-counts the silent
         // finalize hang time (2s, or up to 6s after a tone-out) and under-counts
         // the pre-roll buffer prepended at the start.
-        var elapsed = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startTime) / 1000.0;
+        var elapsed = (stoppedAt - startTime) / 1000.0;
         _logger.LogInformation($"Recording elapsed: {elapsed:F1}s. Raw file exists: {File.Exists(recordingPath)}");
 
         if (elapsed >= 0.5 && recordingPath != null && File.Exists(recordingPath) && channel != null)
         {
             var fileInfo = new FileInfo(recordingPath);
-            if (fileInfo.Length < 4096)
+            if (fileInfo.Length < MinRecordingBytes)
             {
                 try { File.Delete(recordingPath); } catch (Exception ex) { _logger.LogDebug(ex, "Failed to delete small recording file"); }
-                _logger.LogInformation("Deleted small recording file (less than 4KB).");
+                _logger.LogInformation($"Deleted short recording ({fileInfo.Length} bytes, under {MinRecordingBytes}).");
+                return;
+            }
+
+            // Analog squelch can still open on interference. A clip that is nothing but steady
+            // noise isn't a call: drop it rather than list it and have Whisper invent words.
+            // Tone-outs are steady by nature and always kept.
+            if (lastDetectedTone == null && IsAnalog(channel) && LooksLikeStatic(recordingPath))
+            {
+                try { File.Delete(recordingPath); } catch (Exception ex) { _logger.LogDebug(ex, "Failed to delete static recording file"); }
+                _logger.LogInformation($"Deleted static-only recording on {channel.AlphaTag} ({fileInfo.Length / 96000.0:F1}s).");
                 return;
             }
 
@@ -384,7 +457,10 @@ public class RecordingService : IRecordingService
             const double RawBytesPerSecond = 48000.0 * 2.0;
             var duration = fileInfo.Length / RawBytesPerSecond;
 
-            // Convert RAW to compressed MP3 (mono, 32 kbps) to save disk space.
+            // Convert RAW to compressed MP3 (mono, 32 kbps, 16 kHz) to save disk space. The audio
+            // is voice band (analog is filtered to 3.4 kHz, digital vocoders stop at 4 kHz), so
+            // 16 kHz loses nothing, and at 32 kbps it sounds far better than spending the same
+            // bits on a 48 kHz stream.
             var mp3Path = Path.ChangeExtension(recordingPath, ".mp3");
             try
             {
@@ -407,6 +483,7 @@ public class RecordingService : IRecordingService
                 // Output: MP3, mono, 32 kbps
                 convertStart.ArgumentList.Add("-codec:a"); convertStart.ArgumentList.Add("libmp3lame");
                 convertStart.ArgumentList.Add("-b:a"); convertStart.ArgumentList.Add("32k");
+                convertStart.ArgumentList.Add("-ar"); convertStart.ArgumentList.Add("16000");
                 convertStart.ArgumentList.Add("-ac"); convertStart.ArgumentList.Add("1");
                 convertStart.ArgumentList.Add(mp3Path);
                 convertStart.ArgumentList.Add("-y");

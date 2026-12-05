@@ -20,7 +20,7 @@ public class WFM : DSDBase
         string rtlMode = "wbfm";
         // WFM with moderate squelch. Gain, ppm and device come from the shared SDR tuning like
         // every other decoder; the low-leakage narrowband filter flags are left off for broadcast FM.
-        return $"{PlatformTools.Stdbuf("-o0")}{PlatformTools.RtlFm} -f {channel.Frequency}M -s {captureRate} -r {outputRate} {Tuning.RtlFmArgs(includeFilters: false)} -l 50 -t 30 -M {rtlMode} -";
+        return $"{PlatformTools.Stdbuf("-o0")}{PlatformTools.RtlFm} -f {Mhz(channel.Frequency)}M -s {captureRate} -r {outputRate} {Tuning.RtlFmArgs(includeFilters: false)} -l 50 -t 30 -M {rtlMode} -";
     }
 
     protected override Task OnStarted(CancellationToken token)

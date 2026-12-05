@@ -7,6 +7,7 @@ import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
 import type { SettingsSection } from '../components/settingsSections';
+import { useMonitor } from './useMonitor';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -51,6 +52,7 @@ export function useScannerApp() {
     refreshAliasCandidates,
   } = scanner;
   const manualHold = scannerState.manualHoldFrequency;
+  const { monitoring, toggleMonitor } = useMonitor(setErrorMsg);
 
   // Fetch the dialog code once the page itself is up and idle.
   useEffect(() => {
@@ -257,6 +259,7 @@ export function useScannerApp() {
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug, closeDebug,
     handleHold, handleToggleAvoid, skipCurrent, holdCurrent,
+    monitoring, toggleMonitor,
     handleEventClick, clearCallLog, loadAliasCandidates, dismissError,
     showAudioPrompt, toneOutIds, eventTranscriptions,
   };

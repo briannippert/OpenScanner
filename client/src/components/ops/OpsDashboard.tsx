@@ -44,7 +44,8 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
       {/* Channels: left rail on desktop, after the log on a phone. */}
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: { xs: 360, md: 640, lg: 0 }, maxHeight: { md: 640, lg: 'none' }, order: { xs: 2, md: 0 } }}>
         <OpsChannelList rows={rows} loaded={scanner.channelsLoaded} nameFor={scanner.nameFor}
-          onHold={app.handleHold} onToggleAvoid={app.handleToggleAvoid} onEdit={dialog.channels.open} />
+          onHold={app.handleHold} onToggleAvoid={app.handleToggleAvoid} onEdit={dialog.channels.open}
+          monitoring={app.monitoring} onMonitor={app.toggleMonitor} />
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minHeight: 0, minWidth: 0, order: { xs: 1, md: 0 } }}>

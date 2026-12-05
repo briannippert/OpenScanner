@@ -16,13 +16,16 @@ public class ActivityTimerTests
         var timer = new ActivityTimer();
         int fired = 0;
 
+        // Wide margins on both sides of each deadline, so a loaded test run (Task.Delay only
+        // ever overshoots) can't make this flaky: the first arm's deadline is long past when
+        // checked, and the second's is far off.
         timer.Arm(100, () => Interlocked.Increment(ref fired));
         await Task.Delay(50);
-        timer.Arm(100, () => Interlocked.Increment(ref fired));
-        await Task.Delay(70);
+        timer.Arm(1500, () => Interlocked.Increment(ref fired));
+        await Task.Delay(400);
         Assert.Equal(0, fired); // the first arm was superseded
 
-        await Task.Delay(250);
+        await Task.Delay(1600);
         Assert.Equal(1, fired);
         Assert.False(timer.IsArmed);
     }

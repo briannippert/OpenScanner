@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using OpenScanner.Server.Audio;
 using OpenScanner.Server.DSP;
+using OpenScanner.Server.Decoders;
 using OpenScanner.Server.Models;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
@@ -271,7 +272,44 @@ public class RtlDevice : ISdrWorker
     public void SetSquelch(double db)
     {
         UpdateState(_state with { Squelch = db });
+        // Running pipelines read their threshold live; push the new one to them.
+        if (_parallelPipelines is { } pipelines)
+            foreach (var pipeline in pipelines) pipeline.SquelchDb = db;
+        if (_currentDecoder is InProcessAnalogDecoder analog) analog.SquelchDb = db;
         _logger.LogInformation($"Squelch set to {db}dB SNR");
+    }
+
+    /// <inheritdoc />
+    public bool Monitor(double frequency, TimeSpan duration)
+    {
+        var until = duration > TimeSpan.Zero ? DateTime.UtcNow + duration : DateTime.MinValue;
+
+        // Parallel FastScan: every channel in the bank has its own pipeline.
+        if (_parallelPipelines is { } pipelines)
+        {
+            foreach (var pipeline in pipelines)
+            {
+                if (Math.Abs(pipeline.Channel.Frequency - frequency) > 0.0001) continue;
+                pipeline.MonitorUntil = until;
+                _logger.LogInformation($"Monitor {(duration > TimeSpan.Zero ? $"on for {duration.TotalSeconds:F0}s" : "off")}: {pipeline.Channel.AlphaTag}");
+                return true;
+            }
+        }
+
+        // Hop mode: only the channel this SDR is locked or held on is being received.
+        if (_currentDecoder is InProcessAnalogDecoder analog &&
+            _state.CurrentChannel is { } current &&
+            Math.Abs(current.Frequency - frequency) <= 0.0001)
+        {
+            analog.MonitorUntil = until;
+            // Don't let the no-activity timeout resume scanning while the user is listening.
+            if (!_manualOverride && duration > TimeSpan.Zero)
+                RestartSessionTimeout((int)duration.TotalMilliseconds + 2000);
+            _logger.LogInformation($"Monitor {(duration > TimeSpan.Zero ? $"on for {duration.TotalSeconds:F0}s" : "off")}: {current.AlphaTag}");
+            return true;
+        }
+
+        return false;
     }
 
     private double? ReadNumericSetting(string key)
@@ -391,7 +429,7 @@ public class RtlDevice : ISdrWorker
         var binPath = PlatformTools.RtlSdr;
         // Debug spectrum takes an explicit gain (it sweeps to find one), but still needs the
         // configured ppm or the displayed spectrum sits offset from the real frequencies.
-        var args = $"-f {freq}M -s {sampleRate} {(CurrentTuning() with { GainDb = gain }).CaptureArgs()} -b 1 -";
+        var args = $"-f {freq.ToString(CultureInfo.InvariantCulture)}M -s {sampleRate} {(CurrentTuning() with { GainDb = gain }).CaptureArgs()} -b 1 -";
 
         _logger.LogInformation($"Debug Spectrum HW: {binPath} {args}");
 
@@ -761,6 +799,8 @@ public class RtlDevice : ISdrWorker
 
             // Wire up events
             pipeline.OnAudio += HandleParallelAudio;
+            // Monitor-only audio is for the live stream: never recorded or tone-analysed.
+            pipeline.OnMonitorAudio += (channel, audio) => _mixer.Enqueue(channel.Frequency, audio);
             pipeline.OnActivity += HandleParallelActivity;
             pipeline.OnActivityEnded += HandleParallelActivityEnded;
             pipeline.OnMetadata += (channel, line) => _logger.LogInformation($"[{channel.AlphaTag}] {line}");
@@ -827,7 +867,7 @@ public class RtlDevice : ISdrWorker
     private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, CancellationToken token)
     {
         var binPath = PlatformTools.RtlSdr;
-        var args = $"-f {bank.CenterFrequency:F3}M -s {sampleRate} {TuningArgs()} -b 1 -";
+        var args = $"-f {bank.CenterFrequency.ToString("F3", CultureInfo.InvariantCulture)}M -s {sampleRate} {TuningArgs()} -b 1 -";
         _logger.LogInformation($"Parallel Scanner: {binPath} {args}");
 
         var psi = new ProcessStartInfo(binPath, args)
@@ -874,7 +914,11 @@ public class RtlDevice : ISdrWorker
 
         // Main IQ distribution loop
         var bufferSize = 16384 * 4;
-        var buffer = new byte[bufferSize];
+        // One spare byte: a read can end between an I and its Q. That byte is carried to the
+        // front of the next read; dropping it would swap I and Q, mirroring the spectrum, for
+        // the rest of the capture.
+        var buffer = new byte[bufferSize + 1];
+        int carried = 0;
         var baseStream = process.StandardOutput.BaseStream;
         var lastFftUpdate = DateTime.MinValue;
         var lastMeterUpdate = DateTime.MinValue;
@@ -890,7 +934,7 @@ public class RtlDevice : ISdrWorker
             {
                 // Watchdog
                 using var watchdogCts = new CancellationTokenSource();
-                var readTask = baseStream.ReadAsync(buffer, 0, buffer.Length, token);
+                var readTask = baseStream.ReadAsync(buffer, carried, bufferSize, token);
                 var timeoutTask = Task.Delay(5000, watchdogCts.Token);
 
                 var completedTask = await Task.WhenAny(readTask, timeoutTask);
@@ -909,18 +953,28 @@ public class RtlDevice : ISdrWorker
                 totalBytesRead += bytesRead;
                 System.Threading.Interlocked.Add(ref _totalBytesRead, bytesRead);
 
-                // Warm-up: skip first 50ms
-                if ((DateTime.UtcNow - segmentStartTime).TotalMilliseconds < 50) continue;
+                // Warm-up: skip first 50ms, still keeping I/Q alignment.
+                if ((DateTime.UtcNow - segmentStartTime).TotalMilliseconds < 50)
+                {
+                    int skipped = carried + bytesRead;
+                    carried = skipped & 1;
+                    if (carried == 1) buffer[0] = buffer[skipped - 1];
+                    continue;
+                }
 
-                // IQ dump support
+                // IQ dump support: the raw bytes, exactly as read.
                 if (_iqDumpStream != null)
-                    await _iqDumpStream.WriteAsync(buffer, 0, bytesRead, token);
+                    await _iqDumpStream.WriteAsync(buffer, carried, bytesRead, token);
+
+                int available = carried + bytesRead;
+                int iqBytes = available & ~1;
+                carried = available - iqBytes;
 
                 // Distribute IQ to ALL channel pipelines (never skip - audio data must be continuous)
                 var pipelines = _parallelPipelines;
                 if (pipelines != null)
                 {
-                    DistributeIQ(pipelines, buffer, bytesRead);
+                    DistributeIQ(pipelines, buffer, iqBytes);
                 }
 
                 // Rate-limited FFT for spectrum display (~50 Hz)
@@ -929,7 +983,7 @@ public class RtlDevice : ISdrWorker
                     lastFftUpdate = DateTime.UtcNow;
                     try
                     {
-                        ProcessSamplesForSpectrum(buffer, bytesRead, bank.CenterFrequency, fftScanRate);
+                        ProcessSamplesForSpectrum(buffer, iqBytes, bank.CenterFrequency, fftScanRate);
                     }
                     catch (Exception ex) { _logger.LogError(ex, "Error processing spectrum"); }
                 }
@@ -940,6 +994,8 @@ public class RtlDevice : ISdrWorker
                     lastMeterUpdate = DateTime.UtcNow;
                     UpdateParallelState();
                 }
+
+                if (carried == 1) buffer[0] = buffer[iqBytes];
             }
         }
         catch (OperationCanceledException) { }
@@ -1164,7 +1220,7 @@ public class RtlDevice : ISdrWorker
         var binPath = PlatformTools.RtlSdr;
         // -b 1: Use 1 buffer to reduce latency and improve startup reliability
         // A hop to a single channel captures at that channel's own gain class.
-        var args = $"-f {centerFreqMhz:F3}M -s {scanRate} {TuningArgs(hopChannel)} -b 1 -";
+        var args = $"-f {centerFreqMhz.ToString("F3", CultureInfo.InvariantCulture)}M -s {scanRate} {TuningArgs(hopChannel)} -b 1 -";
 
         _logger.LogInformation($"Starting Scanner: {centerFreqMhz:F3} MHz (Cmd: {binPath} {args})");
 
@@ -1427,7 +1483,7 @@ public class RtlDevice : ISdrWorker
                 continue;
             }
 
-            int halfWidth = spectrum.HalfWidthBins(ChannelBandwidthHz(channel.Mode));
+            int halfWidth = spectrum.HalfWidthBins(ChannelBandwidthHz(channel));
             double snr = spectrum.ChannelSnrDb(binIndex, halfWidth);
             double db = spectrum.ChannelPowerDb(binIndex, halfWidth);
             if (db > maxDetectedDb) maxDetectedDb = db;
@@ -1471,12 +1527,14 @@ public class RtlDevice : ISdrWorker
     /// Occupied bandwidth of a channel by mode, used to decide how many FFT bins its energy
     /// is spread across. Analog FM stays at 25 kHz rather than assuming a narrowbanded system:
     /// integrating a slightly too-wide window costs a little noise, whereas integrating too
-    /// narrow a one misses signal.
+    /// narrow a one misses signal. A channel explicitly marked narrowband is integrated over
+    /// 12.5 kHz, so its neighbour 12.5 kHz away no longer counts toward its power.
     /// </summary>
-    private static double ChannelBandwidthHz(string? mode) => mode?.ToUpperInvariant() switch
+    private static double ChannelBandwidthHz(Channel channel) => channel.Mode?.ToUpperInvariant() switch
     {
         "P25" or "DMR" => 12500,
         "AM" => 10000,
+        _ when string.Equals(channel.Bandwidth, "narrow", StringComparison.OrdinalIgnoreCase) => 12500,
         _ => 25000,
     };
 
@@ -1580,6 +1638,12 @@ public class RtlDevice : ISdrWorker
             // wideband scan that found the signal — otherwise the scanner detects at one gain
             // and listens at another.
             _currentDecoder.Tuning = CurrentTuning(channel);
+            if (_currentDecoder is InProcessAnalogDecoder analog)
+            {
+                analog.SquelchDb = _state.Squelch ?? DefaultSquelchSnrDb;
+                // Monitor audio goes to the live stream only.
+                analog.OnMonitorAudio += chunk => _mixer.Enqueue(channel.Frequency, chunk);
+            }
 
             _lockedAudioFrequency = channel.Frequency;
             _mixer.Open(channel.Frequency);

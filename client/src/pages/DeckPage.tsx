@@ -218,6 +218,8 @@ export default function DeckPage() {
               onManage={dialog.channels.open}
               onHold={app.handleHold}
               onToggleAvoid={app.handleToggleAvoid}
+              monitoring={app.monitoring}
+              onMonitor={app.toggleMonitor}
             />
           )}
 

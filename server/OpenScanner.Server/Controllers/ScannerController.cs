@@ -144,6 +144,31 @@ public class ScannerController : ControllerBase
     }
 
     /// <summary>
+    /// Monitor: holds the squelch open on an analog channel for a few seconds, so it can be
+    /// heard with no signal strong enough to open it. Live audio only; nothing is recorded.
+    /// </summary>
+    /// <param name="request">The channel frequency (MHz) and how long to monitor, in seconds
+    /// (0 ends monitoring; capped at <see cref="MaxMonitorSeconds"/>).</param>
+    /// <response code="200">Monitoring started or stopped.</response>
+    /// <response code="409">No SDR is receiving that channel. In hop mode, hold it first.</response>
+    [HttpPost("scanner/monitor")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public IActionResult Monitor([FromBody] MonitorRequest request)
+    {
+        double seconds = Math.Clamp(request.Seconds ?? DefaultMonitorSeconds, 0, MaxMonitorSeconds);
+        if (!_radio.Monitor(request.Frequency, TimeSpan.FromSeconds(seconds)))
+            return Conflict(new { error = "That channel isn't being received right now. Hold it first, then monitor." });
+        return Ok(new { frequency = request.Frequency, seconds });
+    }
+
+    /// <summary>Monitor duration when the request doesn't give one.</summary>
+    public const double DefaultMonitorSeconds = 5;
+
+    /// <summary>Longest a single monitor request holds the squelch open.</summary>
+    public const double MaxMonitorSeconds = 60;
+
+    /// <summary>
     /// Sets the RTL-SDR tuner gain.
     /// </summary>
     /// <param name="request">The tuner gain, in dB (0 = AUTO/AGC).</param>
@@ -356,6 +381,11 @@ public record PowerRequest(bool Enabled);
 
 /// <summary>Request to hold the scanner on a frequency (MHz).</summary>
 public record HoldRequest(double Frequency);
+
+/// <summary>Request to monitor (open the squelch on) a channel for a while.</summary>
+/// <param name="Frequency">Channel frequency in MHz.</param>
+/// <param name="Seconds">How long, in seconds; null for the default, 0 to stop.</param>
+public record MonitorRequest(double Frequency, double? Seconds = null);
 
 /// <summary>Request to set the squelch threshold (dB of SNR above the noise floor).</summary>
 public record SquelchRequest(double Value);

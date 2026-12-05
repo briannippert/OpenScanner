@@ -6,6 +6,8 @@ import EditIcon from '@mui/icons-material/Edit';
 import PanTool from '@mui/icons-material/PanTool';
 import Block from '@mui/icons-material/Block';
 import RadioIcon from '@mui/icons-material/Radio';
+import HearingIcon from '@mui/icons-material/Hearing';
+import { canMonitor, MONITOR_SECONDS } from '../../hooks/useMonitor';
 import type { Channel } from '../../types';
 import { srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
 import { accent, status, surface, text, typography } from '../../theme/tokens';
@@ -21,6 +23,9 @@ interface Props {
   onHold: (c: Channel) => void;
   onToggleAvoid: (c: Channel) => void;
   onEdit: () => void;
+  /** Frequency whose squelch is held open, if any. */
+  monitoring?: number | null;
+  onMonitor?: (c: Channel) => void;
 }
 
 const MONO = typography.mono;
@@ -30,9 +35,11 @@ interface RowProps {
   nameFor?: NameFor;
   onHold: (c: Channel) => void;
   onToggleAvoid: (c: Channel) => void;
+  monitoring: boolean;
+  onMonitor?: (c: Channel) => void;
 }
 
-function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid }: RowProps) {
+function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid, monitoring, onMonitor }: RowProps) {
   const c = r.channel;
   return (
       <Box data-testid="ops-channel" sx={{
@@ -67,6 +74,14 @@ function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid }: RowProps) {
           <SignalBar value={r.signal} />
         </Box>
         <Box sx={{ display: 'flex' }}>
+          {onMonitor && canMonitor(c.mode) && (
+            <Tooltip title={monitoring ? 'Stop monitoring' : `Monitor: open the squelch for ${MONITOR_SECONDS}s (not recorded)`}>
+              <IconButton size="small" onClick={() => onMonitor(c)} sx={{ p: 0.4 }} aria-pressed={monitoring}
+                aria-label={`${monitoring ? 'Stop monitoring' : 'Monitor'} ${c.alphaTag}`}>
+                <HearingIcon sx={{ fontSize: 15, color: monitoring ? status.info : text.disabled }} />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title={r.held ? 'Resume scanning' : 'Hold'}>
             <IconButton size="small" onClick={() => onHold(c)} sx={{ p: 0.4 }} aria-pressed={r.held}
               aria-label={`${r.held ? 'Resume scanning from' : 'Hold'} ${c.alphaTag}`}>
@@ -92,9 +107,10 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.r.channel === b.r.channel && a.r.active === b.r.active && a.r.held === b.r.held &&
   Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
   a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
-  a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid);
+  a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
+  a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
-function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit }: Props) {
+function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
   const live = rows.filter(r => r.active).length;
   return (
     <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0 }}>
@@ -113,7 +129,8 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit }
         ) : rows.length === 0 ? (
           <EmptyState icon={<RadioIcon />} title="No channels configured" hint="Use the edit button above to add frequencies." />
         ) : rows.map(r => (
-          <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} />
+          <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid}
+            monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />
         ))}
       </Box>
     </Panel>

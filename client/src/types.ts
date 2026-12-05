@@ -17,6 +17,11 @@ export interface Channel {
     /** City/state this channel serves; grounds AI address lookups for its calls. */
     city?: string | null;
     state?: string | null;
+    /**
+     * Analog FM channel width: 'narrow' (12.5 kHz) or 'wide' (25 kHz). Null/absent uses the
+     * mode's default (NFM narrow, FM wide). Sets the receive filter; ignored for digital.
+     */
+    bandwidth?: 'narrow' | 'wide' | null;
 }
 
 export interface ParallelChannelState {

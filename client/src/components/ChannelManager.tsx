@@ -192,6 +192,21 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                         </FormControl>
                         <TextField label="Tone" value={editing.tone} onChange={e => handleChange('tone', e.target.value)} sx={{ flex: 1 }} placeholder="e.g. 100.0" />
                     </Box>
+                    {(editing.mode === 'NFM' || editing.mode === 'FM') && (
+                        <FormControl>
+                            <InputLabel>Bandwidth</InputLabel>
+                            <Select
+                                value={editing.bandwidth ?? ''}
+                                label="Bandwidth"
+                                displayEmpty
+                                onChange={e => handleChange('bandwidth', e.target.value as string)}
+                            >
+                                <MenuItem value="">Default ({editing.mode === 'FM' ? 'wide' : 'narrow'})</MenuItem>
+                                <MenuItem value="narrow">Narrow: 12.5 kHz (most systems since 2013)</MenuItem>
+                                <MenuItem value="wide">Wide: 25 kHz</MenuItem>
+                            </Select>
+                        </FormControl>
+                    )}
                     {editing.mode === 'DMR' && (
                         <Box display="flex" gap={2}>
                             <FormControl sx={{ flex: 1 }}>

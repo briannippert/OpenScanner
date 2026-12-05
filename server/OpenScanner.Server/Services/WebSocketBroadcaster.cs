@@ -423,10 +423,11 @@ public class WebSocketBroadcaster
             return;
         }
 
-        // Log occasionally to confirm flow
-        if (DateTime.UtcNow.Second % 5 == 0 && DateTime.UtcNow.Millisecond < 100)
+        // Log occasionally to confirm flow. Debug: at Information this was several lines every
+        // five seconds for as long as anything was on air.
+        if (DateTime.UtcNow.Second % 5 == 0 && DateTime.UtcNow.Millisecond < 20)
         {
-            _logger.LogInformation($"[WebSocket] Sending {chunk.Pcm.Length} bytes to {_audioSessions.Count} clients");
+            _logger.LogDebug("[WebSocket] Sending {Bytes} bytes to {Clients} clients", chunk.Pcm.Length, _audioSessions.Count);
         }
 
         var packets = EncodeForOpusSessions(chunk);

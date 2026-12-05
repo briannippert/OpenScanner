@@ -128,6 +128,10 @@ public class MockRadioSource : BackgroundService, IRadioSource
 
     public void ReloadChannels() => _channelService.ReloadChannels();
 
+    /// <inheritdoc />
+    public bool Monitor(double frequency, TimeSpan duration) => false;
+
+    /// <inheritdoc />
     public void SetSquelch(double db) => UpdateState(_state with { Squelch = db });
 
     public void SetGain(double db) => UpdateState(_state with { Gain = db });

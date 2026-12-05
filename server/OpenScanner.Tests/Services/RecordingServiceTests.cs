@@ -69,13 +69,14 @@ public class RecordingServiceTests
     }
 
     [Fact]
-    public void StopRecording_ShortRecording_AbortsWithoutSavingOrLogging()
+    public async Task StopRecording_ShortRecording_AbortsWithoutSavingOrLogging()
     {
         var newLogs = 0;
         _service.OnNewLog += _ => newLogs++;
 
         _service.StartRecording(Chan(), 1, 2, new LinkedList<byte[]>());
         _service.StopRecording(Chan(), null); // ~0s duration -> aborted
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.False(_service.IsRecording);
         Assert.Equal(0, newLogs);
@@ -127,7 +128,7 @@ public class RecordingServiceTests
     }
 
     [Fact]
-    public void CurrentRecordingId_LegacyRecording_MatchesFinalizedLogId()
+    public async Task CurrentRecordingId_LegacyRecording_MatchesFinalizedLogId()
     {
         CallLog? saved = null;
         _db.Setup(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()))
@@ -142,10 +143,11 @@ public class RecordingServiceTests
         Assert.NotNull(liveId);
         Assert.StartsWith("log_", liveId);
 
-        // Feed enough audio to clear the 4KB minimum, then wait out the 0.5s floor.
-        _service.ProcessAudio(new byte[8192]);
+        // Feed enough audio to clear the length minimum, then wait out the 0.5s floor.
+        _service.ProcessAudio(new byte[RecordingService.MinRecordingBytes]);
         Thread.Sleep(600);
         _service.StopRecording(Chan(), "Station 1");
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.NotNull(saved);
         Assert.Equal(liveId, saved!.Id);
@@ -171,7 +173,7 @@ public class RecordingServiceTests
     }
 
     [Fact]
-    public void ParallelRecording_AppendSpeaker_BuildsOrderedSpeakerChain()
+    public async Task ParallelRecording_AppendSpeaker_BuildsOrderedSpeakerChain()
     {
         CallLog? saved = null;
         _db.Setup(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()))
@@ -184,13 +186,37 @@ public class RecordingServiceTests
         _service.AppendSpeaker(155.0, 2); // consecutive repeat -> de-duped
         _service.AppendSpeaker(155.0, 1);
 
-        // Feed enough audio to clear the 4KB minimum, then wait out the 0.5s floor.
-        _service.ProcessAudio(155.0, new byte[8192]);
+        // Feed enough audio to clear the length minimum, then wait out the 0.5s floor.
+        _service.ProcessAudio(155.0, new byte[RecordingService.MinRecordingBytes]);
         Thread.Sleep(600);
         _service.StopParallelRecording(155.0, null);
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.NotNull(saved);
         Assert.Equal("1 → 2 → 1", saved!.SpeakerChain);
+    }
+
+    [Fact]
+    public async Task StopParallelRecording_ReturnsBeforeFinalizing()
+    {
+        // The stop is called from the SDR read loop; it must not wait for ffmpeg or the DB.
+        var gate = new ManualResetEventSlim();
+        _db.Setup(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()))
+           .Callback<CallLog>(_ => gate.Wait(TimeSpan.FromSeconds(30)))
+           .Returns(Task.CompletedTask);
+
+        _service.StartParallelRecording(Chan(155.0), 1, 2, new LinkedList<byte[]>());
+        _service.ProcessAudio(155.0, new byte[RecordingService.MinRecordingBytes]);
+        Thread.Sleep(600);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _service.StopParallelRecording(155.0, null);
+        sw.Stop();
+
+        Assert.False(_service.IsChannelRecording(155.0));
+        Assert.True(sw.ElapsedMilliseconds < 200, $"Stop blocked for {sw.ElapsedMilliseconds} ms");
+        gate.Set();
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     [Fact]
@@ -206,5 +232,45 @@ public class RecordingServiceTests
         {
             _service.StopParallelRecording(155.0, null);
         }
+    }
+
+    private static byte[] Noise(double seconds, double level, Random rng)
+    {
+        int n = (int)(seconds * 48000);
+        var b = new byte[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            short s = (short)(level * 32767 * (rng.NextDouble() * 2 - 1));
+            b[2 * i] = (byte)s; b[2 * i + 1] = (byte)(s >> 8);
+        }
+        return b;
+    }
+
+    [Theory]
+    [InlineData(null, false)]       // analog static: dropped
+    [InlineData("Station 1", true)] // a tone-out is steady too, and always kept
+    public async Task AnalogStaticOnlyClip_IsDropped_UnlessItCarriesATone(string? tone, bool kept)
+    {
+        var analog = new Channel(155.0, "Analog", "Test") { Mode = "NFM" };
+        _service.StartParallelRecording(analog, null, null, null);
+        _service.ProcessAudio(155.0, Noise(2.0, 0.3, new Random(5)));
+        Thread.Sleep(600);
+        _service.StopParallelRecording(155.0, tone);
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
+
+        _db.Verify(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()), kept ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public async Task DigitalClips_AreNeverJudgedAsStatic()
+    {
+        // dsd-fme output can be steady (e.g. a long held tone); the check is analog-only.
+        _service.StartParallelRecording(Chan(155.0), null, null, null); // P25
+        _service.ProcessAudio(155.0, Noise(2.0, 0.3, new Random(5)));
+        Thread.Sleep(600);
+        _service.StopParallelRecording(155.0, null);
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
+
+        _db.Verify(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()), Times.Once);
     }
 }

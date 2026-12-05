@@ -41,6 +41,12 @@ public interface ISdrWorker : IDisposable
     /// <summary>Sets the squelch threshold, in dB of SNR.</summary>
     void SetSquelch(double db);
 
+    /// <summary>
+    /// Holds the squelch open on a channel this SDR is receiving, for <paramref name="duration"/>
+    /// (zero ends it). Returns false when this SDR isn't receiving that channel's audio.
+    /// </summary>
+    bool Monitor(double frequency, TimeSpan duration);
+
     /// <summary>Holds on a frequency.</summary>
     void HoldFrequency(double freq);
 

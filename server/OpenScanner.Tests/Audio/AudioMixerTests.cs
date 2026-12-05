@@ -5,11 +5,15 @@ namespace OpenScanner.Tests.Audio;
 
 public class AudioMixerTests : IDisposable
 {
-    private readonly AudioMixer _mixer = new();
+    private long _now;
+    private readonly AudioMixer _mixer;
+
+    public AudioMixerTests() => _mixer = new AudioMixer(() => _now, runClock: false);
 
     public void Dispose() => _mixer.Dispose();
 
-    private static byte[] Mono(short value, int samples = 960)
+    /// <summary>Defaults to 40 ms: exactly the prebuffer, so one enqueue plays at once.</summary>
+    private static byte[] Mono(short value, int samples = AudioMixer.PrebufferMs * 48)
     {
         var b = new byte[samples * 2];
         for (int i = 0; i < samples; i++) { b[i * 2] = (byte)(value & 0xFF); b[i * 2 + 1] = (byte)(value >> 8); }
@@ -51,6 +55,7 @@ public class AudioMixerTests : IDisposable
         _mixer.Open(155.0);
         _mixer.Enqueue(155.0, Mono(1000));
         Assert.Equal((1000, 0), First(MixOnce()));
+        _mixer.Close(155.0);
 
         _mixer.Open(460.0);
         _mixer.Enqueue(460.0, Mono(1000));
@@ -96,5 +101,98 @@ public class AudioMixerTests : IDisposable
         _mixer.Enqueue(155.0, Mono(30000));
         _mixer.Enqueue(460.0, Mono(30000));
         Assert.Equal((short.MaxValue, short.MaxValue), First(MixOnce()));
+    }
+
+    private List<AudioChunk> MixFor(int ticks)
+    {
+        var got = new List<AudioChunk>();
+        void Handler(AudioChunk c) => got.Add(c);
+        _mixer.OnAudio += Handler;
+        for (int i = 0; i < ticks; i++) { _mixer.Tick(); _now += AudioMixer.MixIntervalMs; }
+        _mixer.OnAudio -= Handler;
+        return got;
+    }
+
+    private static IEnumerable<short> Left(AudioChunk c)
+    {
+        for (int i = 0; i < c.Pcm.Length; i += 4) yield return (short)(c.Pcm[i] | (c.Pcm[i + 1] << 8));
+    }
+
+    [Fact]
+    public void WaitsForThePrebufferBeforePlaying()
+    {
+        _mixer.Open(155.0);
+        _mixer.Enqueue(155.0, Mono(1000, 960)); // 20 ms: less than the cushion
+        Assert.Null(MixOnce());
+
+        _mixer.Enqueue(155.0, Mono(1000, 960));
+        Assert.NotNull(MixOnce());
+    }
+
+    /// <summary>
+    /// The crackle bug: a block that is only partly available mid-call must not be emitted with
+    /// zeros in it. Every emitted block of a steady tone is the tone all the way through.
+    /// </summary>
+    [Fact]
+    public void MidCallUnderrun_NeverSplicesSilenceIntoABlock()
+    {
+        _mixer.Open(155.0);
+        var rng = new Random(3);
+        var emitted = new List<AudioChunk>();
+        _mixer.OnAudio += emitted.Add;
+
+        // Bursty producer: 600-700 sample chunks at irregular times, ~real time overall.
+        int produced = 0;
+        for (int t = 0; t < 2000; t += 5)
+        {
+            while (produced < t * 48 - rng.Next(0, 1500))
+            {
+                int n = rng.Next(600, 700);
+                _mixer.Enqueue(155.0, Mono(1000, n));
+                produced += n;
+            }
+            if (t % AudioMixer.MixIntervalMs == 0) _mixer.Tick();
+            _now += 5;
+        }
+
+        Assert.NotEmpty(emitted);
+        Assert.All(emitted, c => Assert.All(Left(c), s => Assert.Equal(1000, s)));
+    }
+
+    [Fact]
+    public void EndOfTransmission_FlushesTheRemainder()
+    {
+        _mixer.Open(155.0);
+        _mixer.Enqueue(155.0, Mono(1000, 1500)); // 31 ms, then the call ends
+
+        Assert.Null(MixOnce());                  // still waiting for the cushion
+        _now += AudioMixer.EndGapMs;
+        var tail = MixFor(3);
+
+        Assert.Equal(2, tail.Count);             // 960 + 540 padded
+        Assert.Equal(540, Left(tail[1]).Count(s => s == 1000));
+    }
+
+    [Fact]
+    public void SustainedBacklog_IsShedGradually()
+    {
+        _mixer.Open(155.0);
+        int excess = 48 * 100; // 100 ms over the high-water mark
+        _mixer.Enqueue(155.0, Mono(1000, 48 * AudioMixer.HighWaterMs + excess));
+        int before = _mixer.QueuedSamples(155.0);
+
+        // A producer running at exactly real time: the backlog only shrinks by shedding.
+        var blocks = new List<AudioChunk>();
+        for (int i = 0; i < 200; i++)
+        {
+            _mixer.Enqueue(155.0, Mono(1000, 960));
+            blocks.AddRange(MixFor(1));
+        }
+
+        int after = _mixer.QueuedSamples(155.0);
+        // Shed at the 1% ceiling (10 samples a block) the whole time: 2000 samples over 200 blocks.
+        Assert.Equal(200 * 10, before - after);
+        Assert.Equal(200, blocks.Count);                        // without skipping a block
+        Assert.All(blocks, b => Assert.All(Left(b), s => Assert.Equal(1000, s)));
     }
 }
