@@ -100,11 +100,16 @@ describe('SettingsManager diagnostics', () => {
     expect(calls).toEqual(['close settings', 'open rf debug']);
   });
 
-  it('leaves the page out when no tools are wired up', async () => {
+  it('offers the transcription download even when no debug tools are wired up', async () => {
     render(<SettingsManager open onClose={() => {}} />);
 
     await screen.findByRole('heading', { name: 'Transcription' });
-    expect(screen.queryByRole('button', { name: 'Diagnostics' })).not.toBeInTheDocument();
+    goTo('Diagnostics');
+
+    expect(screen.queryByText('RF Spectrum Debug')).not.toBeInTheDocument();
+    const link = within(rowFor('Transcriptions')).getByRole('link', { name: 'Download' });
+    expect(link.getAttribute('href')).toMatch(/\/api\/transcription\/export$/);
+    expect(link).toHaveAttribute('download');
   });
 });
 

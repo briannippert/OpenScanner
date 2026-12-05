@@ -9,6 +9,7 @@ import { useTheme } from '@mui/material/styles';
 import SettingsIcon from '@mui/icons-material/Settings';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import MonitorIcon from '@mui/icons-material/Monitor';
+import DownloadIcon from '@mui/icons-material/Download';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
 import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
@@ -24,7 +25,7 @@ import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
 import SegmentedControl from './common/SegmentedControl';
 import { useDashboardLayout, type DashboardLayout } from '../hooks/useDashboardLayout';
 import FormDialog from './common/FormDialog';
-import { apiFetch, apiJson } from './common/apiBase';
+import { apiBase, apiFetch, apiJson } from './common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../types';
 import type { SettingsSection } from './settingsSections';
 import RadiosSection from './RadiosSection';
@@ -83,7 +84,7 @@ interface Props {
     updateLog?: string[];
     updateState?: UpdateState;
     onSeedUpdate?: (lines: string[], state: UpdateState) => void;
-    /** Downloads the support package. The Diagnostics page is offered only when this is given. */
+    /** Downloads the support package. The System Debug panel on the Diagnostics page shows only when this is given. */
     onDownloadSupport?: () => void;
 }
 
@@ -479,9 +480,8 @@ const SettingsManager: React.FC<Props> = ({
         }
     ];
 
-    // The pages, in the order the list shows them. Diagnostics needs the tools wired up.
+    // The pages, in the order the list shows them.
     const hasRadios = !!sdrs.radios && sdrs.radios.devices.length > 0;
-    const showDiagnostics = !!onDownloadSupport || !!onOpenRfDebug;
     const pages: { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' }[] = [
         { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
         { id: 'radios', label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' },
@@ -490,7 +490,7 @@ const SettingsManager: React.FC<Props> = ({
         { id: 'storage', label: 'Storage', icon: <StorageIcon />, group: 'Settings' },
         { id: 'display', label: 'Display', icon: <DashboardIcon />, group: 'Settings' },
         { id: 'update', label: 'Software Update', icon: <SystemUpdateIcon />, group: 'System' },
-        ...(showDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' as const }] : []),
+        { id: 'diagnostics', label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' },
         { id: 'power', label: 'Power', icon: <PowerSettingsNewIcon />, group: 'System' },
     ];
     const section: SettingsSection = updateBusy ? 'update'
@@ -967,6 +967,25 @@ const SettingsManager: React.FC<Props> = ({
                                 />
                             </Section>
                         )}
+                        <Section>
+                            <Row
+                                label="Transcriptions"
+                                description="Download every transcribed transmission (time, channel, IDs and text) as a CSV file."
+                                control={
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<DownloadIcon />}
+                                        component="a"
+                                        href={`${apiBase()}/api/transcription/export`}
+                                        download
+                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Download
+                                    </Button>
+                                }
+                            />
+                        </Section>
                         {onDownloadSupport && <SystemDebugPanel active={open} onDownloadSupport={onDownloadSupport} />}
                     </>
                 );

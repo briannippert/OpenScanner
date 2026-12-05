@@ -39,3 +39,7 @@ How many recordings are transcribed at once. With a large model, keep this at **
 ## Catching up on missed transcripts
 
 If transcription was off or failing for a while, open **Settings → Diagnostics** and use **Transcription Backfill**. It transcribes recordings from the last 24 hours that have no transcript, at low priority so live transmissions come first.
+
+## Exporting transcripts
+
+To download every transcript, go to **Settings → Diagnostics → Transcriptions** and click **Download**. You get a CSV file with one row per transcribed transmission, oldest first. Each row has the UTC timestamp, frequency, channel, description, duration, source and target IDs, and the transcript text. The same file is available at `GET /api/transcription/export`.

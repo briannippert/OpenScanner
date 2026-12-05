@@ -346,6 +346,17 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
+    public async IAsyncEnumerable<CallLog> StreamTranscribedAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        using var conn = GetConnection();
+        // Unbuffered so exporting a large history doesn't hold every row in memory.
+        await foreach (var row in conn.QueryUnbufferedAsync<CallLog>(SqlLoader.GetSql("Transmissions/GetTranscribed.sql")).WithCancellation(ct))
+        {
+            yield return row;
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<IEnumerable<ActivityBucket>> GetTransmissionHourlyCountsAsync(DateTime sinceUtc)
     {
         using var conn = GetConnection();

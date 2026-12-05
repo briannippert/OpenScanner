@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
@@ -15,11 +17,57 @@ public class TranscriptionController : ControllerBase
 {
     private readonly IBackfillService _backfill;
     private readonly RemoteTranscriptionClient _remoteClient;
+    private readonly IDatabase _db;
 
-    public TranscriptionController(IBackfillService backfill, RemoteTranscriptionClient remoteClient)
+    public TranscriptionController(IBackfillService backfill, RemoteTranscriptionClient remoteClient, IDatabase db)
     {
         _backfill = backfill;
         _remoteClient = remoteClient;
+        _db = db;
+    }
+
+    /// <summary>
+    /// Downloads every transcribed transmission as a CSV file, oldest first.
+    /// Rows are streamed straight from the database, so large histories don't
+    /// have to fit in memory.
+    /// </summary>
+    [HttpGet("export")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task ExportTranscriptions(CancellationToken ct)
+    {
+        var filename = $"openscanner_transcriptions_{DateTime.UtcNow:yyyyMMdd_HHmm}.csv";
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"{filename}\"";
+
+        // UTF-8 BOM so Excel detects the encoding.
+        await using var writer = new StreamWriter(Response.Body, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), bufferSize: 16 * 1024);
+        await writer.WriteLineAsync("timestamp_utc,frequency_mhz,channel,description,duration_s,source_id,target_id,transcription");
+        await foreach (var row in _db.StreamTranscribedAsync(ct))
+        {
+            await writer.WriteLineAsync(string.Join(',',
+                Csv(row.Timestamp),
+                row.Frequency.ToString("0.0000", CultureInfo.InvariantCulture),
+                Csv(row.AlphaTag),
+                Csv(row.Description),
+                row.Duration?.ToString("0.0", CultureInfo.InvariantCulture) ?? "",
+                row.SourceID?.ToString(CultureInfo.InvariantCulture) ?? "",
+                row.TargetID?.ToString(CultureInfo.InvariantCulture) ?? "",
+                Csv(row.Transcription)));
+        }
+        await writer.FlushAsync(ct);
+    }
+
+    /// <summary>
+    /// Quotes a CSV text field (RFC 4180) and neutralizes leading formula characters
+    /// so a spreadsheet won't evaluate transcribed text as a formula.
+    /// </summary>
+    internal static string Csv(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var v = value.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+        if (v[0] is '=' or '+' or '-' or '@' or '\t') v = "'" + v;
+        return "\"" + v.Replace("\"", "\"\"") + "\"";
     }
 
     /// <summary>

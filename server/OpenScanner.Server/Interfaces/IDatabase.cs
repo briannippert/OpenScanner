@@ -178,6 +178,12 @@ public interface IDatabase
     Task<IEnumerable<CallLog>> GetUntranscribedSinceAsync(DateTime sinceUtc);
 
     /// <summary>
+    /// Streams every transmission that has a transcription, oldest first.
+    /// Used by the transcription export download.
+    /// </summary>
+    IAsyncEnumerable<CallLog> StreamTranscribedAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Counts transmissions per UTC hour since <paramref name="sinceUtc"/>, oldest
     /// first. Hours with no transmissions are omitted.
     /// </summary>
