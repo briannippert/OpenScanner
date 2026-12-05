@@ -5,7 +5,7 @@
 
 OpenScanner is a high-performance, web-based digital radio scanner designed for the Raspberry Pi (optimized for Pi 5). It combines a robust **.NET backend** with a modern **React frontend** to provide real-time P25 digital voice decoding, live spectrum analysis, and AI-powered transcriptions.
 
-![OpenScanner UI](screenshot.png)
+![OpenScanner UI](docs/assets/screenshot.png)
 
 **📖 [Help and user guide](https://briannippert.github.io/OpenScanner/)** — installation, first run, every feature, and troubleshooting.
 

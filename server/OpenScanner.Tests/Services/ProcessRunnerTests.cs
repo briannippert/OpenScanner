@@ -21,15 +21,16 @@ public class ProcessRunnerTests
     }
 
     [Fact]
-    public void LargeStderrBeforeStdoutDoesNotDeadlock()
+    public async Task LargeStderrBeforeStdoutDoesNotDeadlock()
     {
         // 1 MB to stderr (far over the ~64 KB pipe buffer) while stdout is still open, then a
         // little stdout. Reading stdout to the end first would hang forever.
-        var task = Task.Run(() => ProcessRunner.Run(
+        var run = Task.Run(() => ProcessRunner.Run(
             Bash("head -c 1000000 /dev/zero | tr '\\0' 'e' >&2; echo out"), 20_000));
 
-        Assert.True(task.Wait(TimeSpan.FromSeconds(30)), "ProcessRunner.Run hung");
-        var result = task.Result!;
+        var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30)));
+        Assert.True(finished == run, "ProcessRunner.Run hung");
+        var result = (await run)!;
         Assert.False(result.TimedOut);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("out", result.StdOut.Trim());

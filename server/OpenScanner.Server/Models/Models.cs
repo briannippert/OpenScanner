@@ -533,6 +533,20 @@ public class ScanBank
 /// <summary>
 /// Per-channel state during parallel FastScan decoding.
 /// </summary>
+/// <param name="Channel">The channel this state describes.</param>
+/// <param name="IsActive">True while a carrier or voice is present.</param>
+/// <param name="SignalStrength">Current signal level.</param>
+/// <param name="IsRecording">True while the channel's audio is being recorded.</param>
+/// <param name="SourceID">Radio ID of the current talker, when the decoder reports one.</param>
+/// <param name="TargetID">Talkgroup of the current call, when the decoder reports one.</param>
+/// <param name="SpeakerChain">Recent talkers on the call, when known.</param>
+/// <param name="CurrentTone">Fire tone currently being heard, if any.</param>
+/// <param name="MeasuredOffsetHz">
+/// Measured frequency error of the received carrier, in Hz, or null when the channel is
+/// idle. Over a transmitter known to be on-frequency this is the dongle's crystal error,
+/// which is what makes the ppm setting calibratable instead of guesswork.
+/// </param>
+/// <param name="DeviceId">The SDR (<see cref="SdrDeviceConfig.Id"/>) carrying this channel.</param>
 public record ParallelChannelState(
     Channel Channel,
     bool IsActive,
@@ -542,13 +556,7 @@ public record ParallelChannelState(
     int? TargetID = null,
     string? SpeakerChain = null,
     string? CurrentTone = null,
-    /// <summary>
-    /// Measured frequency error of the received carrier, in Hz, or null when the channel is
-    /// idle. Over a transmitter known to be on-frequency this is the dongle's crystal error,
-    /// which is what makes the ppm setting calibratable instead of guesswork.
-    /// </summary>
     double? MeasuredOffsetHz = null,
-    /// <summary>The SDR (<see cref="SdrDeviceConfig.Id"/>) carrying this channel.</summary>
     string? DeviceId = null
 );
 

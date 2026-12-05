@@ -104,7 +104,7 @@ public class TranscriptionController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<RemoteModel>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRemoteModels([FromQuery] string url, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!RemoteTranscriptionClient.IsHttpUrl(url))
         {
             return BadRequest(new { error = "A valid absolute server URL is required." });
         }
@@ -126,7 +126,7 @@ public class TranscriptionController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRemoteHealth([FromQuery] string url, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!RemoteTranscriptionClient.IsHttpUrl(url))
         {
             return BadRequest(new { error = "A valid absolute server URL is required." });
         }

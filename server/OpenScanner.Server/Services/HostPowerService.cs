@@ -27,6 +27,7 @@ public class HostPowerService : IHostPowerService
     }
 
     /// <summary>For tests: injects the support check, the reboot command and the delay.</summary>
+    /// <param name="logger">Logger.</param>
     /// <param name="unsupportedReason">Returns why rebooting is unavailable, or null when it is.</param>
     /// <param name="reboot">Issues the reboot and returns its exit code.</param>
     /// <param name="delay">Wait before issuing the reboot.</param>

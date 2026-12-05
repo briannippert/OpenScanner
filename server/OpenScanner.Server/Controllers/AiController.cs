@@ -37,9 +37,7 @@ public class AiController : ControllerBase
     public async Task<AiCapabilities> GetCapabilities([FromQuery] string? url, CancellationToken ct)
     {
         var target = string.IsNullOrWhiteSpace(url) ? await _remote.GetConfiguredUrlAsync() : url;
-        var supported = target != null
-            && Uri.TryCreate(target, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+        var supported = RemoteTranscriptionClient.IsHttpUrl(target)
             && await _remote.HasTransmissionRouteAsync(target, ct);
         var enabled = string.Equals(await _db.GetSettingAsync(IncidentAnalysisService.EnabledSetting), "true", StringComparison.OrdinalIgnoreCase);
         return new AiCapabilities(supported, enabled);

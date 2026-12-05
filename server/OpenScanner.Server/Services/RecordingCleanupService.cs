@@ -20,6 +20,7 @@ public class RecordingCleanupService : BackgroundService
     private readonly ILogger<RecordingCleanupService> _logger;
     private readonly long _minFreeBytes;
     private readonly string _recordingsPath;
+    private readonly Func<long> _freeBytes;
 
     /// <summary>UTC time of the last cleanup tick, or null before the first run.</summary>
     public DateTime? LastRunUtc { get; private set; }
@@ -31,6 +32,16 @@ public class RecordingCleanupService : BackgroundService
     public int TotalPurged { get; private set; }
 
     public RecordingCleanupService(IDatabase db, ILogger<RecordingCleanupService> logger, IConfiguration config)
+        : this(db, logger, config, null)
+    {
+    }
+
+    /// <summary>For tests: <paramref name="freeBytes"/> replaces the disk probe.</summary>
+    /// <param name="db">Source of the oldest recordings and where they are deleted.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="config">Reads <c>Recording:MinFreeDiskBytes</c>.</param>
+    /// <param name="freeBytes">Returns free bytes on the recordings volume, or -1 when unknown.</param>
+    internal RecordingCleanupService(IDatabase db, ILogger<RecordingCleanupService> logger, IConfiguration config, Func<long>? freeBytes)
     {
         _db = db;
         _logger = logger;
@@ -40,6 +51,7 @@ public class RecordingCleanupService : BackgroundService
 
         // Mirror the recordings location used by RecordingService.
         _recordingsPath = AppPaths.RecordingsDir;
+        _freeBytes = freeBytes ?? ProbeFreeBytes;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -68,7 +80,11 @@ public class RecordingCleanupService : BackgroundService
         }
     }
 
-    private async Task EnforceFreeSpaceAsync(CancellationToken stoppingToken)
+    /// <summary>
+    /// Deletes the oldest non-favorite recordings, a batch at a time, until free space is back
+    /// above the threshold, nothing deletable is left, or the per-tick cap is reached.
+    /// </summary>
+    internal async Task EnforceFreeSpaceAsync(CancellationToken stoppingToken)
     {
         var free = GetFreeBytes();
         if (free < 0 || free >= _minFreeBytes) return;
@@ -109,10 +125,12 @@ public class RecordingCleanupService : BackgroundService
         }
     }
 
+    private long GetFreeBytes() => _freeBytes();
+
     /// <summary>
     /// Available free bytes on the recordings volume, or -1 if it cannot be read.
     /// </summary>
-    private long GetFreeBytes()
+    private long ProbeFreeBytes()
     {
         try
         {

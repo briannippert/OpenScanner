@@ -73,6 +73,16 @@ npm test -- --run
 npm run test:e2e     # Playwright
 ```
 
+To see what the tests miss:
+
+```bash
+# Server: writes coverage.cobertura.xml under TestResults/
+dotnet test server/OpenScanner.slnx -p:SkipFrontendBuild=true --collect:"XPlat Code Coverage"
+
+# Client: prints a summary and writes an HTML report to client/coverage/
+cd client && npm run test:coverage
+```
+
 ## Screenshots
 
 The screenshots in the README and this guide are generated from made-up demo data. No server or SDR is needed:
@@ -82,7 +92,7 @@ cd client
 npm run screenshots
 ```
 
-This starts the Vite dev server, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `screenshot.png` and `docs/assets/*.png`. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
+This starts the Vite dev server, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `docs/assets/*.png`. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
 
 ## API
 

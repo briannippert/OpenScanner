@@ -76,6 +76,14 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
+    // Component tests render full MUI trees; on a busy machine several take over the 5s
+    // default even though nothing is wrong. A hang still fails, just later.
+    testTimeout: 15_000,
+    coverage: {
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.d.ts', 'src/main.tsx', 'src/setupTests.ts'],
+      reporter: ['text-summary', 'html'],
+    },
     exclude: ['**/e2e/**', '**/screenshots/**', '**/node_modules/**', '**/dist/**']
   }
 })
