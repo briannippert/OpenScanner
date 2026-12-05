@@ -27,3 +27,5 @@ dist-ssr
 playwright-report/
 test-results/
 blob-report/
+# Unit test coverage (npm run test:coverage)
+coverage/

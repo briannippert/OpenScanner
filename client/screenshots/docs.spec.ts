@@ -31,7 +31,6 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await load(page);
     await settle(page);
-    await page.screenshot({ path: '../screenshot.png' });
     await page.screenshot({ path: `${ASSETS}/screenshot.png` });
   });
 
