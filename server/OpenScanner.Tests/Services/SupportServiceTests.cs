@@ -36,6 +36,41 @@ public class SupportServiceTests
     }
 
     [Fact]
+    public async Task ShareableDatabaseCopy_HasTheChannelsButNotTheirKeys()
+    {
+        const string secret = "A1B2C3D4E5F60718";
+        var path = Path.Combine(Path.GetTempPath(), $"openscanner_support_{Guid.NewGuid():N}.db");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = $"Data Source={path};Pooling=False",
+        }).Build();
+        string? copy = null;
+        try
+        {
+            var db = new Database(config, new Mock<ILogger<Database>>().Object);
+            await db.AddChannelAsync(new Channel
+            {
+                Frequency = 151.2, AlphaTag = "EncryptedChannel", Mode = "P25",
+                EncryptionKeys = [new ChannelKey { Type = "des", KeyId = 1, Secret = secret }],
+            });
+            var saved = (await db.GetAllChannelsAsync()).Single(c => c.AlphaTag == "EncryptedChannel");
+            Assert.Equal(secret, saved.EncryptionKeys![0].Secret);
+
+            copy = SupportService.CreateShareableDatabaseCopy(path);
+
+            var bytes = Encoding.Latin1.GetString(File.ReadAllBytes(copy));
+            Assert.Contains("EncryptedChannel", bytes);
+            Assert.DoesNotContain(secret, bytes);
+            Assert.Equal(secret, (await db.GetAllChannelsAsync()).Single(c => c.AlphaTag == "EncryptedChannel").EncryptionKeys![0].Secret);
+        }
+        finally
+        {
+            if (copy != null) File.Delete(copy);
+            foreach (var f in new[] { path, path + "-wal", path + "-shm" }) File.Delete(f);
+        }
+    }
+
+    [Fact]
     public void GetVersionInfo_ReturnsDictionary()
     {
         // Arrange

@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -634,7 +635,9 @@ public class SupportService : ISupportService
                 var dbPath = GetDatabasePath();
                 if (File.Exists(dbPath))
                 {
-                    archive.CreateEntryFromFile(dbPath, "openscanner_backup.db");
+                    var copy = CreateShareableDatabaseCopy(dbPath);
+                    try { archive.CreateEntryFromFile(copy, "openscanner_backup.db"); }
+                    finally { File.Delete(copy); }
                 }
             }
             catch (Exception ex)
@@ -669,6 +672,35 @@ public class SupportService : ISupportService
         }
 
         return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Copies the database to a temporary file without the channels' decryption keys. The VACUUM
+    /// matters: a cleared value stays readable in the file's free space until it is rewritten.
+    /// The caller deletes the file.
+    /// </summary>
+    internal static string CreateShareableDatabaseCopy(string dbPath)
+    {
+        // Creates the file readable only by this user.
+        var copy = Path.GetTempFileName();
+        try
+        {
+            using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = copy, Pooling = false }.ToString());
+            source.Open();
+            target.Open();
+            source.BackupDatabase(target);
+            using var cmd = target.CreateCommand();
+            // Back to a single file: in WAL mode the changes below would sit in a side file.
+            cmd.CommandText = "PRAGMA journal_mode=DELETE; UPDATE channels SET encryptionKeys = NULL; VACUUM;";
+            cmd.ExecuteNonQuery();
+            return copy;
+        }
+        catch
+        {
+            File.Delete(copy);
+            throw;
+        }
     }
 
     private string GetDatabasePath()

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using OpenScanner.Server.Models;
 using OpenScanner.Server.Interfaces;
+using OpenScanner.Server.Services;
 using System.Text.Json;
 
 namespace OpenScanner.Server.Controllers;
@@ -40,8 +41,11 @@ public class ScannerController : ControllerBase
     /// <returns>The created channel with its ID.</returns>
     [HttpPost("channels")]
     [ProducesResponseType(typeof(Channel), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> AddChannel(Channel channel)
     {
+        if (ChannelKeyValidator.Apply(channel, stored: null) is string keyError) return BadRequest(keyError);
+
         var id = await _db.AddChannelAsync(channel);
         channel.Id = id;
         _radio.ReloadChannels();
@@ -55,9 +59,14 @@ public class ScannerController : ControllerBase
     /// <param name="channel">The updated channel details.</param>
     [HttpPut("channels/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UpdateChannel(int id, Channel channel)
     {
         channel.Id = id;
+
+        // Clients never see saved keys, so merge them back in before the row is overwritten.
+        var stored = (await _db.GetAllChannelsAsync()).FirstOrDefault(c => c.Id == id);
+        if (ChannelKeyValidator.Apply(channel, stored) is string keyError) return BadRequest(keyError);
         
         // If we are avoiding this channel, check if we are currently holding it
         if (channel.Avoid)

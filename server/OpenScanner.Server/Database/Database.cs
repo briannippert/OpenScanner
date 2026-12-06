@@ -99,6 +99,7 @@ public class Database : IDatabase
         try { conn.Execute("ALTER TABLE channels ADD COLUMN city TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: city column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN state TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: state column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN bandwidth TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: bandwidth column already exists or failed"); }
+        try { conn.Execute("ALTER TABLE channels ADD COLUMN encryptionKeys TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: encryptionKeys column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: incidentId column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: relatedCallId column already exists or failed"); }
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_insights_incident ON transmission_insights(incidentId);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the insights incident index"); }

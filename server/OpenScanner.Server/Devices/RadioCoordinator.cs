@@ -152,10 +152,16 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         {
             sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone)
               .Append(':').Append(c.DmrSlot).Append(':').Append(c.DmrColorCode).Append(':').Append(c.DmrTalkgroup)
-              .Append(':').Append(c.Bandwidth).Append(':').Append(c.AlphaTag);
+              .Append(':').Append(c.Bandwidth).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
         }
         return sb.ToString();
     }
+
+    /// <summary>A hash of a channel's decryption keys, so a key change restarts its decoder without the signature holding the keys.</summary>
+    private static string KeyFingerprint(Channel c) =>
+        c.EncryptionKeysJson is string keys
+            ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(keys)))
+            : "";
 
     private void OnWorkerState(ISdrWorker worker, ScannerState state)
     {

@@ -111,6 +111,20 @@ public class Channel
     public string? Bandwidth { get; set; }
 
     /// <summary>
+    /// Keys for decrypting this channel's voice, for P25 and DMR. In an update, leaving this
+    /// out keeps the saved keys and an empty list deletes them.
+    /// </summary>
+    public List<ChannelKey>? EncryptionKeys { get; set; }
+
+    /// <summary><see cref="EncryptionKeys"/> as stored in the database. Holds the keys, so never serialized.</summary>
+    [JsonIgnore]
+    public string? EncryptionKeysJson
+    {
+        get => ChannelKey.ToStorage(EncryptionKeys);
+        set => EncryptionKeys = ChannelKey.FromStorage(value);
+    }
+
+    /// <summary>
     /// Whether this channel is digital voice (decoded by dsd-fme) or analog. Digital
     /// decoding and analog listening want different tuner gain, so this drives which
     /// gain an SDR runs at.

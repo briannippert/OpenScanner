@@ -3,5 +3,5 @@ SET frequency=@Frequency, license=@License, type=@Type, tone=@Tone,
     alphaTag=@AlphaTag, description=@Description, mode=@Mode, tag=@Tag,
     lat=@Lat, lon=@Lon, range=@Range, avoid=@Avoid,
     dmrSlot=@DmrSlot, dmrColorCode=@DmrColorCode, dmrTalkgroup=@DmrTalkgroup,
-    city=@City, state=@State, bandwidth=@Bandwidth
+    city=@City, state=@State, bandwidth=@Bandwidth, encryptionKeys=@EncryptionKeysJson
 WHERE id=@Id
