@@ -377,7 +377,7 @@ public class ToneDetectorTests
         Assert.Equal(1, count);
     }
 
-    private static byte[] DecodeWithFfmpeg(string path)
+    internal static byte[] DecodeWithFfmpeg(string path)
     {
         var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg", $"-v error -i \"{path}\" -ac 1 -ar 48000 -f s16le -")
         {
