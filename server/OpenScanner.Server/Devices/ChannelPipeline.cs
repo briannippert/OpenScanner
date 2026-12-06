@@ -82,6 +82,9 @@ public class ChannelPipeline : IDisposable
     /// <summary>Fires for decoder metadata lines (logging/debug).</summary>
     public event Action<Channel, string>? OnMetadata;
 
+    /// <summary>Fires while an encrypted call the channel has no key for is on the air, with a description of it.</summary>
+    public event Action<Channel, string>? OnEncrypted;
+
     /// <summary>Whether this channel currently has active audio/voice.</summary>
     public bool IsActive => _isActive;
 
@@ -508,6 +511,11 @@ public class ChannelPipeline : IDisposable
         _decoder.OnMetadata += (line) =>
         {
             OnMetadata?.Invoke(_channel, line);
+        };
+
+        _decoder.OnEncrypted += (label) =>
+        {
+            if (!_disposed) OnEncrypted?.Invoke(_channel, label);
         };
 
         // Start the decoder process asynchronously

@@ -51,6 +51,13 @@ public interface IRecordingService
 
     /// <summary>Stops and finalizes the recording keyed by <paramref name="frequency"/>.</summary>
     void StopParallelRecording(double frequency, string? lastDetectedTone);
+
+    /// <summary>
+    /// Ends the recording keyed by <paramref name="frequency"/> because the call turned out to be
+    /// encrypted. One that has only just started holds nothing but that call and is deleted;
+    /// an older one has a playable call before it and is saved as usual.
+    /// </summary>
+    void StopEncryptedRecording(double frequency, string? lastDetectedTone);
     void ProcessAudio(byte[] audio);
     void ProcessAudio(double frequency, byte[] audio);
 }

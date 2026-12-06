@@ -24,6 +24,18 @@ public class RecordingServiceTests
     private static Channel Chan(double freq = 155.0) => new(freq, "Test", "Test channel");
 
     [Fact]
+    public async Task StopEncryptedRecording_DiscardsOneThatJustStarted()
+    {
+        _service.StartParallelRecording(Chan(156.1), 1, 2, null);
+        _service.ProcessAudio(156.1, new byte[200_000]); // long enough to be kept otherwise
+        _service.StopEncryptedRecording(156.1, null);
+        await _service.WhenFinalized();
+
+        Assert.False(_service.IsChannelRecording(156.1));
+        Assert.Empty(Directory.GetFiles(OpenScanner.Server.AppPaths.RecordingsDir, "rec_*_156.1.*"));
+    }
+
+    [Fact]
     public void IsRecording_IsFalseInitially()
     {
         Assert.False(_service.IsRecording);

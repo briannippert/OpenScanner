@@ -58,6 +58,32 @@ public class OffAirDecodeTests
         r.AssertVoice(3.5); // 12 voice superframes = 4.3 s of voice
     }
 
+    /// <summary>
+    /// Keys on the channel must not affect clear calls. Also runs dsd-fme's real key loading, and
+    /// checks the keys it prints when it does are redacted.
+    /// </summary>
+    [Theory]
+    [InlineData(P25Fixture, "P25", "aes256")]
+    [InlineData(DmrFixture, "DMR", "aes256")]
+    [InlineData(DmrFixture, "DMR", "basic")]
+    public async Task ClearCalls_StillDecodeWithKeysLoaded(string fixture, string mode, string type)
+    {
+        if (!OffAirFixtures.DecoderToolsAvailable()) return;
+
+        const string part = "A1B2C3D4E5F60718";
+        var channel = mode == "DMR" ? DmrChannel(cc: 9, tg: 763901) : new Channel { Frequency = ChannelMhz, Mode = mode, AlphaTag = mode };
+        channel.EncryptionKeys = type == "basic"
+            ? [new ChannelKey { Type = type, Secret = "77" }]
+            : [new ChannelKey { Type = type, KeyId = 0x12, Secret = string.Concat(Enumerable.Repeat(part, 4)) }];
+
+        var r = await RunPipeline(fixture, channel);
+
+        if (type != "basic") Assert.Contains(r.Metadata, l => l.Contains("Key [0012] [redacted]"));
+        Assert.DoesNotContain(r.Metadata, l => l.Contains(part));
+        Assert.Contains(r.Activity, a => a.Src == SourceId);
+        r.AssertVoice(3.0);
+    }
+
     [Theory]
     [InlineData(3, null)]      // co-channel user on another color code
     [InlineData(null, 1)]      // another talkgroup

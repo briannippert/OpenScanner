@@ -98,6 +98,15 @@ public class RtlDevice : ISdrWorker
     private DeviceAssignment? _assignment;
     private bool _running;
 
+    // Encrypted calls the channel has no key for. Labels are cleared EncryptedLabelMs after the last report.
+    private const int EncryptedLabelMs = 3000;
+    // How long a scan stays on one, so the label can be read, and then how long it skips the channel.
+    private const int EncryptedStayMs = 2000;
+    private const int EncryptedSkipSeconds = 10;
+    private readonly ActivityTimer _encryptedLabelTimer = new();
+    private readonly ActivityTimer _encryptedLeaveTimer = new();
+    private readonly ConcurrentDictionary<double, (string Label, ActivityTimer Timer)> _parallelEncrypted = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="RtlDevice"/> class.
     /// </summary>
@@ -664,6 +673,8 @@ public class RtlDevice : ISdrWorker
         _parallelActivityTimeouts.Clear();
         _parallelLastAudioReset.Clear();
         _parallelLastTones.Clear();
+        foreach (var entry in _parallelEncrypted.Values) entry.Timer.Cancel();
+        _parallelEncrypted.Clear();
     }
 
     private void StartScanning()
@@ -803,6 +814,7 @@ public class RtlDevice : ISdrWorker
             pipeline.OnMonitorAudio += (channel, audio) => _mixer.Enqueue(channel.Frequency, audio);
             pipeline.OnActivity += HandleParallelActivity;
             pipeline.OnActivityEnded += HandleParallelActivityEnded;
+            pipeline.OnEncrypted += HandleParallelEncrypted;
             pipeline.OnMetadata += (channel, line) => _logger.LogInformation($"[{channel.AlphaTag}] {line}");
 
             pipeline.Start(token);
@@ -1100,6 +1112,9 @@ public class RtlDevice : ISdrWorker
     {
         _logger.LogInformation($"[Parallel] Activity on {channel.AlphaTag}: src={src} tgt={tgt} tone={tone}");
 
+        // A playable call has taken over from an encrypted one.
+        if (_parallelEncrypted.TryRemove(channel.Frequency, out var encrypted)) encrypted.Timer.Cancel();
+
         // Track per-channel tones. An emergency stays flagged for the rest of the
         // transmission: a later tone (e.g. a fire tone-out) must not overwrite it.
         // The entry is removed when this channel's recording stops.
@@ -1134,6 +1149,31 @@ public class RtlDevice : ISdrWorker
         // Reset per-channel activity timeout
         ResetParallelActivityTimeout(channel);
 
+        UpdateParallelState();
+    }
+
+    /// <summary>
+    /// An encrypted call with no key is on a parallel channel: label it, and drop anything recorded
+    /// of it before it was identified. The other channels carry on.
+    /// </summary>
+    private void HandleParallelEncrypted(Channel channel, string label)
+    {
+        var freq = channel.Frequency;
+        if (_recordingService.IsChannelRecording(freq))
+        {
+            if (_parallelActivityTimeouts.TryGetValue(freq, out var activity)) activity.Cancel();
+            _parallelLastTones.TryRemove(freq, out var lastTone);
+            _recordingService.StopEncryptedRecording(freq, lastTone);
+        }
+
+        var timer = _parallelEncrypted.TryGetValue(freq, out var current) ? current.Timer : new ActivityTimer();
+        _parallelEncrypted[freq] = (label, timer);
+        timer.Arm(EncryptedLabelMs, () =>
+        {
+            _parallelEncrypted.TryRemove(freq, out _);
+            UpdateParallelState();
+        });
+        if (current.Label != label) _logger.LogInformation("[Parallel] Encrypted call on {Channel}: {Label}", channel.AlphaTag, label);
         UpdateParallelState();
     }
 
@@ -1204,7 +1244,8 @@ public class RtlDevice : ISdrWorker
             SpeakerChain: null,
             CurrentTone: _parallelLastTones.GetValueOrDefault(p.Channel.Frequency),
             MeasuredOffsetHz: p.MeasuredOffsetHz,
-            DeviceId: DeviceId
+            DeviceId: DeviceId,
+            EncryptedCall: _parallelEncrypted.TryGetValue(p.Channel.Frequency, out var enc) ? enc.Label : null
         )).ToArray();
 
         UpdateState(_state with { ParallelChannels = states });
@@ -1538,7 +1579,7 @@ public class RtlDevice : ISdrWorker
         _ => 25000,
     };
 
-    private void LockOn(Channel channel)
+    internal void LockOn(Channel channel)
     {
         _logger.LogInformation($"Locked on to {channel.AlphaTag} ({channel.Frequency} MHz)");
 
@@ -1594,6 +1635,7 @@ public class RtlDevice : ISdrWorker
         // The recording is stopped here, so its pending stop timer must not fire into the next
         // channel's recording.
         _activityTimeout.Cancel();
+        ClearEncryptedCall();
         if (_state.CurrentChannel != null)
         {
             _recordingService.StopParallelRecording(_state.CurrentChannel.Frequency, _lastDetectedTone);
@@ -1678,6 +1720,7 @@ public class RtlDevice : ISdrWorker
             };
 
             _currentDecoder.OnActivity += (src, tgt, tone) => HandleActivity(channel, src, tgt, tone);
+            _currentDecoder.OnEncrypted += (label) => HandleEncrypted(channel, label);
             _currentDecoder.OnMetadata += (line) => _logger.LogInformation($"Decoder: {line}");
 
             // Start safely
@@ -1699,6 +1742,45 @@ public class RtlDevice : ISdrWorker
              _logger.LogError(ex, "Failed to initialize decoder");
              return;
         }
+    }
+
+    private void ClearEncryptedCall()
+    {
+        _encryptedLeaveTimer.Cancel();
+        _encryptedLabelTimer.Cancel();
+        if (_state.EncryptedCall != null) UpdateState(_state with { EncryptedCall = null });
+    }
+
+    /// <summary>
+    /// An encrypted call with no key is on the locked channel. Label it and drop anything recorded
+    /// of it before it was identified; a scan then moves on, and skips the channel for a while so it
+    /// doesn't lock straight back on to the same call. A manual hold stays.
+    /// </summary>
+    private void HandleEncrypted(Channel channel, string label)
+    {
+        if (_state.CurrentChannel == null || Math.Abs(_state.CurrentChannel.Frequency - channel.Frequency) > 0.001) return;
+
+        if (_recordingService.IsChannelRecording(channel.Frequency))
+        {
+            _activityTimeout.Cancel();
+            _recordingService.StopEncryptedRecording(channel.Frequency, _lastDetectedTone);
+            _lastDetectedTone = null;
+        }
+        lock (_preRollBuffer) _preRollBuffer.Clear();
+
+        if (_state.EncryptedCall != label)
+        {
+            _logger.LogInformation("Encrypted call on {Channel}: {Label}", channel.AlphaTag, label);
+            UpdateState(_state with { EncryptedCall = label, Status = _manualOverride ? "MONITORING" : _state.Status });
+        }
+        _encryptedLabelTimer.Arm(EncryptedLabelMs, ClearEncryptedCall);
+
+        if (_manualOverride || _encryptedLeaveTimer.IsArmed) return;
+        _encryptedLeaveTimer.Arm(EncryptedStayMs, () =>
+        {
+            if (_manualOverride || _state.CurrentChannel?.Frequency != channel.Frequency) return;
+            AvoidFrequency(channel.Frequency, EncryptedSkipSeconds);
+        });
     }
 
     private void ResetActivityTimeout()
@@ -1745,6 +1827,9 @@ public class RtlDevice : ISdrWorker
     {
         // STRICT ATTRIBUTION: Ignore activity if we have moved to a different channel
         if (_state.CurrentChannel == null || Math.Abs(_state.CurrentChannel.Frequency - originChannel.Frequency) > 0.001) return;
+
+        // A playable call has taken over from an encrypted one.
+        ClearEncryptedCall();
 
         // Capture the previous source ID before UpdateState overwrites it.
         var prevSourceID = _state.SourceID;

@@ -568,6 +568,7 @@ public class ScanBank
 /// which is what makes the ppm setting calibratable instead of guesswork.
 /// </param>
 /// <param name="DeviceId">The SDR (<see cref="SdrDeviceConfig.Id"/>) carrying this channel.</param>
+/// <param name="EncryptedCall">Describes the encrypted call on the air, if the channel has no key for it.</param>
 public record ParallelChannelState(
     Channel Channel,
     bool IsActive,
@@ -578,7 +579,8 @@ public record ParallelChannelState(
     string? SpeakerChain = null,
     string? CurrentTone = null,
     double? MeasuredOffsetHz = null,
-    string? DeviceId = null
+    string? DeviceId = null,
+    string? EncryptedCall = null
 );
 
 /// <summary>
@@ -713,7 +715,8 @@ public record ScannerState(
     string? CurrentTone = null,
     string? LastDetectedTone = null,
     ParallelChannelState[]? ParallelChannels = null,
-    SdrDeviceState[]? Devices = null
+    SdrDeviceState[]? Devices = null,
+    string? EncryptedCall = null // an encrypted call with no key for it is on the current channel
 );
         
 /// <summary>

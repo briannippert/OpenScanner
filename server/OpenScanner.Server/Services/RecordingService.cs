@@ -361,6 +361,30 @@ public class RecordingService : IRecordingService
                       lastDetectedTone, speakerChain);
     }
 
+    /// <summary>Recordings younger than this when a call proves to be encrypted are deleted.</summary>
+    private const int EncryptedDiscardMs = 2000;
+
+    /// <inheritdoc />
+    public void StopEncryptedRecording(double frequency, string? lastDetectedTone)
+    {
+        if (!_activeRecordings.TryGetValue(frequency, out var rec)) return;
+        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - rec.StartTime >= EncryptedDiscardMs)
+        {
+            StopParallelRecording(frequency, lastDetectedTone);
+            return;
+        }
+
+        if (!_activeRecordings.TryRemove(new(frequency, rec))) return;
+        lock (rec.Lock)
+        {
+            rec.Stream?.Close();
+            rec.Stream = null;
+            try { if (rec.Path != null) File.Delete(rec.Path); }
+            catch (Exception ex) { _logger.LogDebug(ex, "Failed to delete the recording of an encrypted call"); }
+        }
+        _logger.LogInformation("Discarded the recording on {Channel}: the call is encrypted.", rec.Channel.AlphaTag);
+    }
+
     /// <summary>
     /// Recordings shorter than this (0.4 s of 48 kHz s16le) are dropped: a squelch blip, not a call.
     /// It used to be 4 KB, about 43 ms.

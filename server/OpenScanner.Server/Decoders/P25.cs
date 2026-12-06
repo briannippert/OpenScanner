@@ -27,8 +27,26 @@ public class P25 : DSDBase
     private static readonly Regex AnsiRegex =
         new(@"\x1B\[[0-9;]*[A-Za-z]", RegexOptions.Compiled);
 
+    // " HDU  ALG ID: 0x84 KEY ID: 0x0012 MI: ..." at the start of a call and " LDU2 ALG ID: ..."
+    // every 360 ms during it.
+    private static readonly Regex AlgorithmRegex =
+        new(@"\b(?:HDU|LDU2)\s+ALG ID: 0x([0-9A-F]{2}) KEY ID: 0x([0-9A-F]{4})", RegexOptions.Compiled);
+
+    // An emergency is worth an alert even when the voice can't be played, but only one per call:
+    // activity otherwise keeps the scanner on the channel.
+    private bool _blockedEmergencyRaised;
+
+    private EncryptionTracker? _encryption;
+    private EncryptionTracker Encryption => _encryption ??= new EncryptionTracker(Time);
+
     public P25(ILogger<P25> logger) : base(logger)
     {
+    }
+
+    internal override void Bind(Channel channel)
+    {
+        base.Bind(channel);
+        _encryption = new EncryptionTracker(Time) { Keys = channel.EncryptionKeys ?? [] };
     }
 
     public override string GetCommandLine(Channel channel)
@@ -37,7 +55,7 @@ public class P25 : DSDBase
         int outputRate = 48000;
         int dsdOutputRate = 8000;
         string rtlMode = "fm";
-        string dsdArgs = "-f1"; // P25 Phase 1
+        string dsdArgs = "-f1" + DsdKeys.Arguments(channel); // P25 Phase 1
 
         // -l 0: no squelch. rtl_fm's squelch gates the sample stream, and dsd-fme needs a
         // continuous one to hold C4FM symbol sync — chopping it costs the opening syllables of
@@ -72,6 +90,10 @@ public class P25 : DSDBase
 
         if (!isActivity) return;
 
+        if (!isTsbk) TrackEncryption(line);
+        bool blocked = Encryption.IsBlocked;
+        SetAudioMuted(blocked);
+
         int? src = null;
         int? tgt = null;
 
@@ -103,7 +125,50 @@ public class P25 : DSDBase
             }
         }
 
+        if (blocked)
+        {
+            if (isEmergency && !_blockedEmergencyRaised) RaiseActivity(src, tgt, "EMRG");
+            _blockedEmergencyRaised |= isEmergency;
+            if (Encryption.BlockedLabel("Encrypted") is string label) RaiseEncrypted(label);
+            return;
+        }
+        _blockedEmergencyRaised = false;
+
         string? tone = isEmergency ? "EMRG" : null;
         RaiseActivity(src, tgt, tone);
+    }
+
+    private void TrackEncryption(string line)
+    {
+        // Frames that don't repeat the algorithm, and the terminators after a call, belong to
+        // whatever call came before them. The next call's header says otherwise if it differs.
+        Encryption.Touch();
+
+        var m = AlgorithmRegex.Match(line);
+        if (m.Success)
+        {
+            int alg = Convert.ToInt32(m.Groups[1].Value, 16);
+            int keyId = Convert.ToInt32(m.Groups[2].Value, 16);
+            if (alg is 0x80 or 0)
+            {
+                Encryption.MarkClear();
+                return;
+            }
+            string? type = alg switch
+            {
+                0xAA => ChannelKeyTypes.Adp,
+                0x81 => ChannelKeyTypes.Des,
+                0x89 => ChannelKeyTypes.Aes128,
+                0x84 => ChannelKeyTypes.Aes256,
+                _ => null,
+            };
+            Encryption.MarkAlgorithm(type, type != null ? ChannelKeyTypes.Label(type) : $"Algorithm {alg:X2}", keyId);
+        }
+        // The link control's encrypted bit arrives before the algorithm when joining a call late.
+        // Many systems never set it, so its absence says nothing.
+        else if (Encryption.IsUnknown && line.Contains("Encrypted"))
+        {
+            Encryption.MarkEncrypted();
+        }
     }
 }
