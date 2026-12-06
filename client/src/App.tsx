@@ -75,6 +75,8 @@ function App() {
                 onEdit={dialog.channels.open}
                 onToggleAvoid={handleToggleAvoid}
                 onHold={handleHold}
+                monitoring={app.monitoring}
+                onMonitor={app.toggleMonitor}
               />
             </Grid>
 

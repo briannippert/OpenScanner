@@ -6,6 +6,7 @@ import RadioIcon from '@mui/icons-material/Radio';
 import { alpha } from '@mui/material/styles';
 import type { Channel } from '../types';
 import { sameFrequency } from '../lib/frequency';
+import { canMonitor, MONITOR_SECONDS } from '../hooks/useMonitor';
 import SectionCard from './common/SectionCard';
 import EmptyState from './common/EmptyState';
 import PanelSkeleton from './common/PanelSkeleton';
@@ -17,12 +18,15 @@ interface Props {
   onEdit: () => void;
   onToggleAvoid: (ch: Channel) => void;
   onHold: (ch: Channel) => void;
+  /** Frequency whose squelch is held open, if any. */
+  monitoring?: number | null;
+  onMonitor?: (ch: Channel) => void;
 }
 
 const EXPERIMENTAL_MODES = ['FM', 'AM', 'WFM'];
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, onToggleAvoid, onHold }) => {
+const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, onToggleAvoid, onHold, monitoring, onMonitor }) => {
   const isHeld = (ch: Channel) => sameFrequency(manualHold, ch.frequency);
 
   return (
@@ -108,6 +112,21 @@ const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, on
                       >
                         HOLD
                       </Button>
+                      {onMonitor && canMonitor(ch.mode) && (
+                        <Tooltip title={`Open the squelch for ${MONITOR_SECONDS}s to listen (not recorded)`}>
+                          <Button
+                            variant={sameFrequency(monitoring ?? undefined, ch.frequency) ? 'contained' : 'outlined'}
+                            color={sameFrequency(monitoring ?? undefined, ch.frequency) ? 'info' : 'inherit'}
+                            size="small"
+                            onClick={() => onMonitor(ch)}
+                            aria-pressed={sameFrequency(monitoring ?? undefined, ch.frequency)}
+                            aria-label={`Monitor ${ch.alphaTag}`}
+                            sx={{ minWidth: 'auto', px: 1, py: 0.25, fontSize: '0.7rem' }}
+                          >
+                            MON
+                          </Button>
+                        </Tooltip>
+                      )}
                     </Box>
                   </Box>
                 </Card>

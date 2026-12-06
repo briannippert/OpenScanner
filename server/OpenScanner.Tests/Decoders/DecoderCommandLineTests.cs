@@ -24,8 +24,6 @@ public class DecoderCommandLineTests
     [
         new P25(NullLogger<P25>.Instance),
         new DMR(NullLogger<DMR>.Instance),
-        new NFM(NullLogger<NFM>.Instance),
-        new AM(NullLogger<AM>.Instance),
     ];
 
     /// <summary>
@@ -98,19 +96,44 @@ public class DecoderCommandLineTests
     }
 
     /// <summary>
-    /// Analog voice keeps its squelch — nothing downstream needs an unbroken stream, and it
-    /// saves the CPU of demodulating dead air.
+    /// Analog voice runs on rtl_sdr and the in-process DSP chain, not rtl_fm. Its capture still
+    /// has to carry the configured gain, ppm and device, and must tune off the channel so it
+    /// doesn't sit on the tuner's DC spike.
     /// </summary>
     [Theory]
     [InlineData("NFM")]
     [InlineData("AM")]
-    public void AnalogDecoders_KeepTheirSquelch(string mode)
+    public void AnalogDecoders_CaptureWithTheConfiguredTuning_OffsetFromTheChannel(string mode)
     {
-        DSDBase decoder = mode == "NFM"
+        InProcessAnalogDecoder decoder = mode == "NFM"
             ? new NFM(NullLogger<NFM>.Instance)
             : new AM(NullLogger<AM>.Instance);
+        decoder.Tuning = new SdrTuning(GainDb: 38.5, Ppm: -27, DeviceIndex: 1);
 
-        Assert.Contains("-l 50", CommandFor(decoder));
+        var args = decoder.GetCaptureArgs(Vhf);
+        Assert.Contains("-g 38.5", args);
+        Assert.Contains("-p -27", args);
+        Assert.Contains("-d 1", args);
+        Assert.Contains($"-s {InProcessAnalogDecoder.CaptureRate}", args);
+        Assert.Contains("-f 155.31M", args); // 155.460 - 0.150
+        Assert.DoesNotContain("-l ", args);  // squelch is the in-process one now
+    }
+
+    /// <summary>A comma-decimal locale must not reach rtl_sdr as "155,31M".</summary>
+    [Fact]
+    public void AnalogCaptureFrequency_IsCultureInvariant()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            var args = new NFM(NullLogger<NFM>.Instance).GetCaptureArgs(Vhf);
+            Assert.Contains("-f 155.31M", args);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>

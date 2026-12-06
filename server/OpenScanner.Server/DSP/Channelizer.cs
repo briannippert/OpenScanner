@@ -242,14 +242,26 @@ public class Channelizer
 
     /// <summary>
     /// Process a chunk of wideband unsigned 8-bit IQ data and produce narrowband s16le audio.
+    /// </summary>
+    /// <inheritdoc cref="ProcessIQ(byte[], int, byte[], float[])"/>
+    public int ProcessIQ(byte[] iq, int length, byte[] output) => ProcessIQ(iq, length, output, null);
+
+    /// <summary>
+    /// Process a chunk of wideband unsigned 8-bit IQ data and produce narrowband s16le audio.
     /// Call repeatedly with consecutive chunks; internal state is maintained between calls.
     /// Safe to call concurrently on different instances with the same input buffer.
     /// </summary>
     /// <param name="iq">RTL-SDR output: unsigned 8-bit interleaved I,Q pairs</param>
     /// <param name="length">Number of bytes to process (must be even)</param>
     /// <param name="output">Pre-allocated buffer for s16le PCM output</param>
+    /// <param name="powerOut">
+    /// Optional: receives the in-channel power (|IQ|², post channel filter) of each output
+    /// sample, one entry per sample written to <paramref name="output"/>. Squelch uses it to
+    /// decide in milliseconds rather than on the 100 ms meter. Must hold at least
+    /// <see cref="MaxOutputBytes"/> / 2 entries.
+    /// </param>
     /// <returns>Number of bytes written to output</returns>
-    public int ProcessIQ(byte[] iq, int length, byte[] output)
+    public int ProcessIQ(byte[] iq, int length, byte[] output, float[]? powerOut)
     {
         int outIdx = 0;
         double[] lut = U8ToUnit;
@@ -315,6 +327,7 @@ public class Channelizer
             }
 
             short pcm = Demodulate(fI, fQ);
+            if (powerOut != null) powerOut[outIdx >> 1] = fI * fI + fQ * fQ;
             output[outIdx++] = (byte)(pcm & 0xFF);
             output[outIdx++] = (byte)((pcm >> 8) & 0xFF);
         }

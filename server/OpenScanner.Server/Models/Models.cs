@@ -104,6 +104,13 @@ public class Channel
     public string? State { get; set; }
 
     /// <summary>
+    /// Analog FM channel width: "narrow" (12.5 kHz, 2.5 kHz deviation) or "wide" (25 kHz,
+    /// 5 kHz deviation). Null picks the mode's default: NFM is narrow, FM is wide. Sets the
+    /// channel filter and audio scaling; ignored by digital modes and AM.
+    /// </summary>
+    public string? Bandwidth { get; set; }
+
+    /// <summary>
     /// Whether this channel is digital voice (decoded by dsd-fme) or analog. Digital
     /// decoding and analog listening want different tuner gain, so this drives which
     /// gain an SDR runs at.

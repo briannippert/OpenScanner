@@ -40,6 +40,9 @@ public class RadioCoordinatorTests : IDisposable
         public void Start() { StartCount++; Raise(State with { Status = "SCANNING" }); }
         public void Stop() => StopCount++;
         public void SetSquelch(double db) { }
+        public double? Receives { get; set; }
+        public List<(double Freq, TimeSpan Duration)> Monitors { get; } = new();
+        public bool Monitor(double f, TimeSpan d) { Monitors.Add((f, d)); return Receives == f; }
         public void HoldFrequency(double f) { Holds.Add(f); Raise(State with { Status = "MONITORING", ManualHoldFrequency = f }); }
         public void ResumeScan() { ResumeCount++; Raise(State with { Status = "SCANNING", ManualHoldFrequency = null }); }
         public void AvoidFrequency(double f, double d) => Avoids.Add(f);
@@ -97,6 +100,18 @@ public class RadioCoordinatorTests : IDisposable
         Assert.Equal(new[] { "A", "B" }, _factory.Created.Select(w => w.DeviceId));
         Assert.All(_factory.Created, w => Assert.Equal(1, w.StartCount));
         Assert.Equal(1, _factory.Live("B").Index);
+    }
+
+    [Fact]
+    public void Monitor_ReachesEverySdr_AndSucceedsIfAnyReceivesTheChannel()
+    {
+        _radio.Start();
+        _radio.Apply(Snapshot(new[] { Ch(155.0), Ch(460.0) }, Sdr("A"), Sdr("B")));
+        _factory.Live("B").Receives = 460.0;
+
+        Assert.True(_radio.Monitor(460.0, TimeSpan.FromSeconds(5)));
+        Assert.All(_factory.Created, w => Assert.Contains((460.0, TimeSpan.FromSeconds(5)), w.Monitors));
+        Assert.False(_radio.Monitor(851.0, TimeSpan.FromSeconds(5)));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import RadioIcon from '@mui/icons-material/Radio';
 import type { Channel } from '../types';
 import { sameFrequency } from '../lib/frequency';
+import { canMonitor } from '../hooks/useMonitor';
 import EmptyState from '../components/common/EmptyState';
 import { typography } from '../theme/tokens';
 
@@ -16,13 +17,16 @@ interface Props {
   onManage: () => void;
   onHold: (ch: Channel) => void;
   onToggleAvoid: (ch: Channel) => void;
+  /** Frequency whose squelch is held open, if any. */
+  monitoring?: number | null;
+  onMonitor?: (ch: Channel) => void;
 }
 
 /**
  * Channels as big tiles: press a tile to hold it (again to resume scanning). Four
  * columns fit comfortably at 1280px with room for a thumb.
  */
-function DeckChannelGrid({ channels, manualHold, currentFrequency, loaded, onManage, onHold, onToggleAvoid }: Props) {
+function DeckChannelGrid({ channels, manualHold, currentFrequency, loaded, onManage, onHold, onToggleAvoid, monitoring, onMonitor }: Props) {
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -79,6 +83,19 @@ function DeckChannelGrid({ channels, manualHold, currentFrequency, loaded, onMan
                 <Box sx={{ position: 'absolute', left: 12, right: 12, bottom: 8, display: 'flex', alignItems: 'center', gap: 1 }}>
                   {held && <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 700, flex: 1 }}>HOLDING</Typography>}
                   {!held && <Box sx={{ flex: 1 }} />}
+                  {onMonitor && canMonitor(ch.mode) && (
+                    <Button
+                      size="small"
+                      variant={sameFrequency(monitoring ?? undefined, ch.frequency) ? 'contained' : 'outlined'}
+                      color={sameFrequency(monitoring ?? undefined, ch.frequency) ? 'info' : 'inherit'}
+                      onClick={() => onMonitor(ch)}
+                      aria-pressed={sameFrequency(monitoring ?? undefined, ch.frequency)}
+                      aria-label={`Monitor ${ch.alphaTag}`}
+                      sx={{ minHeight: 36, py: 0, px: 1.5, fontSize: '0.8rem' }}
+                    >
+                      Mon
+                    </Button>
+                  )}
                   <Button
                     size="small"
                     variant={ch.avoid ? 'contained' : 'outlined'}

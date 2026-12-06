@@ -152,7 +152,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         {
             sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone)
               .Append(':').Append(c.DmrSlot).Append(':').Append(c.DmrColorCode).Append(':').Append(c.DmrTalkgroup)
-              .Append(':').Append(c.AlphaTag);
+              .Append(':').Append(c.Bandwidth).Append(':').Append(c.AlphaTag);
         }
         return sb.ToString();
     }
@@ -321,6 +321,14 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         // The reload completes asynchronously and raises ChannelsChanged, which re-plans;
         // only the SDRs whose channels changed then restart.
         _channelService.ReloadChannels();
+    }
+
+    /// <inheritdoc />
+    public bool Monitor(double frequency, TimeSpan duration)
+    {
+        bool any = false;
+        foreach (var w in Workers()) any |= w.Monitor(frequency, duration);
+        return any;
     }
 
     /// <inheritdoc />

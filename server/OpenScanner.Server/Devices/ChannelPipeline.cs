@@ -15,7 +15,7 @@ public class ChannelPipeline : IDisposable
 {
     private readonly Channel _channel;
     private readonly Channelizer _channelizer;
-    private readonly IDecoderFactory _decoderFactory;
+    private readonly IDecoderFactory? _decoderFactory;
     private readonly ILogger _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly double _squelchDb;
@@ -30,26 +30,32 @@ public class ChannelPipeline : IDisposable
     // decoder fed interleaved audio can neither decode reliably nor attribute).
     private Mdc1200Decoder? _mdc;
 
+    // Voice filter for analog modes (de-emphasis, CTCSS high-pass, voice-band low-pass).
+    private readonly AnalogAudioFilter? _audioFilter;
+
     // Pre-allocated output buffer for channelizer (avoids per-call allocation)
     private byte[] _audioBuffer;
     // Bytes in _audioBuffer produced by ChannelizeIQ and not yet dispatched.
     private int _pendingAudioBytes;
 
     // Activity state
-    private bool _isActive;
+    // Written from the SDR read loop (squelch, digital hang check) and, for digital channels,
+    // from the decoder's reader threads. _activityLock makes "is the hang over?" and "voice
+    // just arrived" atomic with respect to each other, so a call can't be ended under a decoder
+    // that has just refreshed it.
+    private readonly object _activityLock = new();
+    private volatile bool _isActive;
     private DateTime _lastActivityTime = DateTime.MinValue;
 
-    // Analog squelch runs off the channelizer's in-channel power (post channel filter,
-    // pre-demodulation), measured as SNR against a self-calibrating noise floor. The
-    // configured threshold arrives via the constructor; before 2026 it was stored and then
-    // ignored in favour of a hardcoded absolute constant, so the squelch setting had no
-    // effect in parallel FastScan at all — and an absolute threshold could not have worked
-    // across gain settings anyway.
-    private double? _noiseFloorDb;
-    // Adapt quickly while the channel is quiet, barely at all while a signal is up, so a long
-    // transmission cannot drag its own floor up and squelch itself off.
-    private const double NoiseFloorAttackQuiet = 0.05;
-    private const double NoiseFloorAttackActive = 0.002;
+    // Analog squelch: per-5 ms decisions on in-channel power and FM noise quieting, with a
+    // frozen-while-open noise floor, hysteresis and a delay line that mutes the noise burst at
+    // the end of each transmission. See AnalogSquelch. Null for digital channels.
+    private readonly AnalogSquelch? _squelch;
+    private float[] _powerBuffer;
+    private byte[] _filteredBuffer;
+    private byte[] _gatedBuffer;
+    private DateTime _lastSquelchOpen = DateTime.MinValue;
+    private readonly int _outputRate;
 
     // Digital channels are marked inactive after this long without voice audio.
     private const double DigitalHangSeconds = 2.0;
@@ -60,6 +66,12 @@ public class ChannelPipeline : IDisposable
 
     /// <summary>Fires when decoded audio is available.</summary>
     public event Action<Channel, byte[]>? OnAudio;
+
+    /// <summary>
+    /// Fires with audio heard only because the squelch is held open by monitor: noise or a
+    /// signal too weak to open it. For live listening only — not recorded, not analysed.
+    /// </summary>
+    public event Action<Channel, byte[]>? OnMonitorAudio;
 
     /// <summary>Fires when voice/digital activity is detected on this channel.</summary>
     public event Action<Channel, int?, int?, string?>? OnActivity;
@@ -83,6 +95,30 @@ public class ChannelPipeline : IDisposable
     /// </summary>
     public double? MeasuredOffsetHz => _isActive ? _channelizer.FrequencyOffsetHz : null;
 
+    /// <summary>
+    /// Squelch threshold for analog channels, in dB of SNR above the noise floor. Takes effect
+    /// on the next block, so changing squelch mid-scan works without rebuilding the pipeline.
+    /// </summary>
+    public double SquelchDb
+    {
+        get => _squelch?.ThresholdDb ?? _squelchDb;
+        set { if (_squelch != null) _squelch.ThresholdDb = value; }
+    }
+
+    /// <summary>
+    /// Until when the squelch is held open (monitor). Analog only; digital audio already
+    /// passes unsquelched. Set to the past to end monitoring early.
+    /// </summary>
+    public DateTime MonitorUntil { get; set; } = DateTime.MinValue;
+
+    private double SquelchDelayMs(AnalogSquelch squelch) => squelch.DelaySamples * 1000.0 / _outputRate;
+
+    /// <summary>Whether the analog squelch is open on a carrier right now (monitor aside).</summary>
+    public bool IsSquelchOpen => _squelch?.IsOpen ?? false;
+
+    /// <summary>Whether monitoring is in effect right now.</summary>
+    public bool IsMonitoring => _squelch != null && DateTime.UtcNow < MonitorUntil;
+
     /// <summary>The channel this pipeline is assigned to.</summary>
     public Channel Channel => _channel;
 
@@ -93,7 +129,7 @@ public class ChannelPipeline : IDisposable
     /// <param name="inputSampleRate">RTL-SDR sample rate in Hz</param>
     /// <param name="outputSampleRate">Audio output rate (typically 48000)</param>
     /// <param name="centerFreqMhz">SDR center frequency in MHz</param>
-    /// <param name="decoderFactory">Factory for creating decoders</param>
+    /// <param name="decoderFactory">Factory for creating decoders; may be null for analog channels</param>
     /// <param name="logger">Logger instance</param>
     /// <param name="loggerFactory">Factory for per-channel sub-loggers (MDC1200 decoder)</param>
     /// <param name="squelchDb">Squelch threshold, in dB of SNR above the noise floor (analog modes)</param>
@@ -102,7 +138,7 @@ public class ChannelPipeline : IDisposable
         int inputSampleRate,
         int outputSampleRate,
         double centerFreqMhz,
-        IDecoderFactory decoderFactory,
+        IDecoderFactory? decoderFactory,
         ILogger logger,
         ILoggerFactory loggerFactory,
         double squelchDb = -55.0)
@@ -117,12 +153,27 @@ public class ChannelPipeline : IDisposable
         double offsetHz = (channel.Frequency - centerFreqMhz) * 1e6;
 
         bool isAm = channel.Mode?.ToUpper() == "AM";
-        var (channelCutoffHz, deviationHz) = FilterProfile(channel.Mode);
+        var (channelCutoffHz, deviationHz) = FilterProfile(channel.Mode, channel.Bandwidth);
+        _outputRate = outputSampleRate;
+        _audioFilter = CreateAudioFilter(channel.Mode, outputSampleRate);
+        if (!NeedsDecoderProcess(channel.Mode))
+        {
+            string? m = channel.Mode?.ToUpperInvariant();
+            bool quieting = m is "NFM" or "FM";
+            _squelch = new AnalogSquelch(
+                outputSampleRate, squelchDb, useNoiseQuieting: quieting,
+                noiseReferenceDb: quieting
+                    ? NoiseReferenceDb(channelCutoffHz, deviationHz, outputSampleRate) - NoiseReferenceMarginDb
+                    : null);
+        }
         _channelizer = new Channelizer(
             inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz);
 
-        // Pre-allocate audio buffer (generous size for typical IQ chunk of 65536 bytes)
+        // Pre-allocate audio buffers (generous size for typical IQ chunk of 65536 bytes)
         _audioBuffer = new byte[_channelizer.MaxOutputBytes(65536 * 2)];
+        _powerBuffer = new float[_audioBuffer.Length / 2];
+        _filteredBuffer = new byte[_audioBuffer.Length];
+        _gatedBuffer = new byte[_audioBuffer.Length];
     }
 
     /// <summary>
@@ -180,9 +231,15 @@ public class ChannelPipeline : IDisposable
         // Ensure buffer is large enough
         int maxOut = _channelizer.MaxOutputBytes(length);
         if (_audioBuffer.Length < maxOut)
+        {
             _audioBuffer = new byte[maxOut];
+            _powerBuffer = new float[maxOut / 2];
+            _filteredBuffer = new byte[maxOut];
+            _gatedBuffer = new byte[maxOut];
+        }
 
-        _pendingAudioBytes = _channelizer.ProcessIQ(iq, length, _audioBuffer);
+        _pendingAudioBytes = _channelizer.ProcessIQ(
+            iq, length, _audioBuffer, _squelch != null ? _powerBuffer : null);
     }
 
     /// <summary>
@@ -210,44 +267,68 @@ public class ChannelPipeline : IDisposable
             // OnActivity). dsd-fme keeps emitting audio between calls, so without an
             // idle reset here the channel would read "active" forever. This runs on
             // every IQ chunk, so it fires even when the decoder has gone quiet.
-            if (_isActive && (DateTime.UtcNow - _lastActivityTime).TotalSeconds > DigitalHangSeconds)
+            bool ended = false;
+            lock (_activityLock)
             {
-                _isActive = false;
-                OnActivityEnded?.Invoke(_channel);
+                if (_isActive && (DateTime.UtcNow - _lastActivityTime).TotalSeconds > DigitalHangSeconds)
+                {
+                    _isActive = false;
+                    ended = true;
+                }
             }
+            if (ended) OnActivityEnded?.Invoke(_channel);
         }
         else
         {
-            // Analog mode: channelizer output IS the audio.
-            // Use pre-demod IQ power for squelch (post-demod FM noise is always loud).
-            double powerDb = _channelizer.SignalPowerDb;
-            _noiseFloorDb ??= powerDb;
-            bool hasSignal = powerDb - _noiseFloorDb.Value > _squelchDb;
-            _noiseFloorDb += (hasSignal ? NoiseFloorAttackActive : NoiseFloorAttackQuiet)
-                             * (powerDb - _noiseFloorDb.Value);
+            // Analog mode: channelizer output IS the audio, once it has been through the voice
+            // filter. Filter every chunk, squelched or not, so the filter state stays continuous.
+            // The squelch measures the raw discriminator (it needs the noise the filter removes).
+            var squelch = _squelch!;
+            squelch.Monitor = DateTime.UtcNow < MonitorUntil;
+            Buffer.BlockCopy(_audioBuffer, 0, _filteredBuffer, 0, audioBytes);
+            _audioFilter?.Process(_filteredBuffer, audioBytes);
+            bool audible = squelch.Process(
+                _powerBuffer, _audioBuffer, _filteredBuffer, _gatedBuffer, audioBytes / 2);
 
-            if (hasSignal)
+            if (squelch.IsOpen)
             {
+                _lastSquelchOpen = DateTime.UtcNow;
                 if (!_isActive)
                 {
                     _isActive = true;
                     OnActivity?.Invoke(_channel, null, null, null);
                 }
                 _lastActivityTime = DateTime.UtcNow;
-
-                // Emit audio only when carrier is present (squelch gate)
-                var chunk = new byte[audioBytes];
-                Buffer.BlockCopy(_audioBuffer, 0, chunk, 0, audioBytes);
-                OnAudio?.Invoke(_channel, chunk);
-
-                // Feed the same carrier audio to this channel's MDC1200 decoder so a
-                // PTT/emergency burst is attributed to this channel.
-                _mdc?.ProcessAudio(chunk);
             }
             else if (_isActive && (DateTime.UtcNow - _lastActivityTime).TotalSeconds > 2.0)
             {
                 _isActive = false;
                 OnActivityEnded?.Invoke(_channel);
+            }
+
+            // The squelch's output lags its decision by its delay line, so emit whenever the
+            // delayed audio is audible rather than when the decision is open: that is what
+            // lets the tail of a transmission out while the noise burst after it stays muted.
+            if (audible)
+            {
+                var chunk = new byte[audioBytes];
+                Buffer.BlockCopy(_gatedBuffer, 0, chunk, 0, audioBytes);
+
+                // Audio still inside the delay line from an open squelch is a real transmission;
+                // anything else got through only because monitor holds the squelch open.
+                double sinceOpenMs = (DateTime.UtcNow - _lastSquelchOpen).TotalMilliseconds;
+                bool carrier = squelch.IsOpen || sinceOpenMs <= SquelchDelayMs(squelch) + 50;
+                if (!carrier)
+                {
+                    OnMonitorAudio?.Invoke(_channel, chunk);
+                    return;
+                }
+
+                OnAudio?.Invoke(_channel, chunk);
+
+                // Feed the same carrier audio to this channel's MDC1200 decoder so a
+                // PTT/emergency burst is attributed to this channel.
+                _mdc?.ProcessAudio(chunk);
             }
         }
     }
@@ -296,18 +377,84 @@ public class ChannelPipeline : IDisposable
     /// failed outright at 1944 Hz — no call LC, no color code, garbled voice. 5 kHz sits in the
     /// clean range and is what FastScan used before the narrow scaling was introduced.
     ///
-    /// Analog FM is deliberately left at 12.5 kHz / 5 kHz rather than assuming a narrowbanded
-    /// system — over-narrowing a 25 kHz channel would clip the audio, which is a worse failure
-    /// than passing extra noise. Anything unrecognised gets no channel filter, preserving the
-    /// pre-2026 behaviour.
+    /// Analog FM is sized from the channel's <paramref name="bandwidth"/>: a narrowband channel
+    /// (2.5 kHz deviation, ~11 kHz Carson bandwidth) gets a 6.5 kHz cutoff, a wideband one
+    /// (5 kHz, ~16 kHz) gets 9 kHz. Both leave about 1 kHz of margin for crystal error. The
+    /// scale reference is twice the nominal deviation, so over-deviated audio has 6 dB of
+    /// headroom in the discriminator instead of clipping there; <see cref="AnalogAudioGain"/>
+    /// restores the level after the audio filter. The old 12.5 kHz cutoff for every FM channel
+    /// let roughly twice the noise bandwidth and part of the adjacent channel through.
+    /// Anything unrecognised gets no channel filter, preserving the pre-2026 behaviour.
     /// </summary>
-    internal static (double CutoffHz, double DeviationHz) FilterProfile(string? mode) =>
+    internal static (double CutoffHz, double DeviationHz) FilterProfile(string? mode, string? bandwidth = null) =>
         mode?.ToUpperInvariant() switch
         {
             "P25" or "DMR" => (6250, DigitalScaleReferenceHz),
-            "NFM" or "FM" => (12500, 5000),
+            "NFM" or "FM" => IsWideband(mode, bandwidth) ? (9000, 2 * 5000) : (6500, 2 * 2500),
             "AM" => (5000, 5000),
             _ => (0, 5000),
+        };
+
+    /// <summary>
+    /// Whether an analog FM channel is 25 kHz wideband. An explicit bandwidth wins; otherwise
+    /// NFM means narrow and plain FM means wide.
+    /// </summary>
+    internal static bool IsWideband(string? mode, string? bandwidth) =>
+        bandwidth?.Trim().ToLowerInvariant() switch
+        {
+            "wide" => true,
+            "narrow" => false,
+            _ => string.Equals(mode, "FM", StringComparison.OrdinalIgnoreCase),
+        };
+
+    /// <summary>
+    /// The calibrated reference is lowered by this much. Too low only understates quieting
+    /// until the first noise block corrects it; too high would make plain noise look quieted.
+    /// </summary>
+    private const double NoiseReferenceMarginDb = 2.0;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(double, double, int), double> NoiseReferenceCache = new();
+
+    /// <summary>
+    /// The FM discriminator's HF noise level with no carrier, for a channel profile. An FM
+    /// discriminator fed pure noise outputs the noise's phase, whose statistics don't depend on
+    /// the noise power — so this is a property of the channel filter and scaling alone, and
+    /// can be found by simulating it once rather than by waiting for the channel to go quiet.
+    /// </summary>
+    internal static double NoiseReferenceDb(double cutoffHz, double deviationHz, int sampleRate) =>
+        NoiseReferenceCache.GetOrAdd((cutoffHz, deviationHz, sampleRate), key =>
+        {
+            // The channel filter runs at the output rate and sets the noise bandwidth, so a
+            // channelizer with no decimation reproduces the discriminator's view of noise.
+            var ch = new Channelizer(key.Item3, key.Item3, 0, false, key.Item1, key.Item2);
+            var rng = new Random(12345);
+            var iq = new byte[key.Item3 / 2 * 2]; // 0.5 s of complex samples
+            for (int i = 0; i < iq.Length; i += 2)
+            {
+                double u1 = 1.0 - rng.NextDouble(), u2 = rng.NextDouble();
+                double r = 20.0 * Math.Sqrt(-2 * Math.Log(u1));
+                iq[i] = (byte)Math.Clamp(Math.Round(127.5 + r * Math.Cos(2 * Math.PI * u2)), 0, 255);
+                iq[i + 1] = (byte)Math.Clamp(Math.Round(127.5 + r * Math.Sin(2 * Math.PI * u2)), 0, 255);
+            }
+            var pcm = new byte[ch.MaxOutputBytes(iq.Length)];
+            int n = ch.ProcessIQ(iq, iq.Length, pcm);
+            // Skip the filters' start-up transient.
+            return AnalogSquelch.DiscriminatorNoiseDb(pcm.AsSpan(0, n), key.Item3, skipSamples: key.Item3 / 20);
+        });
+
+    /// <summary>Make-up gain after the analog audio filter; undoes the 2x headroom in <see cref="FilterProfile"/>.</summary>
+    internal const double AnalogAudioGain = 2.0;
+
+    /// <summary>
+    /// The voice audio filter for an analog mode, or null for modes whose output must stay raw
+    /// (digital, which feeds dsd-fme) or that have no voice profile.
+    /// </summary>
+    internal static AnalogAudioFilter? CreateAudioFilter(string? mode, int sampleRate) =>
+        mode?.ToUpperInvariant() switch
+        {
+            "NFM" or "FM" => new AnalogAudioFilter(sampleRate, AnalogAudioFilter.NfmDeemphasisSeconds, AnalogAudioGain),
+            "AM" => new AnalogAudioFilter(sampleRate, deemphasisSeconds: 0),
+            _ => null,
         };
 
     /// <summary>Discriminator scale reference for digital modes; see <see cref="FilterProfile"/>.</summary>
@@ -321,7 +468,8 @@ public class ChannelPipeline : IDisposable
 
     private void StartDecoderProcess(CancellationToken token)
     {
-        _decoder = _decoderFactory.GetDecoder(_channel.Mode);
+        _decoder = (_decoderFactory ?? throw new InvalidOperationException(
+            $"A digital channel ({_channel.Mode}) needs a decoder factory")).GetDecoder(_channel.Mode);
 
         // Set InputSource to "cat -" so the decoder reads from stdin instead of rtl_fm.
         // This enables us to feed channelized audio via FeedInput().
@@ -335,8 +483,11 @@ public class ChannelPipeline : IDisposable
             // filler between calls, which must not keep the channel "active".
             if (HasVoiceSignal(chunk))
             {
-                _isActive = true;
-                _lastActivityTime = DateTime.UtcNow;
+                lock (_activityLock)
+                {
+                    _isActive = true;
+                    _lastActivityTime = DateTime.UtcNow;
+                }
             }
 
             OnAudio?.Invoke(_channel, chunk);
@@ -346,8 +497,11 @@ public class ChannelPipeline : IDisposable
         {
             if (_disposed) return;
 
-            _isActive = true;
-            _lastActivityTime = DateTime.UtcNow;
+            lock (_activityLock)
+            {
+                _isActive = true;
+                _lastActivityTime = DateTime.UtcNow;
+            }
             OnActivity?.Invoke(_channel, src, tgt, tone);
         };
 

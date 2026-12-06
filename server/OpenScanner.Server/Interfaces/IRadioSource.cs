@@ -51,6 +51,14 @@ public interface IRadioSource
     void SetSquelch(double db);
 
     /// <summary>
+    /// Holds the squelch open on an analog channel for <paramref name="duration"/>, so it can be
+    /// heard even with no signal strong enough to open it (zero ends monitoring). The audio goes
+    /// to the live stream only. Returns false when no SDR is receiving that channel: in hop mode,
+    /// hold the channel first.
+    /// </summary>
+    bool Monitor(double frequency, TimeSpan duration);
+
+    /// <summary>
     /// Sets the RTL-SDR tuner gain, in dB. A value of 0 selects the tuner's automatic gain (AGC).
     /// The setting is persisted and applied to subsequent captures.
     /// </summary>

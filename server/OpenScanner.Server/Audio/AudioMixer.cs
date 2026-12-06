@@ -1,42 +1,108 @@
+using System.Diagnostics;
+
 namespace OpenScanner.Server.Audio;
 
 /// <summary>
 /// Mixes live channel audio from every SDR into one stereo stream.
 ///
 /// <para>Each open channel has a jitter queue of mono samples. Every
-/// <see cref="MixIntervalMs"/> the mixer pulls an equal-length block from each queue, pans it,
-/// sums the blocks sample-aligned into one interleaved stereo buffer and emits it. Overlapping
-/// transmissions play at the same time, even when different dongles hear them.</para>
+/// <see cref="MixIntervalMs"/> the mixer pulls an equal-length block from each playing queue,
+/// pans it, sums the blocks sample-aligned into one interleaved stereo buffer and emits it.
+/// Overlapping transmissions play at the same time, even when different dongles hear them.</para>
 ///
 /// <para>Fast-scanned channels are spread left to right by frequency, so each keeps a fixed
 /// place in the stereo field. The layout only changes when the channel plan does. A channel
 /// outside the layout (one a hopping SDR has locked on to) plays centred at full level, exactly
 /// as the mono stream did before audio was mixed.</para>
+///
+/// <para><b>Jitter.</b> Channel audio arrives in bursts: one channelizer chunk per USB read,
+/// decoder flushes of up to 40 ms. The mix clock is the host's, not the SDR's. Mixing whatever
+/// happened to be queued and zero-filling the rest of the block put a few milliseconds of
+/// silence into the middle of calls many times a second, which sounded like crackle. Instead:
+/// <list type="bullet">
+/// <item>a channel waits for <see cref="PrebufferMs"/> of audio before it starts playing;</item>
+/// <item>if it runs dry mid-call it goes back to buffering (one clean pause, then a fresh cushion)
+/// rather than having its blocks padded with zeros;</item>
+/// <item>once its producer has been quiet for <see cref="EndGapMs"/>, the call is over and what's
+/// left is played out, padded to a whole block;</item>
+/// <item>a queue that stays above <see cref="HighWaterMs"/> (the producer's clock running
+/// fast) sheds a few samples per block, spread out, rather than letting latency grow until a
+/// hard trim.</item>
+/// </list></para>
+///
+/// <para>The mix runs on its own thread against a <see cref="Stopwatch"/> deadline, so blocks
+/// can't overlap or reorder the way timer callbacks could when one ran long.</para>
 /// </summary>
 public sealed class AudioMixer : IDisposable
 {
     /// <summary>Mix period.</summary>
     public const int MixIntervalMs = 20;
 
+    /// <summary>Audio a channel buffers before it starts (or resumes) playing.</summary>
+    public const int PrebufferMs = 40;
+
+    /// <summary>A producer quiet for this long has finished its transmission.</summary>
+    public const int EndGapMs = 60;
+
+    /// <summary>Above this backlog a channel sheds samples gradually to keep latency bounded.</summary>
+    public const int HighWaterMs = 200;
+
     private const int SampleRate = 48000;
     private const int MixBlockSamples = SampleRate * MixIntervalMs / 1000; // 960 samples
-    private const int MaxQueueSamples = SampleRate / 2; // ~500 ms backlog cap to bound latency
+    private const int PrebufferSamples = SampleRate * PrebufferMs / 1000;
+    private const int HighWaterSamples = SampleRate * HighWaterMs / 1000;
+    private const int MaxQueueSamples = SampleRate / 2; // ~500 ms hard cap
+    /// <summary>Most samples shed per block when over the high-water mark (about 1%).</summary>
+    private const int MaxShedPerBlock = 10;
 
     private static readonly (double Left, double Right) Centre = (1.0, 1.0);
 
+    private sealed class ChannelQueue
+    {
+        public readonly short[] Ring = new short[MaxQueueSamples];
+        public int Read;
+        public int Count;
+        public bool Playing;
+        public long LastEnqueueMs;
+
+        public void Push(short s)
+        {
+            if (Count == Ring.Length) { Read = (Read + 1) % Ring.Length; Count--; }
+            Ring[(Read + Count) % Ring.Length] = s;
+            Count++;
+        }
+
+        public short Pop()
+        {
+            short s = Ring[Read];
+            Read = (Read + 1) % Ring.Length;
+            Count--;
+            return s;
+        }
+    }
+
     private readonly object _lock = new();
-    private readonly Dictionary<double, Queue<short>> _queues = new();
+    private readonly Dictionary<double, ChannelQueue> _queues = new();
     private Dictionary<double, (double Left, double Right)> _pans = new();
-    private readonly Timer _timer;
-    private bool _running;
+    private readonly Func<long> _nowMs;
+    private readonly bool _runClock;
+
+    private Thread? _thread;
+    private readonly ManualResetEventSlim _wake = new(false);
+    private volatile bool _disposed;
 
     /// <summary>Raised with each mixed block of 48 kHz interleaved stereo.</summary>
     public event Action<AudioChunk>? OnAudio;
 
     /// <summary>Initializes a new instance of the <see cref="AudioMixer"/> class.</summary>
-    public AudioMixer()
+    public AudioMixer() : this(null, runClock: true) { }
+
+    /// <summary>Test seam: a fake clock, and no mixing thread (the test calls <see cref="Tick"/>).</summary>
+    internal AudioMixer(Func<long>? nowMs, bool runClock)
     {
-        _timer = new Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
+        var sw = Stopwatch.StartNew();
+        _nowMs = nowMs ?? (() => sw.ElapsedMilliseconds);
+        _runClock = runClock;
     }
 
     /// <summary>
@@ -66,27 +132,26 @@ public sealed class AudioMixer : IDisposable
     {
         lock (_lock)
         {
-            _queues.TryAdd(frequency, new Queue<short>());
-            if (!_running)
+            _queues.TryAdd(frequency, new ChannelQueue());
+            if (_runClock && !_disposed && _thread == null)
             {
-                _running = true;
-                _timer.Change(MixIntervalMs, MixIntervalMs);
+                _thread = new Thread(RunClock) { IsBackground = true, Name = "AudioMixer", Priority = ThreadPriority.AboveNormal };
+                _thread.Start();
             }
         }
+        _wake.Set();
     }
 
     /// <summary>Closes a channel's queue, discarding anything still buffered.</summary>
     public void Close(double frequency)
     {
-        lock (_lock)
-        {
-            _queues.Remove(frequency);
-            if (_queues.Count == 0 && _running)
-            {
-                _running = false;
-                _timer.Change(Timeout.Infinite, Timeout.Infinite);
-            }
-        }
+        lock (_lock) _queues.Remove(frequency);
+    }
+
+    /// <summary>Samples queued for a channel (0 if not open). For tests and diagnostics.</summary>
+    internal int QueuedSamples(double frequency)
+    {
+        lock (_lock) return _queues.TryGetValue(frequency, out var q) ? q.Count : 0;
     }
 
     /// <summary>Whether a channel's queue is open.</summary>
@@ -97,7 +162,7 @@ public sealed class AudioMixer : IDisposable
 
     /// <summary>
     /// Queues 16-bit little-endian mono samples for a channel. Ignored unless the channel is
-    /// open. If the channel has run ahead of the mix, its oldest samples are dropped.
+    /// open. Past the hard cap, the oldest samples are dropped.
     /// </summary>
     public void Enqueue(double frequency, byte[] audio)
     {
@@ -106,37 +171,63 @@ public sealed class AudioMixer : IDisposable
         {
             if (!_queues.TryGetValue(frequency, out var queue)) return;
             for (int i = 0; i < samples; i++)
-                queue.Enqueue((short)(audio[i * 2] | (audio[i * 2 + 1] << 8)));
-            while (queue.Count > MaxQueueSamples)
-                queue.Dequeue();
+                queue.Push((short)(audio[i * 2] | (audio[i * 2 + 1] << 8)));
+            queue.LastEnqueueMs = _nowMs();
         }
+        _wake.Set();
     }
 
     /// <summary>
-    /// Mixes one block. Called by the timer, and directly by tests. Channels with no buffered
-    /// audio contribute silence; if none had any, nothing is emitted, so the stream only flows
-    /// while something is on air.
+    /// Mixes one block. Called by the mixing thread, and directly by tests. Only playing
+    /// channels contribute; if none do, nothing is emitted, so the stream only flows while
+    /// something is on air.
     /// </summary>
     public void Tick()
     {
         var left = new int[MixBlockSamples];
         var right = new int[MixBlockSamples];
         bool anyAudio = false;
+        long now = _nowMs();
 
         lock (_lock)
         {
             foreach (var (freq, queue) in _queues)
             {
-                if (queue.Count == 0) continue;
+                if (queue.Count == 0) { queue.Playing = false; continue; }
+
+                bool producerDone = now - queue.LastEnqueueMs >= EndGapMs;
+                if (!queue.Playing)
+                {
+                    // Start once there's a cushion, or when the transmission has ended and
+                    // what's queued is all there will be.
+                    if (queue.Count < PrebufferSamples && !producerDone) continue;
+                    queue.Playing = true;
+                }
+                else if (queue.Count < MixBlockSamples && !producerDone)
+                {
+                    // Ran dry mid-transmission: pause and rebuild the cushion rather than
+                    // splicing silence into this block.
+                    queue.Playing = false;
+                    continue;
+                }
+
                 var gains = _pans.TryGetValue(freq, out var g) ? g : Centre;
+                int shed = queue.Count > HighWaterSamples
+                    ? Math.Min(MaxShedPerBlock, queue.Count - HighWaterSamples)
+                    : 0;
+                int shedEvery = shed > 0 ? MixBlockSamples / shed : int.MaxValue;
 
                 int count = Math.Min(queue.Count, MixBlockSamples);
                 for (int i = 0; i < count; i++)
                 {
-                    short sample = queue.Dequeue();
+                    // Drop a sample at evenly spaced points: a 1% speed-up nobody can hear,
+                    // instead of a jump.
+                    if (shed > 0 && i % shedEvery == shedEvery - 1 && queue.Count > count - i) { queue.Pop(); shed--; }
+                    short sample = queue.Pop();
                     left[i] += (int)(sample * gains.Left);
                     right[i] += (int)(sample * gains.Right);
                 }
+                if (queue.Count == 0) queue.Playing = false;
                 anyAudio = true;
             }
         }
@@ -158,6 +249,51 @@ public sealed class AudioMixer : IDisposable
         OnAudio?.Invoke(AudioChunk.Stereo48k(stereo));
     }
 
+    /// <summary>
+    /// The mixing clock: one <see cref="Tick"/> per interval against an absolute deadline, so
+    /// timing errors don't accumulate. Sleeps while nothing is queued.
+    /// </summary>
+    private void RunClock()
+    {
+        var sw = Stopwatch.StartNew();
+        long next = sw.ElapsedMilliseconds;
+        while (!_disposed)
+        {
+            if (!HasQueuedAudio())
+            {
+                _wake.Reset();
+                if (!HasQueuedAudio()) _wake.Wait(1000);
+                if (_disposed) break;
+                next = sw.ElapsedMilliseconds;
+            }
+
+            long wait = next - sw.ElapsedMilliseconds;
+            if (wait > 0) Thread.Sleep((int)wait);
+
+            try { Tick(); }
+            catch (Exception) { /* a faulty listener must not stop the clock */ }
+
+            next += MixIntervalMs;
+            // After a stall (GC, suspended VM), resume from now rather than bursting to catch up.
+            if (sw.ElapsedMilliseconds - next > 5 * MixIntervalMs) next = sw.ElapsedMilliseconds;
+        }
+    }
+
+    private bool HasQueuedAudio()
+    {
+        lock (_lock)
+        {
+            foreach (var q in _queues.Values) if (q.Count > 0) return true;
+            return false;
+        }
+    }
+
     /// <inheritdoc />
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _wake.Set();
+        _thread?.Join(500);
+        // _wake is deliberately not disposed: a producer may still Set it after this returns.
+    }
 }

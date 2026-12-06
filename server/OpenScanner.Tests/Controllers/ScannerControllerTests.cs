@@ -164,6 +164,35 @@ public class ScannerControllerTests
     }
 
     [Fact]
+    public void Monitor_DefaultsToFiveSeconds()
+    {
+        _radioMock.Setup(r => r.Monitor(155.5, It.IsAny<TimeSpan>())).Returns(true);
+
+        Assert.IsType<OkObjectResult>(_controller.Monitor(new MonitorRequest(155.5)));
+        _radioMock.Verify(r => r.Monitor(155.5, TimeSpan.FromSeconds(5)), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(-3, 0)]
+    [InlineData(0, 0)]      // stop
+    [InlineData(600, 60)]   // capped
+    public void Monitor_ClampsDuration(double requested, double expected)
+    {
+        _radioMock.Setup(r => r.Monitor(It.IsAny<double>(), It.IsAny<TimeSpan>())).Returns(true);
+
+        _controller.Monitor(new MonitorRequest(155.5, requested));
+        _radioMock.Verify(r => r.Monitor(155.5, TimeSpan.FromSeconds(expected)), Times.Once);
+    }
+
+    [Fact]
+    public void Monitor_ChannelNotReceived_IsConflict()
+    {
+        _radioMock.Setup(r => r.Monitor(It.IsAny<double>(), It.IsAny<TimeSpan>())).Returns(false);
+
+        Assert.IsType<ConflictObjectResult>(_controller.Monitor(new MonitorRequest(155.5)));
+    }
+
+    [Fact]
     public void AddAvoid_CallsRadioAvoidFrequency()
     {
         var result = _controller.AddAvoid(new AvoidRequest(155.5, 15)) as AcceptedResult;
