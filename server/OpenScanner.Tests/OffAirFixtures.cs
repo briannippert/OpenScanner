@@ -19,6 +19,16 @@ internal static class OffAirFixtures
     public const string P25 = "p25_nac113_tg1";
     public const string Dmr = "dmr_simplex_ts1_cc9_tg763901";
 
+    public const string DmrEncrypted = "dmr_simplex_aes256_kid2";
+
+    /// <summary>
+    /// The AES-256 key <see cref="DmrEncrypted"/> was transmitted with. It was made for this test
+    /// and published with it, so it protects nothing: never load it into a radio in real use.
+    /// </summary>
+    public const string DmrEncryptedKey = "370BF1D4C8F4FBBB4D552615A4567A7A5A72DE2246A65B834B9AD042DDB7FA5C";
+    public const int DmrEncryptedKeyId = 2;
+    public const int DmrEncryptedSourceId = 7654321;
+
     public const int SourceId = 12345678;
     public const int P25Talkgroup = 1;
     public const int DmrTalkgroup = 763901;
