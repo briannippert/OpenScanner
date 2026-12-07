@@ -2,11 +2,11 @@
 
 [OpenScanner.AIServer](https://github.com/briannippert/OpenScanner.AIServer) is a companion server that runs OpenScanner's heavy AI work on a more powerful machine, such as a desktop with a GPU, instead of on the Raspberry Pi. It provides:
 
-- **Transcription**: Whisper speech-to-text, with models kept loaded in memory so clips are transcribed quickly and several at once.
-- **AI call analysis**: a local LLM (through [Ollama](https://ollama.com)) reads each transcript for the call type, service, status and a one-line summary. This is what fills the [call map](map.md).
+- **Transcription**: Whisper speech-to-text, with models kept loaded in memory so clips are transcribed quickly and several at once. OpenScanner sends each channel's name, radio aliases and common street names as a hint, which helps Whisper spell them correctly.
+- **AI call analysis**: a local LLM (through [Ollama](https://ollama.com)) reads each transcript for the call type, service, status and a one-line summary. This is what fills the [call map](map.md) and the [daily report](daily-report.md).
 - **Location lookup**: addresses, intersections and businesses mentioned in a call are placed on the map using the US Census and OpenStreetMap geocoders.
 
-It is optional. Without it, OpenScanner transcribes on the device and the call map is unavailable.
+It is optional. Without it, OpenScanner transcribes on the device and the call map and daily report are unavailable.
 
 !!! note "Formerly OpenScanner.WhisperServer"
     The AI server used to be called OpenScanner.WhisperServer. Rerunning its installer migrates an existing install.

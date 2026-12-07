@@ -17,7 +17,7 @@ From then on, every transcript is analyzed shortly after it is transcribed. Rout
 
 ### Analyzing older calls
 
-Calls transcribed before you turned the feature on are not on the map yet. Under the switch, **Analyze history → Start** works through them at low priority, pausing whenever live calls need analyzing. You can stop it at any time and start it again later; it carries on where it left off.
+Calls transcribed before you turned the feature on are not on the map yet. Under the switch, next to **Analyze history**, choose how far back to go, from **Last day** (the default) to **All history**, and click **Start**. It works through them at low priority, pausing whenever live calls need analyzing. You can stop it at any time and start it again later; it carries on where it left off.
 
 ## Using the map
 
@@ -47,6 +47,10 @@ Click a marker, or a call in the list, to see its summary, address, channel and 
 Dispatch, en route and on-scene traffic about the same call are grouped into one incident, so the same address doesn't fill up with dots. Calls are grouped when they come from the same service (police, or fire/EMS), are within about 100 m of each other, and are no more than 15 minutes apart. A police call and a fire call at the same address stay separate, so you see both.
 
 The marker and list row show the latest status, and a **N calls** badge counts the calls in the incident. Select the incident in the list to see each call with its own play button. The heat map counts incidents, not individual transmissions.
+
+Once an incident has two or more calls and 30 seconds pass without another, the AI server writes a summary of the whole incident. It appears in the incident's details with a timeline. This needs an AI server version that supports incident summaries.
+
+For a day's incidents as a list, see the [daily report](daily-report.md).
 
 ### When a new call comes in
 

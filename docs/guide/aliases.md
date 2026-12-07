@@ -9,7 +9,11 @@ Open **Radio Aliases** from the header. It lists the IDs OpenScanner has heard i
 - **Source IDs (SRC)** — individual radios.
 - **Talkgroups (TG)** — groups of radios.
 
-Type a display name next to an ID to alias it. The name is then used wherever that ID appears.
+Type a display name next to an ID to alias it. Names are saved per channel, and are used in the log and on the live display for that channel. Clear the name, or click the trash icon, to remove it.
+
+To name an ID that hasn't been heard recently, pick its channel, enter the ID and a name at the top of **Source IDs** or **Talkgroups**, and click **Add**.
+
+Use the search box to find an ID or name across all channels.
 
 If the list is empty, no IDs have been heard yet. They appear after digital transmissions that carry them have been received.
 

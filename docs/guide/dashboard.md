@@ -15,11 +15,15 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 |---|---|
 | <span class="chip chip--ok">SDR READY</span> / <span class="chip chip--error">SDR DISCONNECTED</span> | Whether the RTL-SDR dongle is detected. Hover for the device name. |
 | Clock | Current time. With a GPS fix it shows GPS time and a satellite icon. |
+| GPS | With a GPS receiver: satellites, position, altitude and speed. Hidden on small screens. |
+| **RESUME** | Shown while a channel is held. Click it to go back to scanning. |
 | Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 
 The buttons on the right (collapsed into a menu on phones) open:
 
+- **Search commands** — the [command palette](#command-palette).
+- **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md), each in a new tab. Shown only when AI call analysis is on.
 - **Statistics** — [totals, busiest channels and activity patterns](statistics.md).
 - **Fire Tone Outs** — manage [tone-out alerts](fire-tones.md).
 - **Radio Aliases** — name [radio IDs and talkgroups](aliases.md).
@@ -36,6 +40,7 @@ Every channel gets one row:
 - Name, mode (**P25**, **DMR**, **FM**) and frequency.
 - When it was last heard (`4m`), or **LIVE** while receiving. Hover to see how many calls it had in the last 24 hours.
 - A signal bar.
+- **Monitor** (analog channels only): open the squelch for 5 seconds. See [Monitor](channels.md#monitor).
 - **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
 - **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
 
@@ -45,11 +50,11 @@ A held channel is outlined in amber, and an avoided one is dimmed. The edit butt
 
 The band above the log shows the transmission on the air: channel, frequency, mode, who is talking, the signal level and the live transcript. With several SDRs it also lists any other channels that are live. **Hold** stays on the channel (it becomes **Resume** while held), and **Skip** drops the current transmission and moves on.
 
-It also shows badges: <span class="chip chip--error">! EMERGENCY</span> when a radio signals an emergency, the channel's tone if one is set, and <span class="chip chip--warn">ALERT</span> with the tone set's name when a [fire tone-out](fire-tones.md) is detected.
+It also shows badges: <span class="chip chip--error">! EMERGENCY</span> when a radio signals an emergency, <span class="chip chip--warn">ENCRYPTED</span> with the type and key ID when a call [can't be decrypted](channels.md#calls-without-a-key), the channel's tone if one is set, and <span class="chip chip--warn">ALERT</span> with the tone set's name when a [fire tone-out](fire-tones.md) is detected.
 
 ### Call log
 
-The log has one line per call: time, channel, **SRC → TG**, transcript and duration. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Hover over a row to show its buttons: favorite, play, download and delete. On a touch screen each call takes two lines and the buttons are always shown.
+Each call shows its time, channel, **SRC → TG**, transcript and duration. Long transcripts wrap. With [AI call analysis](map.md#turning-on-ai-call-analysis) on, a call with a summary shows the summary and address instead; click **message** to read the transcript. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Hover over a row to show its buttons: favorite, play, download and delete. On a touch screen each call takes two lines and the buttons are always shown.
 
 Search, **Recent / Favorites / Browse** and the **Tone-outs / Emergencies** filters work as in [History and playback](history.md).
 
@@ -74,14 +79,16 @@ Extra badges appear when relevant:
 
 - The channel's tone, if one is set.
 - <span class="chip chip--error">! EMERGENCY</span> when a radio signals an emergency.
+- <span class="chip chip--warn">ENCRYPTED</span> when a call [can't be decrypted](channels.md#calls-without-a-key).
 - <span class="chip chip--warn">ALERT</span> with the tone set's name when a [fire tone-out](fire-tones.md) is detected.
 
 **SKIP** drops the current transmission and moves on, without changing the channel's settings.
 
 ### Channel Control
 
-Every channel is listed here with two controls:
+Every channel is listed here with these controls:
 
+- **Monitor** (analog channels only) — open the squelch for 5 seconds. See [Monitor](channels.md#monitor).
 - **Hold** — stay on this channel and stop scanning. Press again, or use **Resume** in the header, to go back to scanning.
 - **Avoid** — leave this channel out of the scan until you turn avoid off again.
 
@@ -95,7 +102,9 @@ Press ++ctrl+k++ (++cmd+k++ on a Mac), or click the search icon in the header, a
 
 - Hold a channel, or resume from it, by typing its name.
 - Resume scanning or skip the current transmission.
-- Open channel management, statistics, fire tone-outs, radio aliases, settings, System Debug or the RF debug view.
+- Open channel management, statistics, fire tone-outs, radio aliases, settings, software update, System Debug or the RF debug view.
+- Open the call map or daily report, when AI call analysis is on.
+- Toggle fullscreen.
 
 ## History
 

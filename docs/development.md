@@ -8,6 +8,7 @@ This page is for building OpenScanner from source. To just use it, see [Install]
 |---|---|
 | `server/OpenScanner.Server` | ASP.NET Core backend: SDR control, decoding, recording, transcription, API. |
 | `server/OpenScanner.Tests` | Server tests. |
+| `server/OpenScanner.Bench` | Benchmarks. |
 | `client/` | React + TypeScript web client (Vite, MUI). |
 | `scripts/` | Installer, updater and release packaging. |
 | `docs/` | This site. |
@@ -100,9 +101,15 @@ The server exposes a REST API, documented with Swagger at `/swagger` on any runn
 
 ## Releases
 
-Releases are cut manually: **Actions → Release → Run workflow** on `main`. The workflow builds a self-contained server, the web client and `whisper-cli` for `linux-x64` and `linux-arm64`, and publishes them with `SHA256SUMS` and `install.sh`. Devices pick new releases up from there.
+Releases are cut manually: **Actions → Release → Run workflow** on `main`.
 
-Running the workflow from another branch publishes a **pre-release**, which devices ignore. Install one explicitly with `install.sh --version <tag>` to test it.
+1. **Build**: the workflow builds a self-contained server, the web client and `whisper-cli` for `linux-x64` and `linux-arm64`.
+2. **Beta**: it publishes them with `SHA256SUMS` and `install.sh` as a GitHub pre-release. Devices set to [Beta](updating.md#stable-and-beta) pick it up.
+3. **Stable**: the **Promote to stable** job marks the same release as the latest. Stable devices and the install command then use it. The job waits for approval if the `stable` environment has required reviewers; without them it promotes straight away.
+
+If a newer beta is published while an older one is waiting for approval, the older promotion is cancelled.
+
+Running the workflow from another branch publishes a test build with a `-g<commit>` suffix, which neither stable nor beta devices install. Install one explicitly with `install.sh --version <tag>` to test it.
 
 To build a release tarball locally:
 

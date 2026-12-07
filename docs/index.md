@@ -1,18 +1,21 @@
 # OpenScanner
 
-OpenScanner turns a Raspberry Pi and an RTL-SDR dongle into a web-based digital radio scanner. It scans your channels, decodes P25, DMR and analog FM, records every transmission, transcribes it with Whisper, and shows it all live in your browser.
+OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-based radio scanner. It scans your channels, decodes P25, DMR and analog FM, records every transmission, transcribes it with Whisper, and shows it all live in your browser.
 
 ![The OpenScanner dashboard](assets/screenshot.png){ .screenshot }
 
 ## What it does
 
-- **Scans and decodes** P25 and DMR digital voice and narrowband FM.
+- **Scans and decodes** P25 Phase 1 and DMR digital voice, and analog FM.
+- **[Encrypted P25 and DMR](guide/channels.md#encryption)** with keys you supply, for systems you are authorized to monitor.
+- **[Multiple SDRs](guide/multiple-sdrs.md)**: add dongles to cover more channels at once.
 - **Records and transcribes** every transmission, so you can read back what you missed.
 - **Searchable history** by transcript text, channel or frequency, with one-click playback.
-- **Optional AI server**: offload transcription to a faster machine and put dispatched calls on a live [call map](guide/map.md). See [AI server](guide/ai-server.md).
+- **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
 - **Fire tone-out alerts** when a two-tone page you care about goes out, optionally pushed to your phone.
 - **Live across devices**: holds, avoids and status stay in sync in every open browser.
-- **Updates itself** from the web UI.
+- **Runs on a [Steam Deck](steamdeck.md)** too, with its own handheld layout.
+- **Updates** from the web UI.
 
 ## Where to start
 
@@ -41,7 +44,7 @@ OpenScanner turns a Raspberry Pi and an RTL-SDR dongle into a web-based digital 
 | Part | Recommendation |
 |---|---|
 | **Computer** | Raspberry Pi 5 recommended (Whisper transcription is CPU-heavy). Any 64-bit ARM or x86-64 machine running Raspberry Pi OS, Ubuntu or Debian works. |
-| **Radio** | An RTL2832U-based RTL-SDR dongle, such as the RTL-SDR Blog v3 or v4. |
+| **Radio** | One or more RTL2832U-based RTL-SDR dongles, such as the RTL-SDR Blog v3 or v4. |
 | **Antenna** | One tuned for the bands you listen to, typically 150–800 MHz for public safety. |
 | **GPS** *(optional)* | Any USB GPS receiver that works with `gpsd`. |
 | **AI server** *(optional)* | A Linux machine, ideally with an NVIDIA GPU, running [OpenScanner.AIServer](guide/ai-server.md) for faster transcription and the call map. |

@@ -12,7 +12,7 @@ Configure it under **Settings → Transcription**.
 | **Remote server** | Send audio to an [OpenScanner AI server](ai-server.md) at a **Server URL** you provide. Use this to take the load off a slower device. |
 
 !!! tip "AI call analysis"
-    An [AI server](ai-server.md) can also analyze each transcript for the call type, a summary and the incident location, and put calls on the [call map](map.md). The **AI call analysis** switch appears under the Server URL only when the server supports it.
+    An [AI server](ai-server.md) can also analyze each transcript for the call type, a summary and the incident location, and use them for the [call map](map.md) and [daily report](daily-report.md). The **AI call analysis** switch appears under the Server URL only when the server supports it.
 
 ## Model
 

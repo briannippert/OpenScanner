@@ -132,7 +132,7 @@ done and republishes both apps.
 
 ## Troubleshooting
 
-- **"No SDR connected" in the top bar.** Run `host-setup.sh` and replug the dongle. Check
+- **"No SDR connected" in the top bar.** Run `scripts/steamdeck/finish-setup.sh --skip-steam` and replug the dongle. Check
   `lsusb | grep -i rtl` on the host, then `rtl_test -t` inside the box.
 - **Transcription is slow.** Use a smaller Whisper model (`--whisper-model base.en`). The Vulkan build
   runs on the GPU. If Vulkan isn't available it falls back to the CPU, so check
