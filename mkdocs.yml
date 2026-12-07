@@ -1,5 +1,5 @@
 site_name: OpenScanner
-site_description: Help and user guide for OpenScanner, a web-based digital radio scanner for the Raspberry Pi.
+site_description: Help and user guide for OpenScanner, a web-based P25, DMR and analog FM radio scanner for the Raspberry Pi.
 site_url: https://briannippert.github.io/OpenScanner/
 repo_url: https://github.com/briannippert/OpenScanner
 repo_name: briannippert/OpenScanner
@@ -70,6 +70,7 @@ nav:
       - History and playback: guide/history.md
       - Statistics: guide/statistics.md
       - Call map: guide/map.md
+      - Daily report: guide/daily-report.md
       - Transcription: guide/transcription.md
       - AI server: guide/ai-server.md
       - Fire tone-outs: guide/fire-tones.md

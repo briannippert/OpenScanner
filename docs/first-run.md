@@ -13,7 +13,7 @@ Plug in the RTL-SDR dongle and open the web UI. The header shows the radio's sta
 
 A new install has no channels, so there is nothing to scan yet.
 
-1. In the **Channel Control** panel, click the edit (pencil) button to open **Manage Channels**.
+1. In the **Channels** panel (**Channel Control** in the Classic layout), click the edit (pencil) button to open **Manage Channels**.
 2. Add a channel and fill in at least:
     - **Name** — what you want to see on screen, e.g. `County Fire Dispatch`.
     - **Frequency (MHz)** — e.g. `154.4300`.
@@ -27,11 +27,11 @@ Scanning starts as soon as there is a channel. See [Channels](guide/channels.md)
 
 ## 3. Listen
 
-When a transmission comes in, the scanner stops on that channel, the main display shows its name and frequency, and audio plays in your browser. Use the volume control in the header.
+When a transmission comes in, the scanner stops on that channel, the dashboard shows its name and frequency, and audio plays in your browser. Use the volume control in the header.
 
 Browsers block audio until you interact with a page, so click anywhere in the UI once after loading it.
 
-Every transmission also appears in the history on the right, with a transcript shortly afterwards.
+Every transmission also appears in the call log, with a transcript shortly afterwards.
 
 ## 4. Tune it up
 

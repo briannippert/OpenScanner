@@ -1,6 +1,6 @@
 # History and playback
 
-Every transmission is recorded and listed in the history panel, with its channel, time, radio IDs where the system provides them, and a transcript once [transcription](transcription.md) finishes.
+Transmissions are recorded and listed in the history panel, with its channel, time, radio IDs where the system provides them, and a transcript once [transcription](transcription.md) finishes. Analog clips that are only static or shorter than 0.4 seconds are dropped, and encrypted calls without a key aren't recorded.
 
 ## Views
 
@@ -10,7 +10,7 @@ Every transmission is recorded and listed in the history panel, with its channel
 | **Favorites** | Recordings you have starred. |
 | **Browse** | Everything, organised as Year → Month → Day → Channel. |
 
-In **Recent** and **Favorites** you can filter to **Tone-outs** to see only transmissions that followed a [fire tone-out](fire-tones.md).
+In **Recent** and **Favorites** you can filter to **Tone-outs** to see only transmissions that followed a [fire tone-out](fire-tones.md), or to **Emergencies** to see only those where a radio signaled an emergency.
 
 ## Search
 

@@ -1,6 +1,6 @@
 # Channels
 
-A channel is one frequency for the scanner to listen on. Open **Manage Channels** from the edit button in the **Channel Control** panel, or from the [command palette](dashboard.md#command-palette).
+A channel is one frequency for the scanner to listen on. Open **Manage Channels** from the edit button in the channel panel on the dashboard, or from the [command palette](dashboard.md#command-palette).
 
 ## Channel fields
 
@@ -10,7 +10,8 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Frequency (MHz)** | The channel frequency, e.g. `154.4300`. |
 | **Description** | Optional note shown under the name in lists. |
 | **Mode** | How to decode the channel. See below. |
-| **Tone** | Optional squelch tone for the channel, e.g. `100.0`. |
+| **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. It doesn't affect squelch: the channel opens for any signal, whatever its tone. |
+| **Bandwidth** | NFM only. See [Analog options](#analog-options). |
 | **License** | Optional reference, such as the FCC callsign. |
 | **Tag** | Optional label, such as `Fire` or `EMS`. |
 | **Encryption keys** | P25 and DMR only. See [Encryption](#encryption). |
@@ -32,7 +33,16 @@ See [Multiple SDRs](multiple-sdrs.md).
 |---|---|
 | **P25 (Digital)** | P25 Phase 1 digital voice, common for public safety. |
 | **DMR (Digital)** | DMR digital voice. Adds the fields below. |
-| **NFM (Analog)** | Conventional narrowband FM. Shown as **ANALOG** on the display. |
+| **NFM (Analog)** | Conventional analog FM, narrow or wide. Shown as **ANALOG** on the display. |
+
+### Analog options
+
+**Bandwidth** sets how wide a signal the channel expects:
+
+- **Narrow: 12.5 kHz** is the default, and is right for most systems since 2013.
+- **Wide: 25 kHz** is for older systems. Try it if voices sound distorted on narrow.
+
+Squelch is automatic. To listen to a channel whose signal is too weak to open it, use [Monitor](#monitor).
 
 ### DMR options
 
@@ -94,6 +104,12 @@ When a call is encrypted and the channel has no matching key, the scanner shows 
 - **Hold** keeps the scanner on one channel until you resume.
 - **Avoid** removes a channel from the scan until you clear it. It is the same switch as **Avoid Channel** in the editor.
 - **Skip** drops only the transmission you are hearing now.
+
+## Monitor
+
+**Monitor** opens an analog channel's squelch for 5 seconds, so you can hear what is there even when the signal is too weak to open it. Press it again to stop early. Monitored audio is live only and is never recorded.
+
+The button is next to **Hold** on each analog channel: an ear icon in the Ops layout, **MON** in Classic. If the dongle is hopping between channels, hold the channel first; otherwise it isn't being received.
 
 ## Deleting a channel
 
