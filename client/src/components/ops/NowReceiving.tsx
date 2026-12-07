@@ -46,6 +46,11 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
   const tone = primary ? primary.currentTone : state.currentTone;
   const emergency = tone === 'EMRG' || active.some(p => p.currentTone === 'EMRG');
   const others = active.slice(1);
+  // Encrypted calls aren't active, so on a parallel scan name the channel as well.
+  const encryptedParallel = state.parallelChannels?.find(p => p.encryptedCall);
+  const encrypted = encryptedParallel
+    ? `${encryptedParallel.channel.alphaTag || encryptedParallel.channel.frequency.toFixed(4)}: ${encryptedParallel.encryptedCall}`
+    : state.encryptedCall;
   const card = variant === 'card';
   const held = manualHold != null;
   const statusLabel = held ? 'HOLD' : receiving ? 'RECEIVING' : state.status;
@@ -113,6 +118,7 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
             <Led on={receiving || held} color={statusColor} />
             <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.14em', color: statusColor }}>{statusLabel}</Typography>
             {emergency && <Badge label="! EMERGENCY" color={status.error} solid />}
+            {encrypted && <Badge label={`ENCRYPTED · ${encrypted}`} color={status.warn} />}
             {tone && tone !== 'EMRG' && tone !== 'ANALOG' && <Badge label={tone} color={status.info} />}
             {state.lastDetectedTone && <Badge label={`ALERT · ${state.lastDetectedTone}`} color={status.warn} />}
           </Box>

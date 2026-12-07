@@ -56,6 +56,14 @@ Most often the dongle is off frequency.
 - For DMR, check the **Color Code** and **Slot**.
 - Try adjusting the gain: too low misses weak signals, too high overloads on strong ones. Digital channels often decode better with less gain; with **Radios** you can set the **Digital** gain on its own.
 
+## A channel shows ENCRYPTED
+
+The call is encrypted and the channel has no key with that type and key ID. If you are authorized to monitor the system and have its key, add it to the channel. See [Encryption](guide/channels.md#encryption).
+
+If you did add the key, compare the type and key ID in the ENCRYPTED label with your entry. Key IDs in OpenScanner are hex: a radio programmed with key ID 18 in decimal is `12`.
+
+If the type and ID match but the voice is garbled, the key itself is probably wrong.
+
 ## No transcripts
 
 - Open **Settings → Diagnostics** and look at **Transcription Queue** and the service statuses.

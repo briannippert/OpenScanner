@@ -12,6 +12,7 @@ OpenScanner is a high-performance, web-based digital radio scanner designed for 
 ## Key Features
 
 - **Digital Voice Decoding**: Stable P25 Phase 1 decoding via `rtl_fm` and `dsd-fme`.
+- **Encrypted P25 and DMR**: Per-channel keys for systems you are authorized to monitor (ADP/RC4, DES-OFB, AES, DMR Basic Privacy).
 - **AI Transcriptions**: Integrated **Whisper AI** (`whisper.cpp`) for automatic speech-to-text logging.
 - **Fire Tone Out Detection**: Detects and alerts on specific 2-tone paging sequences (e.g., Fire/EMS dispatch).
 - **Real-Time Synchronization**: State (locks, holds, status) is synced instantly across all connected browsers.

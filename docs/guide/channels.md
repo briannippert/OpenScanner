@@ -13,6 +13,7 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Tone** | Optional squelch tone for the channel, e.g. `100.0`. |
 | **License** | Optional reference, such as the FCC callsign. |
 | **Tag** | Optional label, such as `Fire` or `EMS`. |
+| **Encryption keys** | P25 and DMR only. See [Encryption](#encryption). |
 | **City / State** | Optional. The town this channel serves. AI call analysis uses it to find addresses when a call doesn't name the town. See [Call map](map.md). |
 | **Avoid Channel** | Leave the channel out of the scan without deleting it. |
 
@@ -44,6 +45,49 @@ DMR channels have three extra fields that narrow down what you hear:
 | **Talkgroup ID** | Only follow this talkgroup. Calls on other talkgroups don't count as activity once their talkgroup has been decoded. |
 
 Only voice counts as activity on a DMR channel. Idle and data bursts a repeater sends during hang time don't keep the channel busy.
+
+## Encryption
+
+P25 and DMR channels can hold decryption keys. With the right key, an encrypted call plays, records and transcribes like any other. OpenScanner can't find or guess keys: you need them from whoever runs the system.
+
+!!! warning "Authorized use only"
+    Only add keys for systems you are authorized to monitor. In many places it is illegal to decrypt radio traffic without permission.
+
+Under **Encryption keys** in the channel editor, choose **Add key** and fill in:
+
+| Field | Description |
+|---|---|
+| **Type** | The encryption the system uses. See below. |
+| **Key ID (hex)** | The ID the radios send with each call. Radio programming software may show it in decimal. |
+| **Key** | The key itself, in hex. |
+
+| Mode | Type | Key |
+|---|---|---|
+| P25 | ADP (RC4) | 10 hex digits |
+| P25 | DES-OFB | 16 hex digits |
+| DMR | Basic Privacy | A key number, 1–255. It has no key ID and must be the channel's only key. |
+| DMR | Enhanced Privacy (RC4) | 10 hex digits |
+| P25, DMR | AES-128 | 32 hex digits |
+| P25, DMR | AES-256 | 64 hex digits |
+
+A channel can have several keys. Each call uses the one whose type and key ID both match. A saved key is never shown again; leave the field empty to keep it, or type a new one to replace it.
+
+!!! note
+    Decryption is done by DSD-FME. OpenScanner's handling of keys hasn't yet been tested with an encrypted transmission off the air.
+
+### Calls without a key
+
+When a call is encrypted and the channel has no matching key, the scanner shows **ENCRYPTED** with the type and key ID, e.g. `AES-256, key ID 12`. That tells you which key the channel needs.
+
+- The call isn't played or recorded.
+- A scan moves on after about two seconds, then skips the channel for 10 seconds. A fast-scanned channel doesn't hold up the others, so it isn't skipped.
+- If you are holding the channel, it stays held.
+- An emergency on an encrypted call still raises an alert.
+
+### Where keys and audio go
+
+- Keys are stored unencrypted in OpenScanner's database on the scanner. They are left out of logs and support packages, but a copy of the database file contains them.
+- Decrypted audio is treated like any other: anyone who can open OpenScanner can hear it, it is saved in the history, and it is sent to your [AI server](ai-server.md) if you use one.
 
 ## Hold, avoid and skip
 

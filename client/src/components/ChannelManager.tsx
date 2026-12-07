@@ -7,10 +7,13 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
+import LockIcon from '@mui/icons-material/Lock';
 import RadioIcon from '@mui/icons-material/Radio';
 import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
 import type { Channel, RadiosResponse } from '../types';
 import { useRadios } from '../hooks/useRadios';
+import { keyListError, keysForMode, keyTypesForMode } from '../lib/channelKeys';
+import ChannelKeysEditor from './ChannelKeysEditor';
 import StatusChip from './common/StatusChip';
 import FormDialog from './common/FormDialog';
 import ConfirmDialog from './common/ConfirmDialog';
@@ -145,7 +148,10 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
     const handleFormSave = (e: React.FormEvent) => {
         e.preventDefault();
         if (editing) {
-            onSave(editing);
+            // Entries for another mode stay in the form while modes are being tried out, but aren't saved.
+            const keys = keysForMode(editing.encryptionKeys, editing.mode);
+            if (keyListError(keys)) return;
+            onSave({ ...editing, encryptionKeys: keys });
             handleFormClose();
         }
     };
@@ -241,6 +247,13 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                             />
                         </Box>
                     )}
+                    {keyTypesForMode(editing.mode).length > 0 && (
+                        <ChannelKeysEditor
+                            mode={editing.mode}
+                            keys={keysForMode(editing.encryptionKeys, editing.mode)}
+                            onChange={encryptionKeys => setEditing({ ...editing, encryptionKeys })}
+                        />
+                    )}
                     <Box display="flex" gap={2}>
                         <TextField
                             label="City"
@@ -299,6 +312,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                                     <Box display="flex" alignItems="center" gap={2}>
                                         <Typography variant="subtitle1" fontWeight="bold">{ch.alphaTag}</Typography>
                                         <Typography variant="body2" color="primary" sx={{ fontFamily: MONO }}>{ch.frequency.toFixed(4)}</Typography>
+                                        {!!ch.encryptionKeys?.length && <LockIcon titleAccess="Has encryption keys" fontSize="small" color="action" />}
                                     </Box>
                                 }
                                 secondary={[ch.description, [ch.city, ch.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
