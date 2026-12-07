@@ -73,13 +73,13 @@ Under **Encryption keys** in the channel editor, choose **Add key** and fill in:
 A channel can have several keys. Each call uses the one whose type and key ID both match. A saved key is never shown again; leave the field empty to keep it, or type a new one to replace it.
 
 !!! note
-    Decryption is done by DSD-FME. OpenScanner's handling of keys hasn't yet been tested with an encrypted transmission off the air.
+    Decryption is done by DSD-FME. AES-256 on DMR has been tested with real encrypted transmissions. The other types, and all of P25, haven't been yet.
 
 ### Calls without a key
 
 When a call is encrypted and the channel has no matching key, the scanner shows **ENCRYPTED** with the type and key ID, e.g. `AES-256, key ID 12`. That tells you which key the channel needs.
 
-- The call isn't played or recorded.
+- The call isn't played or recorded. If the scanner joins a DMR call partway through, you may hear up to a second of noise before the radio signals that it is encrypted.
 - A scan moves on after about two seconds, then skips the channel for 10 seconds. A fast-scanned channel doesn't hold up the others, so it isn't skipped.
 - If you are holding the channel, it stays held.
 - An emergency on an encrypted call still raises an alert.
