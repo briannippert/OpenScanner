@@ -1,0 +1,309 @@
+diff --git a/boards/uv380_family/tests/calibrationTest.c b/boards/uv380_family/tests/calibrationTest.c
+index 677fd619..9a80bb38 100644
+--- a/boards/uv380_family/tests/calibrationTest.c
++++ b/boards/uv380_family/tests/calibrationTest.c
+@@ -226,7 +226,7 @@ static void test_dmr_rx_offset(void)
+ 	// UHF on the channel (its receive window is centered there), VHF below; both whole 62.5 Hz synthesizer steps
+ 	CHECK(uvf_dmr_rx_offset_hz(461187500u) == UVF_DMR_RX_OFFSET_UHF_HZ);
+ 	CHECK(uvf_dmr_rx_offset_hz(151625000u) == UVF_DMR_RX_OFFSET_VHF_HZ);
+-	CHECK(UVF_DMR_RX_OFFSET_UHF_HZ == 0 && UVF_DMR_RX_OFFSET_VHF_HZ < 0);
++	CHECK(UVF_DMR_RX_OFFSET_UHF_HZ == 0 && UVF_DMR_RX_OFFSET_VHF_HZ <= 0);
+ 	CHECK((-UVF_DMR_RX_OFFSET_UHF_HZ * 2) % 125 == 0 && (-UVF_DMR_RX_OFFSET_VHF_HZ * 2) % 125 == 0);
+ }
+ 
+diff --git a/boards/uv380_family/uvf.h b/boards/uv380_family/uvf.h
+index 0e28c8b7..f32a3741 100644
+--- a/boards/uv380_family/uvf.h
++++ b/boards/uv380_family/uvf.h
+@@ -182,7 +182,7 @@ bool uvf_direct_tx_ref(uint32_t hz, int8_t ref_offset, int32_t rx_offset_hz, int
+ // and an offset only moves it: 875 Hz lost transmitters some 2 kHz high. VHF: the value taken inside the overload, not
+ // measured again yet. Measured on a DM-1701 (SDR bench); the MD-UV380 has the same two chips, unchecked on its own
+ #define UVF_DMR_RX_OFFSET_UHF_HZ	0
+-#define UVF_DMR_RX_OFFSET_VHF_HZ	(-1250)
++#define UVF_DMR_RX_OFFSET_VHF_HZ	0
+ int32_t uvf_dmr_rx_offset_hz(uint32_t hz);
+ 
+ // The user's reference trim (hal_radio_t.ref_trim) in MOD1 offset steps, added to the calibrated offset. The offset
+diff --git a/core/debuglink/debuglink.c b/core/debuglink/debuglink.c
+index f40c1d58..a191eee8 100644
+--- a/core/debuglink/debuglink.c
++++ b/core/debuglink/debuglink.c
+@@ -227,6 +227,7 @@ static size_t cmd_version(uint8_t *out, size_t cap)
+ 	if (RFOUNDRY_GIT_REPO[0] != '\0') {
+ 		dl_text_kv_str(&t, "repo", RFOUNDRY_GIT_REPO);
+ 	}
++	dl_text_kv_str(&t, "patch", "openscanner-1");	// OpenScanner's changes; its desktop app reads this and offers newer ones
+ 	dl_text_kv_str(&t, "board", board.name);
+ 	dl_text(&t, "features=%s%s\n", build_modes_now(), build_features_now());
+ 	dl_text_kv_str(&t, "codec", debuglink_codec_id(board.vocoder));
+diff --git a/core/dmr/call/dmr_call.c b/core/dmr/call/dmr_call.c
+index 9b6fa4eb..727d9bda 100644
+--- a/core/dmr/call/dmr_call.c
++++ b/core/dmr/call/dmr_call.c
+@@ -649,7 +649,9 @@ static void rx_lc(const uint8_t lc[DMR_LC_BYTES], const dmr_burst_t *b, bool lat
+ 	}
+ 
+ 	memcpy(s.call_lc, lc, DMR_LC_BYTES);
+-	s.call_ts = b->ts;
++	// Only a known slot (a repeater's CACH, TDMA direct mode sync) ties the call to it. In simplex with MS sync the
++	// modem's label can flip mid-call on the same physical phase (#509): 0 takes any label
++	s.call_ts = ts_known(b) ? b->ts : 0;
+ 	s.last_rx_ms = now;
+ 	if (!continuing) {
+ 		s.rx_voice_heard = false;
+diff --git a/core/dmr/ipGateway.c b/core/dmr/ipGateway.c
+index fd796dba..e7f8bea7 100644
+--- a/core/dmr/ipGateway.c
++++ b/core/dmr/ipGateway.c
+@@ -304,7 +304,8 @@ static uint8_t *putRoute(uint8_t *o, uint32_t network, int prefix, uint32_t rout
+ 
+ // Classless static routes (option 121, and 249 for older Windows) through the radio: on a /32 the radio itself on the
+ // link (router 0.0.0.0) first, on a /32 or a fixed link the individual and peripheral ranges, the multicast range, so
+-// that sending to and joining a talkgroup picks this link, and the group range if it isn't on the link
++// that sending to and joining a talkgroup picks this link, and the group range if it isn't on the link. The ranges
++// only with IPGW_DHCP_RANGES
+ static uint8_t *putRoutes(uint8_t *o, uint8_t code, uint32_t router)
+ {
+ 	uint8_t *start;
+@@ -316,6 +317,7 @@ static uint8_t *putRoutes(uint8_t *o, uint8_t code, uint32_t router)
+ 	{
+ 		o = putRoute(o, router, 32, 0);
+ 	}
++#if IPGW_DHCP_RANGES
+ 	if (IPGW_POINT_TO_POINT || (fixedLink != 0))
+ 	{
+ 		o = putRoute(o, IPGW_INDIVIDUAL_NET, IPGW_INDIVIDUAL_PREFIX, router);
+@@ -329,6 +331,11 @@ static uint8_t *putRoutes(uint8_t *o, uint8_t code, uint32_t router)
+ 		o = putRoute(o, IPGW_GROUP_NET, IPGW_GROUP_PREFIX, router);// not on the link
+ 	}
+ #endif
++#endif
++	if (o == (start + 1))
++	{
++		return start - 1;// no routes: no option (an empty one is malformed)
++	}
+ 	*start = o - start - 1;
+ 	return o;
+ }
+diff --git a/core/dmr/ipGateway.h b/core/dmr/ipGateway.h
+index 7f160398..6d0982d0 100644
+--- a/core/dmr/ipGateway.h
++++ b/core/dmr/ipGateway.h
+@@ -60,6 +60,12 @@
+ #define IPGW_PERIPHERAL_NET		(IPGW_INDIVIDUAL_NET + (1u << (32 - IPGW_INDIVIDUAL_PREFIX)))	// the next range: 13.0.0.0
+ #endif
+ #define IPGW_PERIPHERAL_PREFIX	IPGW_INDIVIDUAL_PREFIX
++// Whether DHCP gives the host routes to the radio ID and talkgroup ranges. Off: only the radio itself. 12/8 and 13/8 are
++// public address space (13/8 holds many cloud services), which the host would otherwise lose to the radio, and its
++// packets there could go out over the air
++#ifndef IPGW_DHCP_RANGES
++#define IPGW_DHCP_RANGES		0
++#endif
+ #ifndef IPGW_LINK_PREFIX
+ #define IPGW_LINK_PREFIX		32
+ #endif
+diff --git a/core/usbaudio/usrp_net.c b/core/usbaudio/usrp_net.c
+index 42226ead..451ee7b6 100644
+--- a/core/usbaudio/usrp_net.c
++++ b/core/usbaudio/usrp_net.c
+@@ -46,8 +46,8 @@ static audio_mux_rx_t rx_source(void)
+ 	if (hostlink_view.hotspot) {
+ 		return AUDIO_MUX_RX_OFF;
+ 	}
+-	if (dmr_mode()) {
+-		return AUDIO_MUX_RX_OUTPUT;
++	if (hostlink_view.ch.mode != RADIO_MODE_FM) {
++		return AUDIO_MUX_RX_OUTPUT;	// DMR, P25 and NXDN: the decoded voice, what the speaker gets
+ 	}
+ 	return (tap != NULL && (tap->caps & AUDIO_TAP_FM_RX) != 0) ? AUDIO_MUX_RX_INPUT : AUDIO_MUX_RX_SILENT;
+ }
+diff --git a/docs/spec/debuglink.md b/docs/spec/debuglink.md
+index 4e57696e..5617bcd3 100644
+--- a/docs/spec/debuglink.md
++++ b/docs/spec/debuglink.md
+@@ -133,6 +133,7 @@ git_time=1761840000     the commit's time (a dirty build's: the build's), Unix s
+ release=v26.11          release name; only in a build of a release tag
+ source=official         where the build came from ([support-info.md](support-info.md) 1)
+ repo=RadioFoundry/RadioFoundry  the repository it names; absent when unknown
++patch=openscanner-1     a build with OpenScanner's changes, and their number; absent in others
+ board=XR-100UV
+ features=FM,SUBTONE,DMR,DMR_PRIVACY,...,USB,HOSTLINK,DEBUGLINK
+ codec=<profile>-s11  the codec profile found in flash (below)
+diff --git a/tests/host/Makefile b/tests/host/Makefile
+index 0dd39e9d..13a140a7 100644
+--- a/tests/host/Makefile
++++ b/tests/host/Makefile
+@@ -75,7 +75,7 @@ ipGatewayTest: $(IPGW) $(CORE)/dmr/ipGateway.h
+ 
+ # The same gateway test with a /16 plan on a shared /15 link: radios 10.250.0.0/16, their hosts (the peripheral range)
+ # 10.251.0.0/16, talkgroups 10.252.0.0/16, multicast 239.250.0.0/16
+-IPGW16  := -DIPGW_INDIVIDUAL_NET=0x0AFA0000u -DIPGW_INDIVIDUAL_PREFIX=16 -DIPGW_GROUP_NET=0x0AFC0000u -DIPGW_GROUP_PREFIX=16 \
++IPGW16  := -DIPGW_DHCP_RANGES=1 -DIPGW_INDIVIDUAL_NET=0x0AFA0000u -DIPGW_INDIVIDUAL_PREFIX=16 -DIPGW_GROUP_NET=0x0AFC0000u -DIPGW_GROUP_PREFIX=16 \
+            -DIPGW_MULTICAST_NET=0xEFFA0000u -DIPGW_MULTICAST_PREFIX=16 -DIPGW_LINK_PREFIX=15 '-DPCAP_NAME="ipGatewayTest16.pcap"'
+ 
+ ipGatewayTest16: $(IPGW) $(CORE)/dmr/ipGateway.h
+@@ -83,11 +83,11 @@ ipGatewayTest16: $(IPGW) $(CORE)/dmr/ipGateway.h
+ 
+ # The default ranges on a shared /7 link (12.0.0.0/7: the radios and their hosts) instead of the /32
+ ipGatewayTestShared: $(IPGW) $(CORE)/dmr/ipGateway.h
+-	$(CC) $(CFLAGS) -DIPGW_LINK_PREFIX=7 '-DPCAP_NAME="ipGatewayTestShared.pcap"' -o $@ $(IPGW)
++	$(CC) $(CFLAGS) -DIPGW_DHCP_RANGES=1 -DIPGW_LINK_PREFIX=7 '-DPCAP_NAME="ipGatewayTestShared.pcap"' -o $@ $(IPGW)
+ 
+ # An air narrower than the link, which no radio has: runs the ICMP fragmentation needed path (usb-network.md 3.2)
+ ipGatewayTestAir440: $(IPGW) $(CORE)/dmr/ipGateway.h
+-	$(CC) $(CFLAGS) -DIPGW_AIR_MTU=440 '-DPCAP_NAME="ipGatewayTestAir440.pcap"' -o $@ $(IPGW)
++	$(CC) $(CFLAGS) -DIPGW_DHCP_RANGES=1 -DIPGW_AIR_MTU=440 '-DPCAP_NAME="ipGatewayTestAir440.pcap"' -o $@ $(IPGW)
+ 
+ # The data service (replies, signaling, our SMS, ARS, LRRP, the API mailbox) on a fake host
+ SVC     := dmrDataServiceTest.c $(DATA) $(FRAME) $(CORE)/dmr/dmrLrrp.c $(CORE)/dmr/dmr_emergency.c $(CORE)/dmr/call/dmr_lc.c \
+diff --git a/tests/host/dmrCallTest.c b/tests/host/dmrCallTest.c
+index 6231ca1e..649a989c 100644
+--- a/tests/host/dmrCallTest.c
++++ b/tests/host/dmrCallTest.c
+@@ -2326,6 +2326,28 @@ static void test_rx_group_callback(void)
+ 	CHECK(sink_log.begins == 1);
+ }
+ 
++// Simplex (MS sync): the modem's slot label flips mid-call on the same physical phase (#509). The call plays on to its
++// terminator, whatever the label
++static void test_rx_simplex_slot_relabel(void)
++{
++	dmr_call_config_t c = base_cfg();
++	uint8_t lc[9];
++	unsigned frame = 1;
++
++	setup(&c);
++	mk_lc(lc, DMR_FLCO_GROUP_VOICE, TG_LIST, 9997030);
++	rx_header(lc, 1, 1, DMR_SYNC_MS, false);
++	run_ms(60);
++	for (unsigned i = 0; i < 12; i++) {
++		rx_voice((uint8_t)(i % 6), 1, i < 4 ? 1 : 2, DMR_SYNC_MS, &frame, NULL, false);
++		run_ms(60);
++	}
++	CHECK(sink_log.begins == 1 && sink_log.frames == 36 && sink_log.losts == 0);
++	rx_header(lc, 1, 2, DMR_SYNC_MS, true);
++	run_ms(20);
++	CHECK(sink_log.ends == 1 && V()->state == DMR_CALL_STATE_IDLE);
++}
++
+ static void test_late_entry(void)
+ {
+ 	dmr_call_config_t c = base_cfg();
+@@ -3896,6 +3918,7 @@ int main(void)
+ 	test_rx_group_callback();
+ 	test_rx_own_id_parrot();
+ 	test_rx_resumed_call();
++	test_rx_simplex_slot_relabel();
+ 	test_late_entry();
+ 	test_alias_and_privacy();
+ 	test_privacy_hook();
+diff --git a/tests/host/ipGatewayTest.c b/tests/host/ipGatewayTest.c
+index 257e1452..f16ed471 100644
+--- a/tests/host/ipGatewayTest.c
++++ b/tests/host/ipGatewayTest.c
+@@ -244,6 +244,10 @@ static void testDHCP(uint8_t type, uint32_t requested, uint8_t expectedReply)
+ 	// The multicast range through the radio, on a /32 also the individual and peripheral ranges, after the radio itself
+ 	// on the link; the group range when it is off the link
+ 	o = dhcpOption(r, rlen, 121);
++#if !IPGW_DHCP_RANGES
++	// Only the radio itself, on the link: no route for public addresses
++	CHECK(o && (o[1] == 9) && (o[2] == 32) && (get32(&o[3]) == RADIO_IP) && (get32(&o[7]) == 0));
++#else
+ 	CHECK(o != NULL);
+ 	int routes = 0;
+ 	bool multicast = false, individual = false, peripheral = false, onLink = false, group = false;
+@@ -276,6 +280,7 @@ static void testDHCP(uint8_t type, uint32_t requested, uint8_t expectedReply)
+ 	CHECK(group);// the /16 plan's is off its shared link
+ #endif
+ 	CHECK(routes == (1 + (3 * IPGW_POINT_TO_POINT) + group));
++#endif
+ 	const uint8_t *o249 = dhcpOption(r, rlen, 249);
+ 	CHECK(o && o249 && o249[1] == o[1] && memcmp(&o249[2], &o[2], o[1]) == 0);
+ 	CHECK(dhcpOption(r, rlen, 3) == NULL);// no default route
+@@ -1092,6 +1097,9 @@ static void testFixedLink(void)
+ 		o = dhcpOption(r, rlen, 54);
+ 		CHECK(o && (get32(&o[2]) == radio));
+ 		o = dhcpOption(r, rlen, 121);
++#if !IPGW_DHCP_RANGES
++		CHECK(o == NULL);// the radio is on the host's /24
++#else
+ 		bool individual = false, peripheral = false, multicast = false;
+ 		int routes = 0;
+ 		for (int i = 2; o && (i < 2 + o[1]);)
+@@ -1110,6 +1118,7 @@ static void testFixedLink(void)
+ 		CHECK(individual && peripheral && multicast && (routes == 4));
+ #else
+ 		CHECK(individual && peripheral && multicast && (routes == 3));
++#endif
+ #endif
+ 		CHECK(dhcpOption(r, rlen, 3) == NULL);
+ 	}
+diff --git a/tests/host/usrpNetTest.c b/tests/host/usrpNetTest.c
+index d0252e1c..81b28f3f 100644
+--- a/tests/host/usrpNetTest.c
++++ b/tests/host/usrpNetTest.c
+@@ -351,6 +351,28 @@ static void test_usrp_rx(void)
+ 	CHECK(!hw.streaming);
+ }
+ 
++// Every digital mode sends the host the decoded voice (the stream's output), never the stream's input
++static void test_usrp_rx_digital(void)
++{
++	static const radio_mode_t modes[] = { RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN };
++	for (unsigned m = 0; m < sizeof modes / sizeof modes[0]; m++) {
++		reset();
++		usrp_net_start();
++		for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
++			mic[i] = 321;
++		}
++		view.ch.mode = modes[m];
++		view.state = RS_RX;
++		now += 1000;	// past the view's refresh
++		CHECK(radio_audio->start(prim, NULL));
++		for (int i = 0; i < 5; i++) {
++			tick();
++		}
++		CHECK(wc_first == 7);	// what prim plays
++		radio_audio->stop();
++	}
++}
++
+ // A link that sends slower than real time (115200 baud serial): one poll must return, not chase the audio
+ static void test_usrp_rx_slow_link(void)
+ {
+@@ -537,6 +559,7 @@ int main(void)
+ 	test_mux_passthrough();
+ 	test_mux_dmr_tx();
+ 	test_usrp_rx();
++	test_usrp_rx_digital();
+ 	test_usrp_rx_slow_link();
+ 	test_usrp_tx();
+ #if CONFIG_APRS_RX
+diff --git a/tools/codeplug_port.py b/tools/codeplug_port.py
+index f7375605..f27acd5a 100644
+--- a/tools/codeplug_port.py
++++ b/tools/codeplug_port.py
+@@ -164,7 +164,9 @@ def channels(text):
+         for fld in ("name", "contact", "groupList"):
+             m = re.search(r"(?m)^      " + fld + r": (.*)$", body)
+             f[fld] = m.group(1).strip().strip("\"'") if m else None
+-        out.append({"index": n, "kind": kind.group(1) if kind else "?", "name": f["name"], "contact": f["contact"],
++        k = kind.group(1) if kind else "?"
++        k = {"digital": "dmr", "analog": "fm"}.get(k, k)  # qdmr 0.13 writes digital/analog
++        out.append({"index": n, "kind": k, "name": f["name"], "contact": f["contact"],
+                     "groupList": f["groupList"]})
+     return out
+ 
+diff --git a/tools/md380_migrate.py b/tools/md380_migrate.py
+index 5f79014d..17836861 100755
+--- a/tools/md380_migrate.py
++++ b/tools/md380_migrate.py
+@@ -790,7 +790,7 @@ def step_prepare_rfoundry(sess, args):
+         normally. Keep the cable connected.""")
+     wait_rfoundry(sess, args.wait)
+     rc, out = sess.rfoundry_debug("version")
+-    if not sess.dry and "MD-380" not in out:
++    if not sess.dry and "MD-380" not in out and "board=DM-1701" not in out:
+         raise MigrateError("the radio does not report board=MD-380 over its debug link (see above)")
+     rc, out = sess.rfoundry_debug("storage", "info")
+     region = re.search(r"region\s+(\w+)", out or "")

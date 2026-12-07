@@ -1,0 +1,70 @@
+{
+  "name": "openscanner-desktop",
+  "productName": "OpenScanner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OpenScanner as a desktop app",
+  "homepage": "https://github.com/briannippert/OpenScanner",
+  "author": "OpenScanner",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "bundle": "node bundle.mjs",
+    "dist": "npm run bundle && electron-builder --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "serialport": "^13.0.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.briannippert.openscanner",
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle",
+        "to": "openscanner"
+      }
+    ],
+    "npmRebuild": false,
+    "artifactName": "OpenScanner-${version}-${os}-${arch}.${ext}",
+    "publish": {
+      "provider": "github",
+      "owner": "briannippert",
+      "repo": "OpenScanner"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "HamRadio",
+      "syncDesktopName": true
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": null,
+      "category": "public.app-category.utilities"
+    }
+  }
+}
