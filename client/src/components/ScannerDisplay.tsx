@@ -144,6 +144,15 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                     {pc.channel.alphaTag || pc.channel.frequency}
                                                     {pc.isRecording ? ' [REC]' : ''}
                                                 </Typography>
+                                                {pc.encryptedCall && (
+                                                    <Chip
+                                                        label="ENCRYPTED"
+                                                        size="small"
+                                                        title={pc.encryptedCall}
+                                                        aria-label={`Encrypted call on ${pc.channel.alphaTag || pc.channel.frequency}: ${pc.encryptedCall}`}
+                                                        sx={{ ...infoChipSx, height: 18, fontSize: '0.6rem', color: status.warn, flexShrink: 0 }}
+                                                    />
+                                                )}
                                                 {pc.currentTone === 'EMRG' && (
                                                     <Chip
                                                         label="! EMRG"
@@ -225,6 +234,9 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                             size="small"
                                             sx={{ ...infoChipSx, bgcolor: getModeBgColor(displayMode), color: getModeTextColor(displayMode), fontWeight: 'bold', letterSpacing: 1 }}
                                         />
+                                    )}
+                                    {state.encryptedCall && (
+                                        <Chip label={`ENCRYPTED: ${state.encryptedCall}`} size="small" sx={{ ...infoChipSx, color: status.warn }} />
                                     )}
                                     {state.currentTone && state.currentTone !== 'ANALOG' && state.currentTone !== 'EMRG' && (
                                         <Chip label={state.currentTone} size="small" sx={{ ...infoChipSx, color: status.info }} />

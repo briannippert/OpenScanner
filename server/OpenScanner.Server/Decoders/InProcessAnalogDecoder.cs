@@ -57,6 +57,9 @@ public abstract class InProcessAnalogDecoder : IDecoder
     /// <inheritdoc />
     public event Action<string>? OnMetadata;
 
+    /// <summary>Never raised: analog voice isn't encrypted.</summary>
+    public event Action<string>? OnEncrypted { add { } remove { } }
+
     /// <summary>Not used: this decoder always captures for itself.</summary>
     public string? InputSource { get; set; }
 

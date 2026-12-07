@@ -1,3 +1,16 @@
+export type ChannelKeyType = 'adp' | 'des' | 'aes128' | 'aes256' | 'basic' | 'rc4';
+
+/** A decryption key on a P25 or DMR channel. */
+export interface ChannelKey {
+    type: ChannelKeyType;
+    /** The key ID sent over the air; 0 for Basic Privacy. Absent only while it is being entered. */
+    keyId?: number;
+    /** Whether the server has a key saved for this entry. */
+    hasKey?: boolean;
+    /** Only ever sent, never received. Absent keeps the saved key. */
+    key?: string;
+}
+
 export interface Channel {
     id?: number;
     frequency: number;
@@ -22,6 +35,8 @@ export interface Channel {
      * mode's default (NFM narrow, FM wide). Sets the receive filter; ignored for digital.
      */
     bandwidth?: 'narrow' | 'wide' | null;
+    /** Decryption keys for P25 and DMR. */
+    encryptionKeys?: ChannelKey[] | null;
 }
 
 export interface ParallelChannelState {
@@ -40,6 +55,8 @@ export interface ParallelChannelState {
     measuredOffsetHz?: number;
     /** The SDR carrying this channel. */
     deviceId?: string;
+    /** Describes the encrypted call on the air, if the channel has no key for it. */
+    encryptedCall?: string | null;
 }
 
 export interface ScannerState {
@@ -49,6 +66,8 @@ export interface ScannerState {
     devicePort?: string;
     currentFrequency?: number;
     currentChannel?: Channel;
+    /** Describes the encrypted call on the current channel, if it has no key for it. */
+    encryptedCall?: string | null;
     signalStrength: number; // 0-100
     currentSignalDb?: number;
     isAudioStreaming?: boolean;

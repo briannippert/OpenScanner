@@ -58,6 +58,105 @@ public class OffAirDecodeTests
         r.AssertVoice(3.5); // 12 voice superframes = 4.3 s of voice
     }
 
+    /// <summary>
+    /// Keys on the channel must not affect clear calls. Also runs dsd-fme's real key loading, and
+    /// checks the keys it prints when it does are redacted.
+    /// </summary>
+    [Theory]
+    [InlineData(P25Fixture, "P25", "aes256")]
+    [InlineData(DmrFixture, "DMR", "aes256")]
+    [InlineData(DmrFixture, "DMR", "basic")]
+    public async Task ClearCalls_StillDecodeWithKeysLoaded(string fixture, string mode, string type)
+    {
+        if (!OffAirFixtures.DecoderToolsAvailable()) return;
+
+        const string part = "A1B2C3D4E5F60718";
+        var channel = mode == "DMR" ? DmrChannel(cc: 9, tg: 763901) : new Channel { Frequency = ChannelMhz, Mode = mode, AlphaTag = mode };
+        channel.EncryptionKeys = type == "basic"
+            ? [new ChannelKey { Type = type, Secret = "77" }]
+            : [new ChannelKey { Type = type, KeyId = 0x12, Secret = string.Concat(Enumerable.Repeat(part, 4)) }];
+
+        var r = await RunPipeline(fixture, channel);
+
+        if (type != "basic") Assert.Contains(r.Metadata, l => l.Contains("Key [0012] [redacted]"));
+        Assert.DoesNotContain(r.Metadata, l => l.Contains(part));
+        Assert.Contains(r.Activity, a => a.Src == SourceId);
+        r.AssertVoice(3.0);
+    }
+
+    /// <summary>
+    /// A real AES-256 call. With its key it comes out as speech; with another key of the same type
+    /// and ID dsd-fme still makes sound, so the two are compared to show that this one decrypted.
+    /// </summary>
+    [Fact]
+    public async Task EncryptedDmr_WithItsKey_IsSpeech()
+    {
+        if (!OffAirFixtures.DecoderToolsAvailable()) return;
+
+        var r = await RunPipeline(OffAirFixtures.DmrEncrypted, EncryptedChannel(OffAirFixtures.DmrEncryptedKeyId, OffAirFixtures.DmrEncryptedKey));
+        var wrongKey = new string(OffAirFixtures.DmrEncryptedKey.Reverse().ToArray());
+        var noise = await RunPipeline(OffAirFixtures.DmrEncrypted, EncryptedChannel(OffAirFixtures.DmrEncryptedKeyId, wrongKey));
+
+        Assert.Empty(r.Encrypted);
+        Assert.Contains(r.Activity, a => a.Src == OffAirFixtures.DmrEncryptedSourceId && a.Tgt == OffAirFixtures.DmrTalkgroup);
+        r.AssertVoice(5.0);
+        double speech = VoicedFraction(r.Pcm), other = VoicedFraction(noise.Pcm);
+        Assert.True(speech > 2 * other, $"voiced frames: {speech:P0} with the key, {other:P0} with a wrong one");
+        Assert.All(OffAirFixtures.DmrEncryptedKey.Chunk(16), part => Assert.DoesNotContain(r.Metadata, l => l.Contains(new string(part))));
+    }
+
+    [Theory]
+    [InlineData(OffAirFixtures.DmrEncryptedKeyId + 1)] // the right key under another ID
+    [InlineData(null)]
+    public async Task EncryptedDmr_WithoutItsKey_IsReportedAndSilent(int? keyId)
+    {
+        if (!OffAirFixtures.DecoderToolsAvailable()) return;
+
+        var r = await RunPipeline(OffAirFixtures.DmrEncrypted, EncryptedChannel(keyId, OffAirFixtures.DmrEncryptedKey));
+
+        Assert.Contains("AES-256, key ID 2", r.Encrypted);
+        Assert.Empty(r.Activity);
+        Assert.Equal(0, r.AudioSeconds);
+    }
+
+    private static Channel EncryptedChannel(int? keyId, string key)
+    {
+        var channel = DmrChannel(cc: 9, tg: OffAirFixtures.DmrTalkgroup);
+        if (keyId is int id) channel.EncryptionKeys = [new ChannelKey { Type = "aes256", KeyId = id, Secret = key }];
+        return channel;
+    }
+
+    /// <summary>
+    /// The share of 40 ms frames with a clear pitch (80-400 Hz). Speech has sustained vowels;
+    /// the vocoder fed wrongly decrypted bits changes pitch every frame and rarely repeats.
+    /// </summary>
+    private static double VoicedFraction(byte[] pcm)
+    {
+        const int frame = 1920;
+        var x = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(pcm);
+        int voiced = 0, total = 0;
+        for (int start = 0; start + frame <= x.Length; start += frame)
+        {
+            var f = x.Slice(start, frame);
+            double energy = 0;
+            foreach (var s in f) energy += (double)s * s;
+            if (Math.Sqrt(energy / frame) < 300) continue;
+            total++;
+            for (int lag = 120; lag < 600; lag += 4)
+            {
+                double xy = 0, xx = 0, yy = 0;
+                for (int i = lag; i < frame; i++)
+                {
+                    xy += (double)f[i] * f[i - lag];
+                    xx += (double)f[i] * f[i];
+                    yy += (double)f[i - lag] * f[i - lag];
+                }
+                if (xy > 0.8 * Math.Sqrt(xx * yy)) { voiced++; break; }
+            }
+        }
+        return total == 0 ? 0 : (double)voiced / total;
+    }
+
     [Theory]
     [InlineData(3, null)]      // co-channel user on another color code
     [InlineData(null, 1)]      // another talkgroup
@@ -120,7 +219,8 @@ public class OffAirDecodeTests
     // ---- Harness ----
 
     private sealed record PipelineResult(
-        List<(int? Src, int? Tgt, string? Tone)> Activity, List<string> Metadata, double AudioSeconds, double LoudSeconds)
+        List<(int? Src, int? Tgt, string? Tone)> Activity, List<string> Metadata, double AudioSeconds, double LoudSeconds,
+        List<string> Encrypted, byte[] Pcm)
     {
         /// <summary>dsd-fme only emits audio for decoded voice frames; pauses between words are quiet.</summary>
         public void AssertVoice(double minAudioSeconds)
@@ -141,6 +241,8 @@ public class OffAirDecodeTests
 
         var activity = new List<(int?, int?, string?)>();
         var metadata = new List<string>();
+        var encrypted = new List<string>();
+        var pcm = new MemoryStream();
         long audioBytes = 0, loudBytes = 0;
         var gate = new object();
         var lastEvent = Stopwatch.StartNew();
@@ -155,10 +257,11 @@ public class OffAirDecodeTests
             started.TrySetResult();
         };
         pipeline.OnActivity += (_, s, t, tone) => { lock (gate) { activity.Add((s, t, tone)); lastEvent.Restart(); } };
+        pipeline.OnEncrypted += (_, label) => { lock (gate) { encrypted.Add(label); lastEvent.Restart(); } };
         pipeline.OnAudio += (_, chunk) =>
         {
             bool loud = OffAirFixtures.IsLoud(chunk);
-            lock (gate) { audioBytes += chunk.Length; if (loud) loudBytes += chunk.Length; lastEvent.Restart(); }
+            lock (gate) { pcm.Write(chunk); audioBytes += chunk.Length; if (loud) loudBytes += chunk.Length; lastEvent.Restart(); }
         };
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -184,7 +287,7 @@ public class OffAirDecodeTests
         }
 
         lock (gate)
-            return new PipelineResult([.. activity], [.. metadata], audioBytes / 96000.0, loudBytes / 96000.0);
+            return new PipelineResult([.. activity], [.. metadata], audioBytes / 96000.0, loudBytes / 96000.0, [.. encrypted], pcm.ToArray());
     }
 
     private sealed class Factory : IDecoderFactory

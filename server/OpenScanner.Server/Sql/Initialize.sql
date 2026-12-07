@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS channels (
     sdrDeviceId TEXT,
     city TEXT,
     state TEXT,
-    bandwidth TEXT
+    bandwidth TEXT,
+    encryptionKeys TEXT
 );
 
 -- One row per RTL-SDR dongle OpenScanner has seen. The id is stable across replugs: the

@@ -323,6 +323,6 @@ internal static class ChannelCloneExtensions
         Id = c.Id, Frequency = c.Frequency, AlphaTag = c.AlphaTag, Description = c.Description, Mode = c.Mode,
         Type = c.Type, Tone = c.Tone, Tag = c.Tag, License = c.License, Lat = c.Lat, Lon = c.Lon, Range = c.Range,
         Avoid = c.Avoid, DmrSlot = c.DmrSlot, DmrColorCode = c.DmrColorCode, DmrTalkgroup = c.DmrTalkgroup,
-        SdrDeviceId = c.SdrDeviceId, Bandwidth = c.Bandwidth,
+        SdrDeviceId = c.SdrDeviceId, Bandwidth = c.Bandwidth, EncryptionKeys = c.EncryptionKeys,
     };
 }

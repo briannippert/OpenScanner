@@ -8,6 +8,12 @@ public interface IDecoder
     event Action<int?, int?, string?> OnActivity; // src, tgt, tone
     event Action<string> OnMetadata;
 
+    /// <summary>
+    /// An encrypted call the channel has no key for, with a description of it. Repeats while the
+    /// call lasts. Such a call raises no <see cref="OnActivity"/> and no <see cref="OnAudio"/>.
+    /// </summary>
+    event Action<string> OnEncrypted;
+
     string? InputSource { get; set; }
 
     /// <summary>

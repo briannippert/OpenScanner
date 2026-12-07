@@ -24,6 +24,20 @@ public abstract class DSDBase : IDecoder
     public event Action<byte[]>? OnAudio;
     public event Action<int?, int?, string?>? OnActivity;
     public event Action<string>? OnMetadata;
+    public event Action<string>? OnEncrypted;
+
+    /// <summary>The channel being decoded.</summary>
+    protected Channel? CurrentChannel { get; private set; }
+
+    /// <summary>The clock for call timing. Replaced by tests.</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
+    // Written by the metadata reader, read by the audio reader.
+    private volatile bool _audioMuted;
+    private long _audioMutedAt;
+
+    /// <summary>Mute outlives the last encrypted line by this long, then lifts by itself.</summary>
+    private static readonly TimeSpan MuteHold = TimeSpan.FromSeconds(1);
 
     public string? InputSource { get; set; }
 
@@ -48,8 +62,9 @@ public abstract class DSDBase : IDecoder
         _decodeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
         var innerToken = _decodeCts.Token;
 
+        Bind(channel);
         var cmd = GetCommandLine(channel);
-        
+
         var psi = new ProcessStartInfo("bash", $"-c \"{cmd}\"")
         {
             RedirectStandardOutput = true,
@@ -57,6 +72,7 @@ public abstract class DSDBase : IDecoder
             RedirectStandardInput = CanFeedInput,
             UseShellExecute = false
         };
+        foreach (var (name, value) in DsdKeys.Environment(channel)) psi.Environment[name] = value;
 
         _logger.LogInformation($"Decoder starting: {cmd}");
 
@@ -156,7 +172,7 @@ public abstract class DSDBase : IDecoder
 
                 int total = carried + read;
                 int even = total & ~1;
-                if (even > 0)
+                if (even > 0 && !AudioMuted)
                 {
                     var chunk = new byte[even];
                     if (gain == 1.0f)
@@ -206,7 +222,7 @@ public abstract class DSDBase : IDecoder
                 var line = await reader.ReadLineAsync(token);
                 if (line != null)
                 {
-                    OnMetadata?.Invoke(line);
+                    OnMetadata?.Invoke(DsdKeys.Redact(line, CurrentChannel));
                     ParseMetadata(line);
                 }
             }
@@ -221,6 +237,35 @@ public abstract class DSDBase : IDecoder
     protected void RaiseActivity(int? src, int? tgt, string? tone)
     {
         OnActivity?.Invoke(src, tgt, tone);
+    }
+
+    /// <summary>Sets the channel whose calls are about to be parsed.</summary>
+    internal virtual void Bind(Channel channel) => CurrentChannel = channel;
+
+    /// <summary>
+    /// Whether decoded audio is being dropped because the call is encrypted with a key the channel
+    /// doesn't have. dsd-fme mutes most of these itself, but not a call it joined before learning it
+    /// is encrypted, nor one whose key ID matches a key of another type. Both come out as noise.
+    /// </summary>
+    internal bool AudioMuted =>
+        _audioMuted && Time.GetElapsedTime(Interlocked.Read(ref _audioMutedAt)) < MuteHold;
+
+    protected void SetAudioMuted(bool muted)
+    {
+        if (muted) Interlocked.Exchange(ref _audioMutedAt, Time.GetTimestamp());
+        _audioMuted = muted;
+    }
+
+    private string? _lastEncryptedLabel;
+    private long _lastEncryptedAt;
+
+    /// <summary>Reports an encrypted call, at most twice a second unless its description changes.</summary>
+    protected void RaiseEncrypted(string label)
+    {
+        if (label == _lastEncryptedLabel && Time.GetElapsedTime(_lastEncryptedAt) < TimeSpan.FromMilliseconds(500)) return;
+        _lastEncryptedLabel = label;
+        _lastEncryptedAt = Time.GetTimestamp();
+        OnEncrypted?.Invoke(label);
     }
 
     protected virtual void ParseMetadata(string line)

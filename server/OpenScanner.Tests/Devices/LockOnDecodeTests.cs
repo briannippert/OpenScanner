@@ -246,6 +246,7 @@ public class LockOnDecodeTests
             lock (_gate) { IdUpdates.Add((frequency, src, tgt)); _sinceLastCall.Restart(); }
         }
 
+        public void StopEncryptedRecording(double frequency, string? lastDetectedTone) => StopParallelRecording(frequency, lastDetectedTone);
         public void StopParallelRecording(double frequency, string? lastDetectedTone)
         {
             lock (_gate)

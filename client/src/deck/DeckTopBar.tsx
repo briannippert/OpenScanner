@@ -37,6 +37,8 @@ const STATUS_TONE: Record<ScannerState['status'], StatusTone> = {
 function DeckTopBar({ state, volume, onVolumeChange, updateAvailable, onOpenMenu }: Props) {
   const held = state.manualHoldFrequency != null;
   const freq = state.currentFrequency;
+  const encryptedParallel = state.parallelChannels?.find(p => p.encryptedCall);
+  const encrypted = encryptedParallel ? encryptedParallel.channel.alphaTag || encryptedParallel.encryptedCall : state.encryptedCall;
   return (
     <Box
       component="header"
@@ -63,6 +65,8 @@ function DeckTopBar({ state, volume, onVolumeChange, updateAvailable, onOpenMenu
           <Typography noWrap variant="body2" color="text.secondary">{state.currentChannel.description}</Typography>
         )}
       </Box>
+
+      {encrypted && <StatusChip size="medium" tone="warn" label={`Encrypted: ${encrypted}`} />}
 
       <Tooltip title={state.isHardwareConnected ? (state.deviceName ?? 'SDR connected') : 'No SDR connected'}>
         <Box sx={{ display: 'flex', color: state.isHardwareConnected ? 'success.main' : 'error.main' }} aria-label="SDR status">

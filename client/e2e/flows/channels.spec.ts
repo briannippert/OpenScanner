@@ -16,6 +16,35 @@ test.describe('Channel Management', () => {
     }
   });
 
+  test('can add an encryption key, and is stopped by one of the wrong length', async ({ page }) => {
+    let saved: { encryptionKeys?: unknown } | undefined;
+    await page.route(/\/api\/channels/, async route => {
+      if (route.request().method() === 'POST') {
+        saved = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: { id: 99 } });
+      } else {
+        await route.fulfill({ json: mockChannels });
+      }
+    });
+
+    await page.getByRole('button', { name: 'Add Channel' }).click();
+    await page.getByLabel('Frequency (MHz)').fill('158.000');
+    await page.getByLabel('Name').fill('Encrypted');
+    const keys = page.getByRole('group', { name: 'Encryption keys' });
+    await keys.getByRole('button', { name: 'Add key' }).click();
+    await keys.getByLabel('Key ID (hex)').fill('12');
+    const key = keys.locator('input[type="password"]');
+
+    await key.fill('abcd');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(key).toBeVisible();
+    expect(saved).toBeUndefined();
+
+    await key.fill('ab'.repeat(32));
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => saved?.encryptionKeys).toEqual([{ type: 'aes256', keyId: 0x12, hasKey: false, key: 'ab'.repeat(32) }]);
+  });
+
   test('can add new channel', async ({ page }) => {
     const newChannelName = 'New Test Channel';
     

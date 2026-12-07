@@ -1,6 +1,6 @@
 # Off-air test captures
 
-Real transmissions recorded with an RTL-SDR (R820T) on 2026-11-27 (P25, DMR) and 2026-12-05 (NFM).
+Real transmissions recorded with an RTL-SDR (R820T) on 2026-11-27 (P25, DMR), 2026-12-05 (NFM) and 2026-12-06 (encrypted DMR).
 They are used by `OpenScanner.Tests/Decoders/OffAirDecodeTests.cs` and `OffAirAnalogTests.cs`.
 
 | File | Signal |
@@ -8,6 +8,7 @@ They are used by `OpenScanner.Tests/Decoders/OffAirDecodeTests.cs` and `OffAirAn
 | `p25_nac113_tg1.iq.u8` | P25 Phase 1 conventional, NAC 113 (0x071), TG 1, source 12345678. One full call: HDU, 10 LDU1/LDU2 pairs, TDU. 5.5 s. |
 | `dmr_simplex_ts1_cc9_tg763901.iq.u8` | DMR simplex (MS/direct mode), TS1, CC 9, TG 763901, source 12345678. One full call: VLC header, 12 voice superframes, TLC terminator. 5.7 s. |
 | `nfm_ctcss1365_mdc8521.iq.u8` | Narrowband analog FM with a 136.5 Hz CTCSS tone and an MDC1200 PTT pre-ID (unit 8521, op 0x01, arg 0x80). 0.5 s of noise, a 5.6 s call, 0.5 s of noise. 6.66 s. |
+| `dmr_simplex_aes256_kid2.iq.u8` | Encrypted DMR simplex, AES-256, key ID 2, TS1, CC 9, TG 763901, source 7654321. The first 7 s of a longer call, so it starts with the VLC and PI headers but has no terminator. 7.4 s. The key is in `OffAirFixtures.cs`; it was made for this test and is public, so never use it for real traffic. |
 | `*.dsdfme.log` | dsd-fme stderr (with ANSI colour codes) from decoding the matching IQ through `Channelizer` with the production `ChannelPipeline.FilterProfile`, dsd-fme build 719d970 (Sep 2026). |
 | `*.dsdfme-d6b64f3.log` | The same, from dsd-fme d6b64f3 (Nov 2026, what CI builds). This build doesn't print the DMR voice header, so the first voice burst comes before any talkgroup. The parser must cope with both orders. |
 
@@ -32,6 +33,9 @@ The NFM fixture was made the same way from a 90 s capture taken with `rtl_sdr -f
 The squelch reworked in December 2026 was checked against the whole capture: no false opens on 90 s of
 idle noise, a 13 s call held throughout, and the noise reference simulated by
 `ChannelPipeline.NoiseReferenceDb` (−8.9 dB) matched the dongle's real idle noise (−8.8 dB).
+
+The encrypted DMR fixture was made the same way as the clear one (channel at −250 kHz, shifted to −25 kHz) and
+scaled so the filtered signal doesn't clip again.
 
 The DMR capture is the one that exposed the FastScan scaling bug. Scaled so 1944 Hz hit 80 % of full scale, it
 decoded no call LC, no colour code and no audio. Scaled at 5 kHz it decodes completely.

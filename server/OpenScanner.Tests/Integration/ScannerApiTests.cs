@@ -86,6 +86,47 @@ public class ScannerApiTests : IClassFixture<TempDbWebAppFactory>
         Assert.DoesNotContain(after.EnumerateArray(), c => c.GetProperty("frequency").GetDouble() == freq);
     }
 
+    /// <summary>Keys can be written and survive ordinary saves, but no response ever contains one.</summary>
+    [Fact]
+    public async Task ChannelKeys_AreSavedButNeverReturned()
+    {
+        const string secret = "A1B2C3D4E5";
+        const double freq = 151.1525;
+        var create = await _client.PostAsJsonAsync("/api/channels", new
+        {
+            frequency = freq, alphaTag = "Enc", mode = "P25",
+            encryptionKeys = new[] { new { type = "adp", keyId = 0x12, key = secret } },
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var body = await create.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(secret, body);
+        int id = JsonDocument.Parse(body).RootElement.GetProperty("id").GetInt32();
+
+        // The Avoid toggle sends back the channel as it was listed, without the key.
+        var listed = (await _client.GetFromJsonAsync<JsonElement>("/api/channels")).EnumerateArray()
+            .Single(c => c.GetProperty("id").GetInt32() == id);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync($"/api/channels/{id}", listed)).StatusCode);
+        // Holding rewrites the row too.
+        await _client.PutAsJsonAsync("/api/scanner/hold", new { frequency = freq });
+        Assert.DoesNotContain(secret, await _client.GetStringAsync("/api/scanner"));
+        await _client.DeleteAsync("/api/scanner/hold");
+
+        var raw = await _client.GetStringAsync("/api/channels");
+        Assert.DoesNotContain(secret, raw);
+        var key = JsonDocument.Parse(raw).RootElement.EnumerateArray()
+            .Single(c => c.GetProperty("id").GetInt32() == id).GetProperty("encryptionKeys")[0];
+        Assert.True(key.GetProperty("hasKey").GetBoolean());
+        Assert.Equal(0x12, key.GetProperty("keyId").GetInt32());
+
+        var bad = await _client.PutAsJsonAsync($"/api/channels/{id}", new
+        {
+            frequency = freq, alphaTag = "Enc", mode = "P25",
+            encryptionKeys = new[] { new { type = "adp", keyId = 1, key = "123" } },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        await _client.DeleteAsync($"/api/channels/{id}");
+    }
+
     [Fact]
     public async Task GetScannerStatus_ReturnsState()
     {

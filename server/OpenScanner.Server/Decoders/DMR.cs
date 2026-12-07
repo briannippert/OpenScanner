@@ -10,7 +10,7 @@ namespace OpenScanner.Server.Decoders;
 /// </summary>
 public class DMR : DSDBase
 {
-    private Channel? _channel;
+    private Channel? _channel => CurrentChannel;
 
     // Voice sync:  "Sync: +DMR  [SLOT1]  slot2  | Color Code=01 | VC2"
     // Data sync:   "Sync: +DMR  [slot1]  slot2  | Color Code=01 | IDLE" (lower-case brackets)
@@ -41,7 +41,7 @@ public class DMR : DSDBase
 
     public override string GetCommandLine(Channel channel)
     {
-        _channel = channel;
+        Bind(channel);
 
         // 48000 Hz: required — dsd-fme -s only accepts 48000 or 96000.
         // -fs: DMR TDMA BS and MS Simplex.
@@ -65,7 +65,7 @@ public class DMR : DSDBase
         string rtlMode = "fm";
 
         int voiceSlots = channel.DmrSlot is 1 or 2 ? channel.DmrSlot.Value : 3;
-        string dsdArgs = $"-fs -ma -V {voiceSlots}";
+        string dsdArgs = $"-fs -ma -V {voiceSlots}{DsdKeys.Arguments(channel)}";
 
         // -l 0: no squelch, for the same reason as P25 — dsd-fme needs an unbroken sample
         // stream to hold TDMA sync. This was already implicit (rtl_fm defaults to 0); it is
@@ -79,7 +79,34 @@ public class DMR : DSDBase
     internal void ParseLine(string line) => ParseMetadata(line);
 
     /// <summary>Test hook: bind the channel without building a command line.</summary>
-    internal void SetChannel(Channel channel) => _channel = channel;
+    internal void SetChannel(Channel channel) => Bind(channel);
+
+    internal override void Bind(Channel channel)
+    {
+        base.Bind(channel);
+        for (int i = 0; i < _slotEncryption.Length; i++)
+            _slotEncryption[i] = new EncryptionTracker(Time) { Keys = channel.EncryptionKeys ?? [] };
+        Array.Clear(_slotVoice);
+        Array.Clear(_slotEnding);
+        Array.Clear(_slotBlockedEmergency);
+    }
+
+    // " Slot 1 DMR PI H- ALG ID: 21; KEY ID: 01; MI(32): ..." (privacy header), "PI C-" (its
+    // continuation) and "LE SB" (late entry, repeated through the call).
+    private static readonly Regex AlgorithmRegex =
+        new(@"Slot ([12]) DMR (?:PI [HC]-|LE SB) ALG ID: ([0-9A-F]{2}); KEY ID: ([0-9A-F]{2});(?: MI\((\d+)\))?", RegexOptions.Compiled);
+
+    // dsd-fme doesn't end every line it prints, so a sync line can follow one about the other slot.
+    private static readonly Regex SyncStartRegex =
+        new(@"(?=\d\d:\d\d:\d\d Sync:)", RegexOptions.Compiled);
+
+    private readonly EncryptionTracker[] _slotEncryption =
+        Enumerable.Range(0, 3).Select(_ => new EncryptionTracker(TimeProvider.System)).ToArray();
+    // When each slot last carried voice, and whether it could be played.
+    private readonly (long At, bool Blocked)?[] _slotVoice = new (long, bool)?[3];
+    // A terminator was seen; the next voice burst is a new call.
+    private readonly bool[] _slotEnding = new bool[3];
+    private readonly bool[] _slotBlockedEmergency = new bool[3];
 
     // Per-slot state carried between lines: voice-burst lines carry the color code but not
     // the talkgroup, call-LC lines the reverse, so each filter has to remember what the
@@ -89,8 +116,12 @@ public class DMR : DSDBase
 
     protected override void ParseMetadata(string line)
     {
-        line = AnsiRegex.Replace(line, "");
+        foreach (var part in SyncStartRegex.Split(AnsiRegex.Replace(line, "")))
+            if (part.Length > 0) ParsePart(part);
+    }
 
+    private void ParsePart(string line)
+    {
         var slotMatch = SlotRegex.Match(line);
         // MS/direct-mode (simplex) lines carry no slot marker, but dsd-fme forces simplex to
         // slot 1 (dmr_ms.c) and prints its call LC as "SLOT 1", so file them together.
@@ -115,6 +146,8 @@ public class DMR : DSDBase
         var call = TgtSrcRegex.Match(line);
         bool isCallLc = call.Success;
 
+        TrackEncryption(line, slot, isVoiceBurst, isCallLc);
+
         if (!isVoiceBurst && !isCallLc) return;
 
         // Record the call's talkgroup and source before any filter can return early, so a call
@@ -127,6 +160,16 @@ public class DMR : DSDBase
             if (int.TryParse(call.Groups[1].Value, out var t)) tgt = t;
             if (int.TryParse(call.Groups[2].Value, out var s)) src = s;
             _slotTalkgroup[slot] = tgt;
+        }
+
+        var encryption = _slotEncryption[slot];
+        bool blocked = encryption.IsBlocked;
+        if (slot == 0 || _channel?.DmrSlot is not int voiced || slot == voiced)
+        {
+            // Both slots come out mixed together, so mute only when neither can be played.
+            _slotVoice[slot] = (Time.GetTimestamp(), blocked);
+            var current = _slotVoice.Where(v => v != null && Time.GetElapsedTime(v.Value.At) < TimeSpan.FromSeconds(1)).ToList();
+            SetAudioMuted(current.All(v => v!.Value.Blocked));
         }
 
         // Slot filter. Lines with no slot (MS/simplex mono) pass.
@@ -146,7 +189,60 @@ public class DMR : DSDBase
         if (_channel?.DmrTalkgroup is int wantTg && lineTg != wantTg)
             return;
 
+        if (blocked)
+        {
+            // An emergency is worth an alert even when the voice can't be played, but only one per
+            // call: activity otherwise keeps the scanner on the channel.
+            if (isCallLc && EmergencyRegex.IsMatch(line) && !_slotBlockedEmergency[slot])
+            {
+                _slotBlockedEmergency[slot] = true;
+                RaiseActivity(src, tgt, "EMRG");
+            }
+            if (encryption.BlockedLabel("Basic Privacy") is string label) RaiseEncrypted(label);
+            return;
+        }
+        _slotBlockedEmergency[slot] = false;
+
         string? tone = isCallLc && EmergencyRegex.IsMatch(line) ? "EMRG" : null;
         RaiseActivity(src, tgt, tone);
+    }
+
+    private void TrackEncryption(string line, int slot, bool isVoiceBurst, bool isCallLc)
+    {
+        var tracker = _slotEncryption[slot];
+
+        if (line.Contains("| TLC")) _slotEnding[slot] = true;
+        else if (line.Contains("| VLC") || line.Contains("IDLE") || (isVoiceBurst && _slotEnding[slot]))
+        {
+            tracker.Reset();
+            _slotEnding[slot] = false;
+        }
+
+        if (isVoiceBurst) tracker.Touch();
+
+        // The terminator repeats the call's LC. It says nothing about the next call.
+        if (isCallLc && !_slotEnding[slot])
+        {
+            if (line.Contains("Encrypted")) tracker.MarkEncrypted();
+            else tracker.MarkClear();
+        }
+
+        foreach (Match m in AlgorithmRegex.Matches(line))
+        {
+            int alg = Convert.ToInt32(m.Groups[2].Value, 16);
+            int keyId = Convert.ToInt32(m.Groups[3].Value, 16);
+            // A 40-bit MI is Hytera's own scheme. Otherwise dsd-fme takes 0x01 and 0x21 alike as RC4,
+            // and so on for the rest of the standard algorithms.
+            bool standard = alg < 0x28 && m.Groups[4].Value != "40";
+            string? type = !standard ? null : (alg & 0x07) switch
+            {
+                1 => ChannelKeyTypes.Rc4,
+                4 => ChannelKeyTypes.Aes128,
+                5 => ChannelKeyTypes.Aes256,
+                _ => null,
+            };
+            _slotEncryption[int.Parse(m.Groups[1].Value)].MarkAlgorithm(
+                type, type != null ? ChannelKeyTypes.Label(type) : $"Algorithm {alg:X2}", keyId);
+        }
     }
 }

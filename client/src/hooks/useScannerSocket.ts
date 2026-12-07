@@ -78,7 +78,9 @@ export function useScannerSocket() {
       const res = await fetch(url, init);
       if (res.ok) return res;
       console.error(`${what} failed with status`, res.status);
-      setErrorMsg(`${what} failed (the server returned ${res.status}).`);
+      // A plain-text 400 is a message written for the user.
+      const reason = res.status === 400 && res.headers?.get('content-type')?.startsWith('text/plain') ? await res.text() : '';
+      setErrorMsg(reason ? `${what} failed: ${reason}` : `${what} failed (the server returned ${res.status}).`);
     } catch (e) {
       console.error(`${what} failed:`, e);
       setErrorMsg(`${what} failed: could not reach the server.`);
