@@ -67,6 +67,8 @@ nav:
       - The dashboard: guide/dashboard.md
       - Channels: guide/channels.md
       - Multiple SDRs: guide/multiple-sdrs.md
+      - DM-1701 receiver: guide/dm1701.md
+      - Desktop app: guide/desktop.md
       - History and playback: guide/history.md
       - Statistics: guide/statistics.md
       - Call map: guide/map.md

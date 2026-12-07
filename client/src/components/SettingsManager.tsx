@@ -28,6 +28,7 @@ import FormDialog from './common/FormDialog';
 import { apiBase, apiFetch, apiJson } from './common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../types';
 import type { SettingsSection } from './settingsSections';
+import { isDesktopApp } from '../lib/desktop';
 import RadiosSection from './RadiosSection';
 import { useRadios } from '../hooks/useRadios';
 import { formatDuration } from '../lib/stats';
@@ -75,6 +76,8 @@ interface Props {
     scannerState?: ScannerState;
     /** Open RF Spectrum Debug. Settings closes itself first; this just opens the tool. */
     onOpenRfDebug?: () => void;
+    /** False when the receiver is a radio, which has no tuner settings here. */
+    hasSdr?: boolean;
     /** The page showing. Optional: without it Settings keeps track of the page itself. */
     section?: SettingsSection;
     onSectionChange?: (section: SettingsSection) => void;
@@ -187,7 +190,7 @@ const UptimeRow: React.FC<{ bootedAt: number }> = ({ bootedAt }) => {
 };
 
 const SettingsManager: React.FC<Props> = ({
-    open, onClose, onRecordingsDeleted, scannerState, onOpenRfDebug,
+    open, onClose, onRecordingsDeleted, scannerState, onOpenRfDebug, hasSdr = true,
     section: sectionProp, onSectionChange, updateAvailable,
     updateLog = NO_LOG, updateState = 'idle', onSeedUpdate = noSeed, onDownloadSupport,
 }) => {
@@ -482,9 +485,10 @@ const SettingsManager: React.FC<Props> = ({
 
     // The pages, in the order the list shows them.
     const hasRadios = !!sdrs.radios && sdrs.radios.devices.length > 0;
-    const pages: { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' }[] = [
+    type Page = { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' };
+    const allPages: Page[] = [
         { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
-        { id: 'radios', label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' },
+        ...(hasSdr ? [{ id: 'radios' as const, label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' as const }] : []),
         { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
         { id: 'integrations', label: 'Integrations', icon: <ExtensionIcon />, group: 'Settings' },
         { id: 'storage', label: 'Storage', icon: <StorageIcon />, group: 'Settings' },
@@ -493,6 +497,7 @@ const SettingsManager: React.FC<Props> = ({
         { id: 'diagnostics', label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' },
         { id: 'power', label: 'Power', icon: <PowerSettingsNewIcon />, group: 'System' },
     ];
+    const pages = allPages.filter(p => !isDesktopApp() || (p.id !== 'update' && p.id !== 'power'));
     const section: SettingsSection = updateBusy ? 'update'
         : pages.some(p => p.id === requested) ? requested : 'transcription';
     const current = pages.find(p => p.id === section)!;

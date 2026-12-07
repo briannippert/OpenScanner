@@ -12,6 +12,7 @@ import ConnectionOverlay from '../components/ConnectionOverlay';
 import AppDialogs from '../components/AppDialogs';
 import SegmentedControl from '../components/common/SegmentedControl';
 import DeckTopBar from '../deck/DeckTopBar';
+import ZonePicker from '../components/ZonePicker';
 import DeckChannelGrid from '../deck/DeckChannelGrid';
 import DeckCallList from '../deck/DeckCallList';
 import DeckMenu, { type DeckMenuItem } from '../deck/DeckMenu';
@@ -210,6 +211,9 @@ export default function DeckPage() {
           )}
 
           {tab === 'channels' && (
+            <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <ZonePicker large receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
+            <Box sx={{ flex: 1, minHeight: 0 }}>
             <DeckChannelGrid
               channels={scanner.channels}
               manualHold={manualHold}
@@ -221,6 +225,8 @@ export default function DeckPage() {
               monitoring={app.monitoring}
               onMonitor={app.toggleMonitor}
             />
+            </Box>
+            </Box>
           )}
 
           {tab === 'log' && (

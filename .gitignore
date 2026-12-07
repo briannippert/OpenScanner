@@ -36,6 +36,7 @@ Thumbs.db
 client/dist/
 build_deps/
 data/
+data-dm1701/
 
 
 # .NET / C#

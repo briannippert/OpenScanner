@@ -329,6 +329,8 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
             // Re-check now that we hold the lock (another worker may have fetched it).
             if (File.Exists(modelPath)) return true;
 
+            if (AppPaths.IsDesktop) return DownloadModel(modelName, modelPath);
+
             var script = AppPaths.WhisperDownloadScript;
             if (!File.Exists(script))
             {
@@ -395,6 +397,40 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         finally
         {
             _modelDownloadLock.Release();
+        }
+    }
+
+    // The desktop app's download: the same file as download-ggml-model.sh, without needing bash and curl or wget.
+    private bool DownloadModel(string modelName, string modelPath)
+    {
+        _logger.LogInformation("Downloading Whisper model '{Model}'...", SafeForLog(modelName));
+        SetModelStatus($"downloading:{modelName}");
+        var partial = modelPath + ".part";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(modelPath)!);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+            using (var response = http.Send(
+                new HttpRequestMessage(HttpMethod.Get, $"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{modelName}.bin"),
+                HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                using var body = response.Content.ReadAsStream();
+                using var file = File.Create(partial);
+                body.CopyTo(file);
+                if (response.Content.Headers.ContentLength is { } expected && file.Length != expected)
+                    throw new IOException("the download was cut short");
+            }
+            File.Move(partial, modelPath, overwrite: true);
+            SetModelStatus($"ready:{modelName}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error downloading Whisper model '{Model}'", SafeForLog(modelName));
+            SetModelStatus($"error: {ex.Message}");
+            try { File.Delete(partial); } catch (IOException) { /* retried next time */ }
+            return false;
         }
     }
 

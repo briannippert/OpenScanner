@@ -160,6 +160,16 @@ export interface SdrPlan {
 
 export type AssignmentMode = 'auto' | 'manual';
 
+/** What the scanner receives with: an SDR, or a radio that keeps its own channels in zones. */
+export interface ReceiverInfo {
+  name: string;
+  /** Gain, squelch, monitor, spectrum, and a channel list edited here. */
+  isSdr: boolean;
+  zones: string[];
+  /** The zone being scanned, as an index into `zones`. */
+  zone: number | null;
+}
+
 export interface RadiosResponse {
     mode: AssignmentMode;
     devices: Radio[];

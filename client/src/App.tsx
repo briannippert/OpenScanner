@@ -2,6 +2,7 @@ import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/AppHeader';
 import ScannerDisplay from './components/ScannerDisplay';
 import ChannelGrid from './components/ChannelGrid';
+import ZonePicker from './components/ZonePicker';
 import EventLog from './components/EventLog';
 import TransmissionLog from './components/TransmissionLog';
 import NowPlayingBar from './components/NowPlayingBar';
@@ -30,6 +31,7 @@ function App() {
 
         <AppHeader
           isHardwareConnected={scannerState.isHardwareConnected}
+          receiverName={app.receiver.name}
           deviceName={scannerState.deviceName}
           devicePort={scannerState.devicePort}
           gps={scannerState.gps}
@@ -68,6 +70,7 @@ function App() {
                   nameFor={scanner.nameFor}
                 />
               </Box>
+              <ZonePicker receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
               <ChannelGrid
                 channels={scanner.channels}
                 manualHold={manualHold}

@@ -8,6 +8,7 @@ import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
 import type { SettingsSection } from '../components/settingsSections';
 import { useMonitor } from './useMonitor';
+import { useReceiver } from './useReceiver';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -49,10 +50,11 @@ export function useScannerApp() {
   // memoized child along with it.
   const {
     scannerState, sendCommand, handleSaveChannel, handleSkip, setCallLog, setErrorMsg,
-    refreshAliasCandidates,
+    refreshAliasCandidates, refreshChannels,
   } = scanner;
   const manualHold = scannerState.manualHoldFrequency;
   const { monitoring, toggleMonitor } = useMonitor(setErrorMsg);
+  const { receiver, changingZone, setZone } = useReceiver(scannerState.isHardwareConnected, refreshChannels, setErrorMsg);
 
   // Fetch the dialog code once the page itself is up and idle.
   useEffect(() => {
@@ -257,9 +259,10 @@ export function useScannerApp() {
     mapAvailable, openMap, openReport,
     updateAvailable,
     downloadSupportPackage,
-    resumeScan, tuneDebug, openDebug, closeDebug,
+    resumeScan, tuneDebug, openDebug: receiver.isSdr ? openDebug : undefined, closeDebug,
     handleHold, handleToggleAvoid, skipCurrent, holdCurrent,
-    monitoring, toggleMonitor,
+    monitoring, toggleMonitor: receiver.isSdr ? toggleMonitor : undefined,
+    receiver, changingZone, setZone,
     handleEventClick, clearCallLog, loadAliasCandidates, dismissError,
     showAudioPrompt, toneOutIds, eventTranscriptions,
   };

@@ -92,6 +92,8 @@ public class HostPowerService : IHostPowerService
 
     private static string? DetectUnsupportedReason()
     {
+        if (AppPaths.IsDesktop)
+            return "Rebooting the computer isn't available in the desktop app.";
         if (!AppPaths.IsInstalled)
             return "This server is running from a source checkout, not a release install.";
         // /run/systemd/system exists exactly when systemd is the init system (sd_booted).

@@ -25,6 +25,8 @@ interface Props {
     channels: Channel[];
     onSave: (channel: Channel) => void;
     onDelete: (id: number) => void;
+    /** The radio the channels are stored on, when they are its own. */
+    fromRadio?: string;
 }
 
 const FORM_ID = 'channel-form';
@@ -92,7 +94,7 @@ const SdrPlacement: React.FC<{
     );
 };
 
-const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDelete }) => {
+const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDelete, fromRadio }) => {
     const [editing, setEditing] = useState<Channel | null>(null);
     const [isFormOpen, setIsFormOpen] = useState(false);
     // Kept after the confirm closes so its text does not blank out during the fade.
@@ -177,7 +179,11 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 }
             >
                 <Box component="form" id={FORM_ID} onSubmit={handleFormSave} display="flex" flexDirection="column" gap={2} mt={1}>
-                    <TextField label="Name" value={editing.alphaTag} onChange={e => handleChange('alphaTag', e.target.value)} required autoFocus />
+                    <TextField label="Name" value={editing.alphaTag} onChange={e => handleChange('alphaTag', e.target.value)} required autoFocus
+                        inputProps={fromRadio ? { maxLength: 16 } : undefined}
+                        helperText={fromRadio && (editing.id
+                            ? `Saved on the ${fromRadio}, in every zone with this channel. A new frequency or mode makes it receive only.`
+                            : `Saved on the ${fromRadio}, in the zone being scanned, as a receive-only channel.`)} />
                     <TextField
                         label="Frequency (MHz)"
                         type="number"
@@ -190,13 +196,24 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                     <Box display="flex" gap={2}>
                         <FormControl sx={{ flex: 1 }}>
                             <InputLabel>Mode</InputLabel>
-                            <Select value={editing.mode} label="Mode" onChange={e => handleChange('mode', e.target.value)}>
+                            <Select value={editing.mode} label="Mode" onChange={e => {
+                                // On the radio the tone field also holds a P25 NAC, which means nothing in another mode.
+                                const sameKind = [e.target.value, editing.mode].every(m => m === 'NFM' || m === 'FM');
+                                setEditing({ ...editing, mode: e.target.value, ...(fromRadio && !sameKind ? { tone: '' } : {}) });
+                            }}>
                                 <MenuItem value="P25">P25 (Digital)</MenuItem>
                                 <MenuItem value="DMR">DMR (Digital)</MenuItem>
                                 <MenuItem value="NFM">NFM (Analog)</MenuItem>
+                                {!['P25', 'DMR', 'NFM'].includes(editing.mode) && <MenuItem value={editing.mode}>{editing.mode}</MenuItem>}
                             </Select>
                         </FormControl>
-                        <TextField label="Tone" value={editing.tone} onChange={e => handleChange('tone', e.target.value)} sx={{ flex: 1 }} placeholder="e.g. 100.0" />
+                        {!(fromRadio && !['P25', 'NFM', 'FM'].includes(editing.mode)) && <TextField
+                            label={fromRadio && editing.mode === 'P25' ? 'NAC' : 'Tone'}
+                            value={editing.tone ?? ''}
+                            onChange={e => handleChange('tone', e.target.value)}
+                            sx={{ flex: 1 }}
+                            placeholder={fromRadio && editing.mode === 'P25' ? 'e.g. 293, empty for any' : 'e.g. 100.0'}
+                        />}
                     </Box>
                     {(editing.mode === 'NFM' || editing.mode === 'FM') && (
                         <FormControl>
@@ -218,11 +235,11 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                             <FormControl sx={{ flex: 1 }}>
                                 <InputLabel>Slot</InputLabel>
                                 <Select
-                                    value={editing.dmrSlot?.toString() ?? ''}
+                                    value={editing.dmrSlot?.toString() ?? (fromRadio ? '1' : '')}
                                     label="Slot"
                                     onChange={e => handleChange('dmrSlot', e.target.value === '' ? '' : Number(e.target.value))}
                                 >
-                                    <MenuItem value="">Any</MenuItem>
+                                    {!fromRadio && <MenuItem value="">Any</MenuItem>}
                                     <MenuItem value="1">Slot 1</MenuItem>
                                     <MenuItem value="2">Slot 2</MenuItem>
                                 </Select>
@@ -236,7 +253,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                                 sx={{ flex: 1 }}
                                 placeholder="0–15"
                             />
-                            <TextField
+                            {!fromRadio && <TextField
                                 label="Talkgroup ID"
                                 type="number"
                                 inputProps={{ min: 0 }}
@@ -244,10 +261,10 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                                 onChange={e => handleChange('dmrTalkgroup', e.target.value === '' ? '' : Number(e.target.value))}
                                 sx={{ flex: 1 }}
                                 placeholder="e.g. 1234"
-                            />
+                            />}
                         </Box>
                     )}
-                    {keyTypesForMode(editing.mode).length > 0 && (
+                    {!fromRadio && keyTypesForMode(editing.mode).length > 0 && (
                         <ChannelKeysEditor
                             mode={editing.mode}
                             keys={keysForMode(editing.encryptionKeys, editing.mode)}
@@ -349,7 +366,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 onCancel={() => setConfirmOpen(false)}
             >
                 This removes <strong>{deleteTarget?.alphaTag || `${deleteTarget?.frequency} MHz`}</strong> from
-                the scan list. Recordings already made on it are kept.
+                {fromRadio ? `this zone, and from the ${fromRadio} if no other zone has it` : 'the scan list'}. Recordings already made on it are kept.
             </ConfirmDialog>
         </FormDialog>
     );

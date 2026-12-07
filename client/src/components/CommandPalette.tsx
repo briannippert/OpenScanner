@@ -42,7 +42,8 @@ interface Props {
   onOpenChannels: () => void;
   onOpenAliases: () => void;
   onOpenStats: () => void;
-  onOpenDebug: () => void;
+  /** Hidden when undefined (the receiver isn't an SDR). */
+  onOpenDebug?: () => void;
   onOpenSystemDebug: () => void;
   onOpenUpdate: () => void;
   onToggleFullscreen: () => void;
@@ -93,7 +94,7 @@ const CommandPalette: React.FC<Props> = ({
       ...(onOpenMap ? [{ id: 'map', label: 'Open call map', hint: 'new tab', section: 'Actions', icon: <MapIcon fontSize="small" />, keywords: 'map incidents heat calls location ai', run: run(onOpenMap) }] : []),
       ...(onOpenReport ? [{ id: 'report', label: 'Open daily report (experimental)', hint: 'new tab', section: 'Actions', icon: <SummarizeIcon fontSize="small" />, keywords: 'report daily summary incidents ai digest follow-ups', run: run(onOpenReport) }] : []),
       { id: 'settings', label: 'Open settings', section: 'Actions', icon: <SettingsIcon fontSize="small" />, keywords: 'settings preferences storage', run: run(onOpenSettings) },
-      { id: 'debug', label: 'RF spectrum debug', section: 'Actions', icon: <MonitorIcon fontSize="small" />, keywords: 'rf spectrum debug waterfall', run: run(onOpenDebug) },
+      ...(onOpenDebug ? [{ id: 'debug', label: 'RF spectrum debug', section: 'Actions', icon: <MonitorIcon fontSize="small" />, keywords: 'rf spectrum debug waterfall', run: run(onOpenDebug) }] : []),
       { id: 'systemDebug', label: 'System debug', section: 'Actions', icon: <BugReportIcon fontSize="small" />, keywords: 'system debug diagnostics cpu memory temperature services support package logs', run: run(onOpenSystemDebug) },
       { id: 'update', label: 'Software update', section: 'Actions', icon: <SystemUpdateIcon fontSize="small" />, keywords: 'software update upgrade version release beta stable about', run: run(onOpenUpdate) },
       { id: 'fullscreen', label: 'Toggle fullscreen', section: 'Actions', icon: <FullscreenIcon fontSize="small" />, keywords: 'fullscreen full screen', run: run(onToggleFullscreen) },

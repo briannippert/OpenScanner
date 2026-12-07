@@ -4,6 +4,7 @@ using OpenScanner.Server.Audio;
 using OpenScanner.Server.Services;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Devices;
+using OpenScanner.Server.Devices.Dm1701;
 using OpenScanner.Server.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +13,10 @@ var builder = WebApplication.CreateBuilder(args);
 // replaced wholesale on every update.
 if (AppPaths.LocalConfigFile is { } localConfig)
     builder.Configuration.AddJsonFile(localConfig, optional: true, reloadOnChange: false);
+
+// The DM-1701's channel list mirrors the radio's zone, so it keeps its data apart from an SDR's.
+var radioProvider = builder.Configuration["Radio:Provider"] ?? "RTL-SDR";
+AppPaths.DataFolder = radioProvider == "DM1701" ? "data-dm1701" : "data";
 
 // Debug: Print loaded configuration sources
 Console.WriteLine("Loaded Configuration Sources:");
@@ -63,13 +68,22 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<NtfyNotificationSe
 builder.Services.AddSingleton<IncidentAnalysisService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IncidentAnalysisService>());
 
-var radioProvider = builder.Configuration["Radio:Provider"] ?? "RTL-SDR";
 if (radioProvider == "Mock")
 {
     builder.Services.AddSingleton<IDeviceEnumerator, MockDeviceEnumerator>();
     builder.Services.AddSingleton<IMockAudioProvider, FileAudioProvider>();
     builder.Services.AddSingleton<IRadioSource, MockRadioSource>();
     builder.Services.AddHostedService(sp => (MockRadioSource)sp.GetRequiredService<IRadioSource>());
+}
+else if (radioProvider == "DM1701")
+{
+    builder.Services.AddSingleton<IDeviceEnumerator, NoSdrEnumerator>();
+    builder.Services.AddSingleton<IDm1701ClientFactory, Dm1701ClientFactory>();
+    builder.Services.AddSingleton<Dm1701ChannelSync>();
+    builder.Services.AddSingleton<IRadioSource, Dm1701RadioSource>();
+    builder.Services.AddHostedService(sp => (Dm1701RadioSource)sp.GetRequiredService<IRadioSource>());
+    // Open pages would otherwise hold up a shutdown for 30 s.
+    builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
 }
 else
 {
@@ -161,6 +175,21 @@ var wsBroadcaster = app.Services.GetRequiredService<WebSocketBroadcaster>();
 // clients pick up its call type and incident location.
 app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsBroadcaster.BroadcastLog;
 app.Services.GetRequiredService<IncidentAnalysisService>().Summaries.OnSummaryReady += wsBroadcaster.BroadcastIncidentSummary;
+
+// Hand the DM-1701 back first (scan and transmit block off), before waiting for open pages to disconnect.
+if (radioProvider == "DM1701")
+    app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<IRadioSource>().Stop());
+
+// The desktop app holds the server's standard input open and closes it to stop the server. This works the same on every
+// system, and also when the app itself dies, so a DM-1701 is never left with its transmitter blocked.
+if (AppPaths.IsDesktop)
+{
+    _ = Task.Run(async () =>
+    {
+        await Console.OpenStandardInput().CopyToAsync(Stream.Null);
+        app.Lifetime.StopApplication();
+    });
+}
 
 app.Map("/ws/control", async (HttpContext context) =>
 {

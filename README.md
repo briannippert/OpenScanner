@@ -20,6 +20,8 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 - **[Encrypted P25 and DMR](https://briannippert.github.io/OpenScanner/guide/channels/#encryption)** with keys you supply, for systems you are authorized to monitor. DMR AES-256 has been tested with real transmissions; the other types haven't yet.
 - **Fast scanning**: channels that fit in one 2.4 MHz window are all monitored at once. Otherwise the dongle hops between them.
 - **[Multiple SDRs](https://briannippert.github.io/OpenScanner/guide/multiple-sdrs/)**: plug in more dongles and OpenScanner divides the channels between them, or assign them yourself.
+- **[DM-1701 receiver](https://briannippert.github.io/OpenScanner/guide/dm1701/)**: use a Baofeng DM-1701 running RadioFoundry instead of a dongle.
+- **[Desktop app](https://briannippert.github.io/OpenScanner/guide/desktop/)**: OpenScanner for Windows, macOS and Linux, with a tray icon, notifications, hotkeys and a mini player.
 
 ### Recordings and alerts
 

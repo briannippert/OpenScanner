@@ -20,6 +20,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           channels={scanner.channels}
           onSave={scanner.handleSaveChannel}
           onDelete={scanner.handleDeleteChannel}
+          fromRadio={app.receiver.isSdr ? undefined : app.receiver.name}
         />
       )}
       {dialogs.wasOpened('fireTones') && (
@@ -39,6 +40,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           // Only needed while open; withholding it lets the closed dialog skip state updates.
           scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
           onOpenRfDebug={app.openDebug}
+          hasSdr={app.receiver.isSdr}
           section={app.settingsSection}
           onSectionChange={app.setSettingsSection}
           updateAvailable={app.updateAvailable}

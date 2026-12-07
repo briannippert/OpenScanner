@@ -32,6 +32,8 @@ interface Props {
   // Only the slices of scanner state the header shows, so it can skip the (up to ten a
   // second) state updates that change none of them.
   isHardwareConnected?: boolean;
+  /** "SDR", or the radio's name. */
+  receiverName?: string;
   deviceName?: string;
   devicePort?: string;
   gps?: Gps;
@@ -69,7 +71,7 @@ const Clock = () => {
 };
 
 const AppHeader: React.FC<Props> = ({
-  isHardwareConnected, deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
+  isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
   isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
 }) => {
@@ -125,7 +127,7 @@ const AppHeader: React.FC<Props> = ({
             <span>
               <StatusChip
                 icon={isHardwareConnected ? <UsbIcon /> : <UsbOffIcon />}
-                label={isHardwareConnected ? 'SDR READY' : 'SDR DISCONNECTED'}
+                label={isHardwareConnected ? `${receiverName} READY` : `${receiverName} DISCONNECTED`}
                 tone={isHardwareConnected ? 'success' : 'error'}
                 sx={{ fontSize: 10 }}
               />

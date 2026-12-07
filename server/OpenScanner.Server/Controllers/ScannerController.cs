@@ -46,6 +46,11 @@ public class ScannerController : ControllerBase
     {
         if (ChannelKeyValidator.Apply(channel, stored: null) is string keyError) return BadRequest(keyError);
 
+        if (_radio is IZoneReceiver receiver)
+            return await receiver.SaveChannelAsync(null, channel) is string error
+                ? Failed(error)
+                : CreatedAtAction(nameof(GetAllChannels), new { id = channel.Id }, channel);
+
         var id = await _db.AddChannelAsync(channel);
         channel.Id = id;
         _radio.ReloadChannels();
@@ -78,6 +83,9 @@ public class ScannerController : ControllerBase
             }
         }
 
+        if (stored != null && _radio is IZoneReceiver receiver && receiver.ChangesRadio(stored, channel))
+            return await receiver.SaveChannelAsync(stored, channel) is string error ? Failed(error) : Ok();
+
         await _db.UpdateChannelAsync(channel);
         _radio.ReloadChannels();
         return Ok();
@@ -89,12 +97,23 @@ public class ScannerController : ControllerBase
     /// <param name="id">The ID of the channel to delete.</param>
     [HttpDelete("channels/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DeleteChannel(int id)
     {
+        if (_radio is IZoneReceiver receiver)
+        {
+            var stored = (await _db.GetAllChannelsAsync()).FirstOrDefault(c => c.Id == id);
+            return stored != null && await receiver.DeleteChannelAsync(stored) is string error ? Failed(error) : Ok();
+        }
+
         await _db.DeleteChannelAsync(id);
         _radio.ReloadChannels();
         return Ok();
     }
+
+    /// <summary>A plain-text 400, which the client shows to the user.</summary>
+    private static ContentResult Failed(string message) =>
+        new() { StatusCode = StatusCodes.Status400BadRequest, ContentType = "text/plain", Content = message };
 
     /// <summary>
     /// Retrieves the current real-time state of the scanner.

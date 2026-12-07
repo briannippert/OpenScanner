@@ -49,7 +49,7 @@ public static class PlatformTools
 
         foreach (var dir in pathDirs.Concat(WellKnownDirs))
         {
-            var candidate = Path.Combine(dir, tool);
+            var candidate = Path.Combine(dir, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
             if (File.Exists(candidate)) return candidate;
         }
         return null;
