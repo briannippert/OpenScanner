@@ -337,6 +337,18 @@ public class Database : IDatabase
     }
 
     /// <inheritdoc />
+    public async Task<DbSummary> GetDbSummaryAsync()
+    {
+        using var conn = GetConnection();
+        var check = await conn.ExecuteScalarAsync<string?>("PRAGMA quick_check(1)");
+        var tables = await conn.QueryAsync<string>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+        var rows = new Dictionary<string, long>();
+        foreach (var table in tables) rows[table] = await conn.ExecuteScalarAsync<long>($"SELECT COUNT(*) FROM \"{table}\"");
+        var modes = await conn.QueryAsync<(string Mode, long Count)>("SELECT COALESCE(mode, ''), COUNT(*) FROM channels GROUP BY COALESCE(mode, '')");
+        return new DbSummary(check, rows, modes.ToDictionary(m => m.Mode, m => m.Count));
+    }
+
+    /// <inheritdoc />
     public async Task<IEnumerable<CallLog>> GetUntranscribedSinceAsync(DateTime sinceUtc)
     {
         using var conn = GetConnection();

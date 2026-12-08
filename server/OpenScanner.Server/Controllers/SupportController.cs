@@ -12,11 +12,13 @@ namespace OpenScanner.Server.Controllers;
 public class SupportController : ControllerBase
 {
     private readonly ISupportService _support;
+    private readonly IUpdateService _update;
     private readonly ILogger<SupportController> _logger;
 
-    public SupportController(ISupportService support, ILogger<SupportController> logger)
+    public SupportController(ISupportService support, IUpdateService update, ILogger<SupportController> logger)
     {
         _support = support;
+        _update = update;
         _logger = logger;
     }
 
@@ -102,7 +104,7 @@ public class SupportController : ControllerBase
         _logger.LogInformation("Generating support package...");
         try
         {
-            var data = await _support.CreateSupportPackageAsync();
+            var data = await _support.CreateSupportPackageAsync(_update.GetStatus());
             var filename = $"openscanner_support_{DateTime.UtcNow:yyyyMMdd_HHmm}.zip";
             return File(data, "application/zip", filename);
         }

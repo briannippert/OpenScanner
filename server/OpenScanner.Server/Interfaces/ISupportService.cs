@@ -48,5 +48,6 @@ public interface ISupportService
     /// Creates a ZIP archive containing diagnostic information.
     /// </summary>
     /// <returns>Byte array of the ZIP file.</returns>
-    Task<byte[]> CreateSupportPackageAsync();
+    /// <param name="update">The updater's status, to include. Passed in because the updater depends on this service.</param>
+    Task<byte[]> CreateSupportPackageAsync(UpdateStatus? update = null);
 }

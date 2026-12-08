@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting guide
+    url: https://briannippert.github.io/OpenScanner/troubleshooting/
+    about: Fixes for common problems. Check here first.
+  - name: Ask a question
+    url: https://github.com/briannippert/OpenScanner/discussions/categories/q-a
+    about: Help with setup, channels or hardware.

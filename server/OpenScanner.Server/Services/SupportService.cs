@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Linq;
-using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -588,119 +587,264 @@ public class SupportService : ISupportService
         }
     }
 
-    /// <summary>
-    /// Creates a ZIP archive containing diagnostic information.
-    /// </summary>
-    /// <returns>Byte array of the ZIP file.</returns>
-    public async Task<byte[]> CreateSupportPackageAsync()
+    // Saved settings whose values must not appear in a support package.
+    private static readonly string[] PrivateSettings =
+        { "NtfyToken", "NtfyTopic", "NtfyServerUrl", "RemoteTranscriptionUrl", "PowerDmsDepartment" };
+
+    // The only configuration included in a support package. The full configuration also holds every
+    // environment variable.
+    private static readonly string[] SharedConfigKeys =
     {
+        "Logging:LogLevel:Default", "Radio:Provider", "Radio:SkipDuration", "Recording:MinFreeDiskBytes",
+        "Transcription:Model", "Transcription:BeamSize", "Transcription:WhisperThreads",
+        "Transcription:TimeoutSeconds", "Transcription:RemoteTimeoutSeconds", "Transcription:AudioFilters",
+    };
+
+    /// <summary>
+    /// Creates a ZIP archive containing diagnostic information. People attach it to public issues, so
+    /// it lists what to include field by field and must not hold transcripts, locations, network
+    /// addresses, keys or saved settings.
+    /// </summary>
+    /// <param name="update">The updater's status, to include.</param>
+    /// <returns>Byte array of the ZIP file.</returns>
+    public async Task<byte[]> CreateSupportPackageAsync(UpdateStatus? update = null)
+    {
+        // Not caught: without these values the log can't be cleaned, so there is no package.
+        var privateValues = new List<string?>();
+        foreach (var key in PrivateSettings) privateValues.Add(await _db.GetSettingAsync(key));
+        privateValues.Add(_configuration["PowerDMS:Department"]);
+        var state = _radio.GetState();
+        var sdrs = state.Devices ?? Array.Empty<SdrDeviceState>();
+        privateValues.AddRange(sdrs.Select(d => d.Serial).Where(s => s is { Length: >= 4 }));
+        var scrubber = new SupportLogScrubber(privateValues, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            // 1. Logs
             var logEntry = archive.CreateEntry("application.log");
             using (var writer = new StreamWriter(logEntry.Open()))
             {
                 foreach (var line in _loggerProvider.GetLogs())
                 {
-                    await writer.WriteLineAsync(line);
+                    await writer.WriteLineAsync(scrubber.Scrub(line));
                 }
             }
 
-            // 2. System Info
-            var sysInfoEntry = archive.CreateEntry("system_info.json");
-            using (var writer = new StreamWriter(sysInfoEntry.Open()))
+            using (var writer = new StreamWriter(archive.CreateEntry("service_problems.log").Open()))
             {
-                var info = new
+                foreach (var entry in await GetServiceProblemsAsync())
                 {
-                    Timestamp = DateTime.UtcNow,
-                    OS = RuntimeInformation.OSDescription,
-                    Architecture = RuntimeInformation.OSArchitecture.ToString(),
-                    Framework = RuntimeInformation.FrameworkDescription,
-                    Uptime = GetUptime(),
-                    CpuLoad = GetCpuLoad(),
-                    MemoryUsage = GetMemoryUsage(),
-                    Network = GetNetworkInfo(),
-                    ScannerState = _radio.GetState(),
-                    GpsStatus = _gps.GetLastLocation(),
-                    DiskSpace = GetDiskSpaceInfo(),
-                    RunningProcesses = GetRunningProcesses()
-                };
-                await writer.WriteAsync(JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
-            }
-
-            // 3. Database Snapshot
-            try
-            {
-                var dbPath = GetDatabasePath();
-                if (File.Exists(dbPath))
-                {
-                    var copy = CreateShareableDatabaseCopy(dbPath);
-                    try { archive.CreateEntryFromFile(copy, "openscanner_backup.db"); }
-                    finally { File.Delete(copy); }
+                    await writer.WriteLineAsync(scrubber.Scrub(entry));
                 }
             }
-            catch (Exception ex)
-            {
-                // We can't log to the archive we are building easily, but we can log to the system log
-                // which might be captured in the next support package or if the user sees the console.
-                // However, ILogger is available.
-                var logger = _loggerProvider.CreateLogger(nameof(SupportService));
-                logger.LogWarning(ex, "Failed to include database snapshot in support package");
-            }
 
-            // 4. Config (Masked)
-            var configEntry = archive.CreateEntry("config_summary.json");
-            using (var writer = new StreamWriter(configEntry.Open()))
+            await WriteJsonAsync(archive, "system_info.json", new
             {
-                var maskedConfig = new Dictionary<string, string>();
-                foreach (var child in _configuration.AsEnumerable())
+                Timestamp = DateTime.UtcNow,
+                Version = GetVersionInfo(),
+                OS = RuntimeInformation.OSDescription,
+                Architecture = RuntimeInformation.OSArchitecture.ToString(),
+                Framework = RuntimeInformation.FrameworkDescription,
+                Uptime = GetUptime(),
+                CpuLoad = GetCpuLoad(),
+                MemoryUsage = GetMemoryUsage(),
+                Hardware = GetHardwareHealth(),
+                Scanner = new
                 {
-                    if (string.IsNullOrEmpty(child.Value)) continue;
-                    
-                    var key = child.Key;
-                    var val = child.Value;
+                    state.Status,
+                    state.IsHardwareConnected,
+                    state.CurrentFrequency,
+                    state.CurrentSignalDb,
+                    state.SignalStrength,
+                    state.Gain,
+                    state.Squelch,
+                    state.Ppm,
+                    state.IsAudioStreaming,
+                },
+                Radio = _radio.GetDiagnostics(),
+                Gps = new { _gps.IsGpsdConnected, HasFix = _gps.GetLastLocation() != null },
+                DiskSpace = GetDiskSpaceInfo(),
+            });
 
-                    if (key.Contains("Secret") || key.Contains("Key") || key.Contains("Password") || key.Contains("Token"))
-                    {
-                        val = "********";
-                    }
-                    maskedConfig[key] = val;
-                }
-                await writer.WriteAsync(JsonSerializer.Serialize(maskedConfig, new JsonSerializerOptions { WriteIndented = true }));
+            await WriteJsonAsync(archive, "radio.json", new
+            {
+                // Numbered, because their IDs contain serial numbers.
+                Sdrs = sdrs.Select((d, i) => new
+                {
+                    Number = i + 1, d.Product, d.Attached, d.Enabled, d.Role, d.Status, d.IsHardwareConnected,
+                    d.GainClass, d.Gain, d.CenterFrequency, d.CurrentFrequency, d.Frequencies,
+                }),
+                Channels = await GetChannelSettingsAsync(sdrs),
+            });
+
+            await WriteJsonAsync(archive, "transcription.json", await GetTranscriptionSummaryAsync(scrubber));
+
+            if (update != null)
+            {
+                await WriteJsonAsync(archive, "update.json", new
+                {
+                    update.State, update.Phase, update.Channel, update.LatestTag,
+                    update.UpdateAvailable, update.LastCheckedUtc,
+                    Error = update.Error is { } error ? scrubber.Scrub(error) : null,
+                    Log = update.Log.Select(scrubber.Scrub),
+                });
             }
+
+            await WriteJsonAsync(archive, "database_summary.json", await GetDatabaseSummaryAsync());
+
+            await WriteJsonAsync(archive, "config_summary.json", SharedConfigKeys
+                .Select(key => (Key: key, Value: _configuration[key]))
+                .Where(c => !string.IsNullOrEmpty(c.Value))
+                .ToDictionary(c => c.Key, c => c.Value));
         }
 
         return ms.ToArray();
     }
 
-    /// <summary>
-    /// Copies the database to a temporary file without the channels' decryption keys. The VACUUM
-    /// matters: a cleared value stays readable in the file's free space until it is rewritten.
-    /// The caller deletes the file.
-    /// </summary>
-    internal static string CreateShareableDatabaseCopy(string dbPath)
+    private static async Task WriteJsonAsync(ZipArchive archive, string name, object value)
     {
-        // Creates the file readable only by this user.
-        var copy = Path.GetTempFileName();
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        await writer.WriteAsync(JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // Problems from the systemd journal. The in-memory log starts empty after a crash or restart, and
+    // routine messages push older problems out of it.
+    private async Task<List<string>> GetServiceProblemsAsync()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return new List<string> { "Not available: no systemd journal." };
+
+        using var self = Process.GetCurrentProcess();
+        var started = $"@{new DateTimeOffset(self.StartTime).ToUnixTimeSeconds()}";
+        // The Steam Deck runs OpenScanner as a user service.
+        foreach (var scope in new[] { Array.Empty<string>(), new[] { "--user" } })
+        {
+            // Read separately, so a long run since the restart doesn't hide what led up to it.
+            var before = SupportJournal.ExtractProblems(await ReadJournalAsync(scope, "--until", started), 300);
+            var since = SupportJournal.ExtractProblems(await ReadJournalAsync(scope, "--since", started), 300);
+            if (before.Count + since.Count == 0) continue;
+            return before.Prepend("=== Before the last start ===").Append("=== Since the last start ===").Concat(since).ToList();
+        }
+        return new List<string> { "No problems found in the systemd journal, or it can't be read." };
+    }
+
+    private Task<string?> ReadJournalAsync(string[] scope, string bound, string time) =>
+        RunCommandAsync("journalctl", scope.Concat(new[]
+        {
+            "-u", "openscanner", bound, time, "-n", "20000", "--no-pager", "-o", "json",
+            "--output-fields=MESSAGE,SYSLOG_IDENTIFIER",
+        }).ToArray(), 15000);
+
+    private object GetHardwareHealth()
+    {
+        string? model = null;
+        foreach (var path in new[] { "/proc/device-tree/model", "/sys/class/dmi/id/product_name" })
+        {
+            try
+            {
+                if (model == null && File.Exists(path)) model = File.ReadAllText(path).Trim('\0', ' ', '\n');
+            }
+            catch (Exception ex)
+            {
+                _loggerProvider.CreateLogger(nameof(SupportService)).LogDebug(ex, "Failed to read the hardware model");
+            }
+        }
+        return new
+        {
+            Model = model,
+            TempCelsius = GetCpuTempCelsius(),
+            // Null when this isn't a Raspberry Pi.
+            PiPower = model?.StartsWith("Raspberry Pi", StringComparison.Ordinal) == true
+                ? ParseThrottled(RunCommand("vcgencmd", new[] { "get_throttled" }, 1500))
+                : null,
+        };
+    }
+
+    /// <summary>
+    /// Reads "throttled=0x50005" from vcgencmd. The low bits are happening now; the same bits
+    /// shifted by 16 have happened since boot.
+    /// </summary>
+    internal static Dictionary<string, bool>? ParseThrottled(string? output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output ?? "", "throttled=0x([0-9a-fA-F]{1,8})");
+        if (!match.Success) return null;
+        var bits = Convert.ToUInt32(match.Groups[1].Value, 16);
+        return new Dictionary<string, bool>
+        {
+            ["LowVoltageNow"] = (bits & 0x1) != 0,
+            ["ThrottledNow"] = (bits & 0x4) != 0,
+            ["LowVoltageSinceBoot"] = (bits & 0x10000) != 0,
+            ["ThrottledSinceBoot"] = (bits & 0x40000) != 0,
+        };
+    }
+
+    // How each channel is tuned and decoded, without its name, place or keys.
+    private async Task<object> GetChannelSettingsAsync(SdrDeviceState[] sdrs)
+    {
         try
         {
-            using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
-            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = copy, Pooling = false }.ToString());
-            source.Open();
-            target.Open();
-            source.BackupDatabase(target);
-            using var cmd = target.CreateCommand();
-            // Back to a single file: in WAL mode the changes below would sit in a side file.
-            cmd.CommandText = "PRAGMA journal_mode=DELETE; UPDATE channels SET encryptionKeys = NULL; VACUUM;";
-            cmd.ExecuteNonQuery();
-            return copy;
+            return (await _db.GetAllChannelsAsync()).Select(c =>
+            {
+                var sdr = c.SdrDeviceId == null ? -1 : Array.FindIndex(sdrs, d => d.Id == c.SdrDeviceId);
+                return new
+                {
+                    c.Frequency, c.Mode, c.Bandwidth, c.DmrSlot, c.DmrColorCode, c.DmrTalkgroup, c.Avoid,
+                    PinnedToSdr = sdr < 0 ? (int?)null : sdr + 1,
+                };
+            }).ToList();
         }
-        catch
+        catch (Exception ex)
         {
-            File.Delete(copy);
-            throw;
+            return SummaryError(ex, "channels");
         }
+    }
+
+    private async Task<object> GetTranscriptionSummaryAsync(SupportLogScrubber scrubber)
+    {
+        try
+        {
+            var settings = new Dictionary<string, string?>();
+            foreach (var key in new[]
+            {
+                "EnableTranscription", "TranscriptionBackend", "TranscriptionModel", "TranscriptionModelStatus",
+                "RemoteTranscriptionModel", "TranscriptionThreads", "AiFeaturesEnabled",
+            })
+            {
+                settings[key] = await _db.GetSettingAsync(key) is { } value ? scrubber.Scrub(value) : null;
+            }
+            return new { Queue = _transcription.GetQueueStatus(), Settings = settings };
+        }
+        catch (Exception ex)
+        {
+            return SummaryError(ex, "transcription settings");
+        }
+    }
+
+    private object SummaryError(Exception ex, string what)
+    {
+        _loggerProvider.CreateLogger(nameof(SupportService)).LogWarning(ex, "Failed to add the {What} to the support package", what);
+        // The type only: the message could hold a path.
+        return new { Error = ex is SqliteException sql ? $"SQLite error {sql.SqliteErrorCode}" : ex.GetType().Name };
+    }
+
+    private async Task<object> GetDatabaseSummaryAsync()
+    {
+        try
+        {
+            var path = GetDatabasePath();
+            return new
+            {
+                SizeBytes = FileSize(path),
+                WalSizeBytes = FileSize(path + "-wal"),
+                Recordings = await _db.GetDbStatsAsync(),
+                Contents = await _db.GetDbSummaryAsync(),
+            };
+        }
+        catch (Exception ex)
+        {
+            return SummaryError(ex, "database summary");
+        }
+
+        static long? FileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : null;
     }
 
     private string GetDatabasePath()
@@ -765,7 +909,6 @@ public class SupportService : ISupportService
             var drive = new DriveInfo(AppPaths.DataDir);
             return new
             {
-                Drive = drive.Name,
                 TotalSizeGB = drive.TotalSize / 1024 / 1024 / 1024,
                 FreeSpaceGB = drive.AvailableFreeSpace / 1024 / 1024 / 1024
             };
@@ -854,54 +997,5 @@ public class SupportService : ISupportService
         }
 
         return result;
-    }
-
-    private object GetNetworkInfo()
-    {
-        var interfaces = new List<object>();
-        try
-        {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                
-                interfaces.Add(new
-                {
-                    Name = nic.Name,
-                    Description = nic.Description,
-                    Status = nic.OperationalStatus.ToString(),
-                    Speed = nic.Speed > 0 ? (nic.Speed / 1000000) + " Mbps" : "Unknown",
-                    Addresses = nic.GetIPProperties().UnicastAddresses.Select(ua => ua.Address.ToString()).ToList()
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            _loggerProvider.CreateLogger(nameof(SupportService)).LogError(ex, "Failed to get network info");
-        }
-        return interfaces;
-    }
-
-    private object GetRunningProcesses()
-    {
-        try
-        {
-            // Limit to top 50 by memory to avoid huge payloads
-            var processes = Process.GetProcesses()
-                .Select(p => {
-                    try { return new { p.Id, p.ProcessName, MemoryMB = p.WorkingSet64 / 1024 / 1024 }; }
-                    catch { return new { Id = p.Id, ProcessName = p.ProcessName, MemoryMB = 0L }; }
-                })
-                .OrderByDescending(p => p.MemoryMB)
-                .Take(50)
-                .ToList();
-            
-            return processes;
-        }
-        catch (Exception ex)
-        {
-            _loggerProvider.CreateLogger(nameof(SupportService)).LogError(ex, "Failed to list running processes");
-            return $"Error listing processes: {ex.Message}";
-        }
     }
 }
