@@ -66,7 +66,7 @@ body:
     attributes:
       label: Support package
       description: |
-        Click **Settings → Diagnostics → Download Support Package** soon after the problem happens, then drag the ZIP file here. It has logs and system details, but no transcripts, saved settings, encryption keys, location or IP addresses. The logs do include channel names, frequencies and radio IDs.
+        Click **Settings → Diagnostics → Download Support Package** soon after the problem happens, then drag the ZIP file here. It has logs, system details, and SDR and channel settings, but no transcripts, passwords or tokens, encryption keys, location or IP addresses. The logs do include channel names, frequencies and radio IDs.
 
         **If the ZIP contains `openscanner_backup.db`, don't attach it.** Older versions included a copy of your database. Update OpenScanner and download it again.
 

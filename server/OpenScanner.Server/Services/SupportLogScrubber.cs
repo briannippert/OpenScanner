@@ -33,6 +33,7 @@ public partial class SupportLogScrubber
         // An error reply can quote the request, which holds transcripts and addresses.
         entry = HttpErrorBody().Replace(entry, "$1[removed]");
         entry = Url().Replace(entry, "[url]");
+        entry = SerialNumber().Replace(entry, "$1[serial]");
         foreach (var (value, replacement) in _known)
         {
             // Whole words only: a short topic such as "fire" must not eat into other words.
@@ -50,6 +51,10 @@ public partial class SupportLogScrubber
 
     [GeneratedRegex(@"\b(?:https?|wss?)://[^\s'""<>)]+", RegexOptions.IgnoreCase)]
     private static partial Regex Url();
+
+    // "sn:00000001" in SDR IDs and "SN: 00000001" in librtlsdr's device list.
+    [GeneratedRegex(@"(\bsn:\s*)[^\s,;()]+", RegexOptions.IgnoreCase)]
+    private static partial Regex SerialNumber();
 
     [GeneratedRegex(@"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)")]
     private static partial Regex IPv4();

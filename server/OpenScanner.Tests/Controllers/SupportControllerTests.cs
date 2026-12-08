@@ -10,6 +10,7 @@ namespace OpenScanner.Tests.Controllers;
 public class SupportControllerTests
 {
     private readonly Mock<ISupportService> _supportMock;
+    private readonly Mock<IUpdateService> _updateMock = new();
     private readonly Mock<ILogger<SupportController>> _loggerMock;
     private readonly SupportController _controller;
 
@@ -17,7 +18,7 @@ public class SupportControllerTests
     {
         _supportMock = new Mock<ISupportService>();
         _loggerMock = new Mock<ILogger<SupportController>>();
-        _controller = new SupportController(_supportMock.Object, _loggerMock.Object);
+        _controller = new SupportController(_supportMock.Object, _updateMock.Object, _loggerMock.Object);
     }
 
     [Fact]
@@ -40,7 +41,9 @@ public class SupportControllerTests
     {
         // Arrange
         var data = new byte[] { 0x1, 0x2, 0x3 };
-        _supportMock.Setup(s => s.CreateSupportPackageAsync()).ReturnsAsync(data);
+        var update = new OpenScanner.Server.Models.UpdateStatus { State = "failed" };
+        _updateMock.Setup(u => u.GetStatus()).Returns(update);
+        _supportMock.Setup(s => s.CreateSupportPackageAsync(update)).ReturnsAsync(data);
 
         // Act
         var result = await _controller.GetSupportPackage() as FileContentResult;
@@ -56,7 +59,7 @@ public class SupportControllerTests
     public async Task GetSupportPackage_LogErrorAndReturn500_OnException()
     {
         // Arrange
-        _supportMock.Setup(s => s.CreateSupportPackageAsync()).ThrowsAsync(new Exception("Test error"));
+        _supportMock.Setup(s => s.CreateSupportPackageAsync(It.IsAny<OpenScanner.Server.Models.UpdateStatus?>())).ThrowsAsync(new Exception("Test error"));
 
         // Act
         var result = await _controller.GetSupportPackage() as ObjectResult;

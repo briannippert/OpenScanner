@@ -107,8 +107,11 @@ A live view of the device and the service:
 
 **Download Support Package** makes a ZIP file to attach when you report a problem. It contains:
 
-- Recent logs, with URLs, IP addresses and your notification and server settings removed. Channel names, frequencies and radio IDs are still there.
-- System and scanner status.
+- Recent logs, plus warnings, errors and crashes from before the last restart. URLs, IP addresses, SDR serial numbers and your notification and server settings are removed. Channel names, frequencies and radio IDs are still there.
+- System and scanner status, including the device model, its temperature and, on a Raspberry Pi, low-voltage warnings.
+- Each SDR's model, status, gain and frequencies.
+- Each channel's frequency, mode, bandwidth and DMR settings, without its name.
+- Transcription settings and queue, and the result of the last update.
 - A database summary: its size, a health check, row counts and the number of channels in each mode.
 - Basic radio and transcription configuration.
 

@@ -605,13 +605,17 @@ public class SupportService : ISupportService
     /// it lists what to include field by field and must not hold transcripts, locations, network
     /// addresses, keys or saved settings.
     /// </summary>
+    /// <param name="update">The updater's status, to include.</param>
     /// <returns>Byte array of the ZIP file.</returns>
-    public async Task<byte[]> CreateSupportPackageAsync()
+    public async Task<byte[]> CreateSupportPackageAsync(UpdateStatus? update = null)
     {
         // Not caught: without these values the log can't be cleaned, so there is no package.
         var privateValues = new List<string?>();
         foreach (var key in PrivateSettings) privateValues.Add(await _db.GetSettingAsync(key));
         privateValues.Add(_configuration["PowerDMS:Department"]);
+        var state = _radio.GetState();
+        var sdrs = state.Devices ?? Array.Empty<SdrDeviceState>();
+        privateValues.AddRange(sdrs.Select(d => d.Serial).Where(s => s is { Length: >= 4 }));
         var scrubber = new SupportLogScrubber(privateValues, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
         using var ms = new MemoryStream();
@@ -626,7 +630,14 @@ public class SupportService : ISupportService
                 }
             }
 
-            var state = _radio.GetState();
+            using (var writer = new StreamWriter(archive.CreateEntry("service_problems.log").Open()))
+            {
+                foreach (var entry in await GetServiceProblemsAsync())
+                {
+                    await writer.WriteLineAsync(scrubber.Scrub(entry));
+                }
+            }
+
             await WriteJsonAsync(archive, "system_info.json", new
             {
                 Timestamp = DateTime.UtcNow,
@@ -637,12 +648,11 @@ public class SupportService : ISupportService
                 Uptime = GetUptime(),
                 CpuLoad = GetCpuLoad(),
                 MemoryUsage = GetMemoryUsage(),
+                Hardware = GetHardwareHealth(),
                 Scanner = new
                 {
                     state.Status,
                     state.IsHardwareConnected,
-                    state.DeviceName,
-                    DeviceCount = state.Devices?.Length,
                     state.CurrentFrequency,
                     state.CurrentSignalDb,
                     state.SignalStrength,
@@ -655,6 +665,30 @@ public class SupportService : ISupportService
                 Gps = new { _gps.IsGpsdConnected, HasFix = _gps.GetLastLocation() != null },
                 DiskSpace = GetDiskSpaceInfo(),
             });
+
+            await WriteJsonAsync(archive, "radio.json", new
+            {
+                // Numbered, because their IDs contain serial numbers.
+                Sdrs = sdrs.Select((d, i) => new
+                {
+                    Number = i + 1, d.Product, d.Attached, d.Enabled, d.Role, d.Status, d.IsHardwareConnected,
+                    d.GainClass, d.Gain, d.CenterFrequency, d.CurrentFrequency, d.Frequencies,
+                }),
+                Channels = await GetChannelSettingsAsync(sdrs),
+            });
+
+            await WriteJsonAsync(archive, "transcription.json", await GetTranscriptionSummaryAsync(scrubber));
+
+            if (update != null)
+            {
+                await WriteJsonAsync(archive, "update.json", new
+                {
+                    update.State, update.Phase, update.Channel, update.LatestTag,
+                    update.UpdateAvailable, update.LastCheckedUtc,
+                    Error = update.Error is { } error ? scrubber.Scrub(error) : null,
+                    Log = update.Log.Select(scrubber.Scrub),
+                });
+            }
 
             await WriteJsonAsync(archive, "database_summary.json", await GetDatabaseSummaryAsync());
 
@@ -673,6 +707,125 @@ public class SupportService : ISupportService
         await writer.WriteAsync(JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    // Problems from the systemd journal. The in-memory log starts empty after a crash or restart, and
+    // routine messages push older problems out of it.
+    private async Task<List<string>> GetServiceProblemsAsync()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return new List<string> { "Not available: no systemd journal." };
+
+        using var self = Process.GetCurrentProcess();
+        var started = $"@{new DateTimeOffset(self.StartTime).ToUnixTimeSeconds()}";
+        // The Steam Deck runs OpenScanner as a user service.
+        foreach (var scope in new[] { Array.Empty<string>(), new[] { "--user" } })
+        {
+            // Read separately, so a long run since the restart doesn't hide what led up to it.
+            var before = SupportJournal.ExtractProblems(await ReadJournalAsync(scope, "--until", started), 300);
+            var since = SupportJournal.ExtractProblems(await ReadJournalAsync(scope, "--since", started), 300);
+            if (before.Count + since.Count == 0) continue;
+            return before.Prepend("=== Before the last start ===").Append("=== Since the last start ===").Concat(since).ToList();
+        }
+        return new List<string> { "No problems found in the systemd journal, or it can't be read." };
+    }
+
+    private Task<string?> ReadJournalAsync(string[] scope, string bound, string time) =>
+        RunCommandAsync("journalctl", scope.Concat(new[]
+        {
+            "-u", "openscanner", bound, time, "-n", "20000", "--no-pager", "-o", "json",
+            "--output-fields=MESSAGE,SYSLOG_IDENTIFIER",
+        }).ToArray(), 15000);
+
+    private object GetHardwareHealth()
+    {
+        string? model = null;
+        foreach (var path in new[] { "/proc/device-tree/model", "/sys/class/dmi/id/product_name" })
+        {
+            try
+            {
+                if (model == null && File.Exists(path)) model = File.ReadAllText(path).Trim('\0', ' ', '\n');
+            }
+            catch (Exception ex)
+            {
+                _loggerProvider.CreateLogger(nameof(SupportService)).LogDebug(ex, "Failed to read the hardware model");
+            }
+        }
+        return new
+        {
+            Model = model,
+            TempCelsius = GetCpuTempCelsius(),
+            // Null when this isn't a Raspberry Pi.
+            PiPower = model?.StartsWith("Raspberry Pi", StringComparison.Ordinal) == true
+                ? ParseThrottled(RunCommand("vcgencmd", new[] { "get_throttled" }, 1500))
+                : null,
+        };
+    }
+
+    /// <summary>
+    /// Reads "throttled=0x50005" from vcgencmd. The low bits are happening now; the same bits
+    /// shifted by 16 have happened since boot.
+    /// </summary>
+    internal static Dictionary<string, bool>? ParseThrottled(string? output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output ?? "", "throttled=0x([0-9a-fA-F]{1,8})");
+        if (!match.Success) return null;
+        var bits = Convert.ToUInt32(match.Groups[1].Value, 16);
+        return new Dictionary<string, bool>
+        {
+            ["LowVoltageNow"] = (bits & 0x1) != 0,
+            ["ThrottledNow"] = (bits & 0x4) != 0,
+            ["LowVoltageSinceBoot"] = (bits & 0x10000) != 0,
+            ["ThrottledSinceBoot"] = (bits & 0x40000) != 0,
+        };
+    }
+
+    // How each channel is tuned and decoded, without its name, place or keys.
+    private async Task<object> GetChannelSettingsAsync(SdrDeviceState[] sdrs)
+    {
+        try
+        {
+            return (await _db.GetAllChannelsAsync()).Select(c =>
+            {
+                var sdr = c.SdrDeviceId == null ? -1 : Array.FindIndex(sdrs, d => d.Id == c.SdrDeviceId);
+                return new
+                {
+                    c.Frequency, c.Mode, c.Bandwidth, c.DmrSlot, c.DmrColorCode, c.DmrTalkgroup, c.Avoid,
+                    PinnedToSdr = sdr < 0 ? (int?)null : sdr + 1,
+                };
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            return SummaryError(ex, "channels");
+        }
+    }
+
+    private async Task<object> GetTranscriptionSummaryAsync(SupportLogScrubber scrubber)
+    {
+        try
+        {
+            var settings = new Dictionary<string, string?>();
+            foreach (var key in new[]
+            {
+                "EnableTranscription", "TranscriptionBackend", "TranscriptionModel", "TranscriptionModelStatus",
+                "RemoteTranscriptionModel", "TranscriptionThreads", "AiFeaturesEnabled",
+            })
+            {
+                settings[key] = await _db.GetSettingAsync(key) is { } value ? scrubber.Scrub(value) : null;
+            }
+            return new { Queue = _transcription.GetQueueStatus(), Settings = settings };
+        }
+        catch (Exception ex)
+        {
+            return SummaryError(ex, "transcription settings");
+        }
+    }
+
+    private object SummaryError(Exception ex, string what)
+    {
+        _loggerProvider.CreateLogger(nameof(SupportService)).LogWarning(ex, "Failed to add the {What} to the support package", what);
+        // The type only: the message could hold a path.
+        return new { Error = ex is SqliteException sql ? $"SQLite error {sql.SqliteErrorCode}" : ex.GetType().Name };
+    }
+
     private async Task<object> GetDatabaseSummaryAsync()
     {
         try
@@ -688,9 +841,7 @@ public class SupportService : ISupportService
         }
         catch (Exception ex)
         {
-            _loggerProvider.CreateLogger(nameof(SupportService)).LogWarning(ex, "Failed to summarize the database for the support package");
-            // The type only: the message could hold a path.
-            return new { Error = ex is SqliteException sql ? $"SQLite error {sql.SqliteErrorCode}" : ex.GetType().Name };
+            return SummaryError(ex, "database summary");
         }
 
         static long? FileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : null;
@@ -758,7 +909,6 @@ public class SupportService : ISupportService
             var drive = new DriveInfo(AppPaths.DataDir);
             return new
             {
-                Drive = drive.Name,
                 TotalSizeGB = drive.TotalSize / 1024 / 1024 / 1024,
                 FreeSpaceGB = drive.AvailableFreeSpace / 1024 / 1024 / 1024
             };
