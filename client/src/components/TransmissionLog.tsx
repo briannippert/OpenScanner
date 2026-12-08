@@ -149,8 +149,8 @@ interface Props {
 }
 
 const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false }) => {
-    // Touch rows when there is no hover, or any coarse pointer (a touch laptop or a Steam Deck
-    // in desktop mode reports hover, but a tap there could hit the hidden row buttons).
+    // Touch rows when there is no hover, or any coarse pointer (a touch laptop
+    // reports hover, but a tap there could hit the hidden row buttons).
     const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
     const denseMode: DenseMode = dense ? (noHover ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');

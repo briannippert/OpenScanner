@@ -715,7 +715,7 @@ public class SupportService : ISupportService
 
         using var self = Process.GetCurrentProcess();
         var started = $"@{new DateTimeOffset(self.StartTime).ToUnixTimeSeconds()}";
-        // The Steam Deck runs OpenScanner as a user service.
+        // OpenScanner can also run as a user service.
         foreach (var scope in new[] { Array.Empty<string>(), new[] { "--user" } })
         {
             // Read separately, so a long run since the restart doesn't hide what led up to it.
