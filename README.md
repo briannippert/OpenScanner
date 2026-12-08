@@ -33,6 +33,7 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 
 - **[Dashboard](https://briannippert.github.io/OpenScanner/guide/dashboard/)** with live audio, channels, the call log and radio health on one screen. A classic layout is also available.
 - **Shared state**: holds and avoids stay in sync across every open browser.
+- **[Steam Deck](https://briannippert.github.io/OpenScanner/steamdeck/)** handheld layout, driven by touch or the Deck's controls.
 - **Updates from the browser**, on a stable or beta track. An update that fails to start is rolled back.
 
 ### Optional AI server
@@ -64,7 +65,7 @@ This installs the latest stable release as a systemd service. You don't need to 
 
 Then open `http://<your-device-ip>` and [add your first channel](https://briannippert.github.io/OpenScanner/first-run/).
 
-- **Other platforms:** [macOS](https://briannippert.github.io/OpenScanner/development/#macos) (built from source)
+- **Other platforms:** [Steam Deck](https://briannippert.github.io/OpenScanner/steamdeck/) and [macOS](https://briannippert.github.io/OpenScanner/development/#macos) (built from source)
 - **More about installing:** [installer options and file locations](https://briannippert.github.io/OpenScanner/install/)
 - **Moving from an old git-clone install:** [upgrade steps](https://briannippert.github.io/OpenScanner/updating/#upgrading-from-a-git-clone-install)
 

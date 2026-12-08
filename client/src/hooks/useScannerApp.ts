@@ -11,7 +11,8 @@ import { useMonitor } from './useMonitor';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
- * pipeline, dialog state, and the commands built on them.
+ * pipeline, dialog state, and the commands built on them. Shared by the desktop
+ * dashboard (App) and the Steam Deck page (/deck), which only differ in layout.
  */
 export function useScannerApp() {
   const [volume, setVolume] = useState<number>(() => {

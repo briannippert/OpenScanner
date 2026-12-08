@@ -52,6 +52,7 @@ body:
         - Raspberry Pi 4
         - Other 64-bit ARM computer
         - x86-64 computer
+        - Steam Deck
         - Mac
         - Other (say which below)
     validations:
@@ -70,4 +71,4 @@ body:
 
         **If the ZIP contains `openscanner_backup.db`, don't attach it.** Older versions included a copy of your database. Update OpenScanner and download it again.
 
-        Can't open OpenScanner? Paste the output of `journalctl -u openscanner -n 100 --no-pager` instead, or the installer's output. Issues are public, so remove anything private from it first.
+        Can't open OpenScanner? Paste the output of `journalctl -u openscanner -n 100 --no-pager` instead (on a Steam Deck, add `--user`), or the installer's output. Issues are public, so remove anything private from it first.

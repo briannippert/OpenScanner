@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenScanner radio scanner (in the openscanner distrobox)
+After=network-online.target
+
+[Service]
+# distrobox enter is only a client: stopping it would leave the app running in the
+# container. So start the container first, and stop the app itself by its PID.
+ExecStartPre=/usr/bin/podman start openscanner
+ExecStart=/usr/bin/distrobox enter openscanner -- @OS_HOME@/bin/run-scanner.sh
+ExecStop=/bin/sh -c 'kill -TERM $(cat @OS_HOME@/run/scanner.pid) 2>/dev/null; while kill -0 $(cat @OS_HOME@/run/scanner.pid) 2>/dev/null; do sleep 0.5; done'
+# .NET exits 143 on SIGTERM; a normal stop is not a failure.
+SuccessExitStatus=143 SIGTERM
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

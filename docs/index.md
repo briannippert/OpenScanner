@@ -14,6 +14,7 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 - **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
 - **Fire tone-out alerts** when a two-tone page you care about goes out, optionally pushed to your phone.
 - **Live across devices**: holds, avoids and status stay in sync in every open browser.
+- **Runs on a [Steam Deck](steamdeck.md)** too, with its own handheld layout.
 - **Updates** from the web UI.
 
 ## Where to start

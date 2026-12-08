@@ -62,6 +62,7 @@ nav:
   - Getting started:
       - Install: install.md
       - First run: first-run.md
+      - Steam Deck: steamdeck.md
   - User guide:
       - The dashboard: guide/dashboard.md
       - Channels: guide/channels.md
