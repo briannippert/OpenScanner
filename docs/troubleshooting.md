@@ -105,7 +105,7 @@ A live view of the device and the service:
 - GPS status.
 - Database totals.
 
-**Download Support Package** bundles logs and diagnostics into one file. Attach it when you report a problem.
+**Download Support Package** bundles logs, diagnostics and a copy of the database into one file. Channel encryption keys are removed, but it still contains your settings, transcripts, location and network addresses, so don't post it publicly.
 
 ### RF Spectrum Debug
 
@@ -118,8 +118,8 @@ The spike in the middle of the display is a DC offset common to RTL-SDR hardware
 
 ## Reporting a problem
 
-Open an issue at [github.com/briannippert/OpenScanner/issues](https://github.com/briannippert/OpenScanner/issues) with:
+[Open an issue](https://github.com/briannippert/OpenScanner/issues/new/choose) and pick the form that fits. It asks for:
 
 - The **Software Version** and **Git Commit** from [Settings → Software Update](guide/settings.md#software-update).
 - What you expected and what happened.
-- A support package from **Settings → Diagnostics**.
+- The service log from around the time it happened. Issues are public, so remove anything private first, and don't attach the support package.

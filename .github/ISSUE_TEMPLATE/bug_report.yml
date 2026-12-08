@@ -1,0 +1,72 @@
+name: Bug report
+description: Something is broken, such as the web page, installer, updates, recordings or transcription.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Install or update
+        - Scanning
+        - Live audio
+        - Recordings or history
+        - Transcription
+        - Fire tones or notifications
+        - AI server, map or daily report
+        - Web interface
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Software version
+      description: The Software Version and Git Commit from **Settings → Software Update**. If the install failed, the release you tried to install.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options:
+        - Raspberry Pi 5
+        - Raspberry Pi 4
+        - Other 64-bit ARM computer
+        - x86-64 computer
+        - Steam Deck
+        - Mac
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: For problems with the web page or live audio.
+      placeholder: Safari on iOS 26
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        From around the time it happened. On the device, run `journalctl -u openscanner -n 100 --no-pager` (on a Steam Deck, `journalctl --user -u openscanner -n 100 --no-pager`).
+
+        Issues are public, so remove anything private first. **Don't attach the support package**: it contains your database, including settings, transcripts and location.
+      render: text
