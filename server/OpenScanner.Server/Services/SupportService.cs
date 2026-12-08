@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Linq;
-using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -588,119 +587,113 @@ public class SupportService : ISupportService
         }
     }
 
+    // Saved settings whose values must not appear in a support package.
+    private static readonly string[] PrivateSettings =
+        { "NtfyToken", "NtfyTopic", "NtfyServerUrl", "RemoteTranscriptionUrl", "PowerDmsDepartment" };
+
+    // The only configuration included in a support package. The full configuration also holds every
+    // environment variable.
+    private static readonly string[] SharedConfigKeys =
+    {
+        "Logging:LogLevel:Default", "Radio:Provider", "Radio:SkipDuration", "Recording:MinFreeDiskBytes",
+        "Transcription:Model", "Transcription:BeamSize", "Transcription:WhisperThreads",
+        "Transcription:TimeoutSeconds", "Transcription:RemoteTimeoutSeconds", "Transcription:AudioFilters",
+    };
+
     /// <summary>
-    /// Creates a ZIP archive containing diagnostic information.
+    /// Creates a ZIP archive containing diagnostic information. People attach it to public issues, so
+    /// it lists what to include field by field and must not hold transcripts, locations, network
+    /// addresses, keys or saved settings.
     /// </summary>
     /// <returns>Byte array of the ZIP file.</returns>
     public async Task<byte[]> CreateSupportPackageAsync()
     {
+        // Not caught: without these values the log can't be cleaned, so there is no package.
+        var privateValues = new List<string?>();
+        foreach (var key in PrivateSettings) privateValues.Add(await _db.GetSettingAsync(key));
+        privateValues.Add(_configuration["PowerDMS:Department"]);
+        var scrubber = new SupportLogScrubber(privateValues, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            // 1. Logs
             var logEntry = archive.CreateEntry("application.log");
             using (var writer = new StreamWriter(logEntry.Open()))
             {
                 foreach (var line in _loggerProvider.GetLogs())
                 {
-                    await writer.WriteLineAsync(line);
+                    await writer.WriteLineAsync(scrubber.Scrub(line));
                 }
             }
 
-            // 2. System Info
-            var sysInfoEntry = archive.CreateEntry("system_info.json");
-            using (var writer = new StreamWriter(sysInfoEntry.Open()))
+            var state = _radio.GetState();
+            await WriteJsonAsync(archive, "system_info.json", new
             {
-                var info = new
+                Timestamp = DateTime.UtcNow,
+                Version = GetVersionInfo(),
+                OS = RuntimeInformation.OSDescription,
+                Architecture = RuntimeInformation.OSArchitecture.ToString(),
+                Framework = RuntimeInformation.FrameworkDescription,
+                Uptime = GetUptime(),
+                CpuLoad = GetCpuLoad(),
+                MemoryUsage = GetMemoryUsage(),
+                Scanner = new
                 {
-                    Timestamp = DateTime.UtcNow,
-                    OS = RuntimeInformation.OSDescription,
-                    Architecture = RuntimeInformation.OSArchitecture.ToString(),
-                    Framework = RuntimeInformation.FrameworkDescription,
-                    Uptime = GetUptime(),
-                    CpuLoad = GetCpuLoad(),
-                    MemoryUsage = GetMemoryUsage(),
-                    Network = GetNetworkInfo(),
-                    ScannerState = _radio.GetState(),
-                    GpsStatus = _gps.GetLastLocation(),
-                    DiskSpace = GetDiskSpaceInfo(),
-                    RunningProcesses = GetRunningProcesses()
-                };
-                await writer.WriteAsync(JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
-            }
+                    state.Status,
+                    state.IsHardwareConnected,
+                    state.DeviceName,
+                    DeviceCount = state.Devices?.Length,
+                    state.CurrentFrequency,
+                    state.CurrentSignalDb,
+                    state.SignalStrength,
+                    state.Gain,
+                    state.Squelch,
+                    state.Ppm,
+                    state.IsAudioStreaming,
+                },
+                Radio = _radio.GetDiagnostics(),
+                Gps = new { _gps.IsGpsdConnected, HasFix = _gps.GetLastLocation() != null },
+                DiskSpace = GetDiskSpaceInfo(),
+            });
 
-            // 3. Database Snapshot
-            try
-            {
-                var dbPath = GetDatabasePath();
-                if (File.Exists(dbPath))
-                {
-                    var copy = CreateShareableDatabaseCopy(dbPath);
-                    try { archive.CreateEntryFromFile(copy, "openscanner_backup.db"); }
-                    finally { File.Delete(copy); }
-                }
-            }
-            catch (Exception ex)
-            {
-                // We can't log to the archive we are building easily, but we can log to the system log
-                // which might be captured in the next support package or if the user sees the console.
-                // However, ILogger is available.
-                var logger = _loggerProvider.CreateLogger(nameof(SupportService));
-                logger.LogWarning(ex, "Failed to include database snapshot in support package");
-            }
+            await WriteJsonAsync(archive, "database_summary.json", await GetDatabaseSummaryAsync());
 
-            // 4. Config (Masked)
-            var configEntry = archive.CreateEntry("config_summary.json");
-            using (var writer = new StreamWriter(configEntry.Open()))
-            {
-                var maskedConfig = new Dictionary<string, string>();
-                foreach (var child in _configuration.AsEnumerable())
-                {
-                    if (string.IsNullOrEmpty(child.Value)) continue;
-                    
-                    var key = child.Key;
-                    var val = child.Value;
-
-                    if (key.Contains("Secret") || key.Contains("Key") || key.Contains("Password") || key.Contains("Token"))
-                    {
-                        val = "********";
-                    }
-                    maskedConfig[key] = val;
-                }
-                await writer.WriteAsync(JsonSerializer.Serialize(maskedConfig, new JsonSerializerOptions { WriteIndented = true }));
-            }
+            await WriteJsonAsync(archive, "config_summary.json", SharedConfigKeys
+                .Select(key => (Key: key, Value: _configuration[key]))
+                .Where(c => !string.IsNullOrEmpty(c.Value))
+                .ToDictionary(c => c.Key, c => c.Value));
         }
 
         return ms.ToArray();
     }
 
-    /// <summary>
-    /// Copies the database to a temporary file without the channels' decryption keys. The VACUUM
-    /// matters: a cleared value stays readable in the file's free space until it is rewritten.
-    /// The caller deletes the file.
-    /// </summary>
-    internal static string CreateShareableDatabaseCopy(string dbPath)
+    private static async Task WriteJsonAsync(ZipArchive archive, string name, object value)
     {
-        // Creates the file readable only by this user.
-        var copy = Path.GetTempFileName();
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        await writer.WriteAsync(JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private async Task<object> GetDatabaseSummaryAsync()
+    {
         try
         {
-            using var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
-            using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = copy, Pooling = false }.ToString());
-            source.Open();
-            target.Open();
-            source.BackupDatabase(target);
-            using var cmd = target.CreateCommand();
-            // Back to a single file: in WAL mode the changes below would sit in a side file.
-            cmd.CommandText = "PRAGMA journal_mode=DELETE; UPDATE channels SET encryptionKeys = NULL; VACUUM;";
-            cmd.ExecuteNonQuery();
-            return copy;
+            var path = GetDatabasePath();
+            return new
+            {
+                SizeBytes = FileSize(path),
+                WalSizeBytes = FileSize(path + "-wal"),
+                Recordings = await _db.GetDbStatsAsync(),
+                Contents = await _db.GetDbSummaryAsync(),
+            };
         }
-        catch
+        catch (Exception ex)
         {
-            File.Delete(copy);
-            throw;
+            _loggerProvider.CreateLogger(nameof(SupportService)).LogWarning(ex, "Failed to summarize the database for the support package");
+            // The type only: the message could hold a path.
+            return new { Error = ex is SqliteException sql ? $"SQLite error {sql.SqliteErrorCode}" : ex.GetType().Name };
         }
+
+        static long? FileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : null;
     }
 
     private string GetDatabasePath()
@@ -854,54 +847,5 @@ public class SupportService : ISupportService
         }
 
         return result;
-    }
-
-    private object GetNetworkInfo()
-    {
-        var interfaces = new List<object>();
-        try
-        {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                
-                interfaces.Add(new
-                {
-                    Name = nic.Name,
-                    Description = nic.Description,
-                    Status = nic.OperationalStatus.ToString(),
-                    Speed = nic.Speed > 0 ? (nic.Speed / 1000000) + " Mbps" : "Unknown",
-                    Addresses = nic.GetIPProperties().UnicastAddresses.Select(ua => ua.Address.ToString()).ToList()
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            _loggerProvider.CreateLogger(nameof(SupportService)).LogError(ex, "Failed to get network info");
-        }
-        return interfaces;
-    }
-
-    private object GetRunningProcesses()
-    {
-        try
-        {
-            // Limit to top 50 by memory to avoid huge payloads
-            var processes = Process.GetProcesses()
-                .Select(p => {
-                    try { return new { p.Id, p.ProcessName, MemoryMB = p.WorkingSet64 / 1024 / 1024 }; }
-                    catch { return new { Id = p.Id, ProcessName = p.ProcessName, MemoryMB = 0L }; }
-                })
-                .OrderByDescending(p => p.MemoryMB)
-                .Take(50)
-                .ToList();
-            
-            return processes;
-        }
-        catch (Exception ex)
-        {
-            _loggerProvider.CreateLogger(nameof(SupportService)).LogError(ex, "Failed to list running processes");
-            return $"Error listing processes: {ex.Message}";
-        }
     }
 }

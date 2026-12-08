@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -36,38 +35,72 @@ public class SupportServiceTests
     }
 
     [Fact]
-    public async Task ShareableDatabaseCopy_HasTheChannelsButNotTheirKeys()
+    public async Task SupportPackage_HasNoPrivateDetails()
     {
-        const string secret = "A1B2C3D4E5F60718";
-        var path = Path.Combine(Path.GetTempPath(), $"openscanner_support_{Guid.NewGuid():N}.db");
+        var dbPath = Path.Combine(Path.GetTempPath(), $"openscanner_support_{Guid.NewGuid():N}.db");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:DefaultConnection"] = $"Data Source={path};Pooling=False",
+            ["ConnectionStrings:DefaultConnection"] = $"Data Source={dbPath};Pooling=False",
+            ["SOME_ENV_VAR"] = "private-env",
+            ["Transcription:Prompt"] = "private-prompt",
+            ["Transcription:Model"] = "medium.en",
         }).Build();
-        string? copy = null;
         try
         {
             var db = new Database(config, new Mock<ILogger<Database>>().Object);
-            await db.AddChannelAsync(new Channel
+            var channel = new Channel
             {
-                Frequency = 151.2, AlphaTag = "EncryptedChannel", Mode = "P25",
-                EncryptionKeys = [new ChannelKey { Type = "des", KeyId = 1, Secret = secret }],
-            });
-            var saved = (await db.GetAllChannelsAsync()).Single(c => c.AlphaTag == "EncryptedChannel");
-            Assert.Equal(secret, saved.EncryptionKeys![0].Secret);
+                Frequency = 151.2, AlphaTag = "private-channel", Mode = "P25", City = "private-city", Lat = 41.98765, Lon = -71.98765,
+                EncryptionKeys = [new ChannelKey { Type = "des", KeyId = 1, Secret = "A1B2C3D4E5F60718" }],
+            };
+            await db.AddChannelAsync(channel);
+            await db.SaveTransmissionAsync(new CallLog("t1", DateTime.UtcNow.ToString("o"), 151.2, "Tag", "Desc", 41.98765, -71.98765, "a.mp3", 5.0, "private-transcript", 1, 2));
+            await db.SetSettingAsync("NtfyToken", "tk_private");
+            await db.SetSettingAsync("RemoteTranscriptionUrl", "http://private-host.lan:9000");
 
-            copy = SupportService.CreateShareableDatabaseCopy(path);
+            var logs = new MemoryLoggerProvider();
+            logs.CreateLogger("Test").LogWarning("Failed with tk_private at private-host.lan:9000 (192.168.7.20)");
+            _radioMock.Setup(r => r.GetState()).Returns(new ScannerState("RECEIVING", 0, CurrentChannel: channel,
+                Gps: new GpsData(41.98765, -71.98765, 0, 0, "", 3, 8), LastTranscription: "private-transcript"));
+            var service = new SupportService(config, logs, db, _radioMock.Object, _gpsMock.Object, _transcriptionMock.Object, _broadcaster, _recordingMock.Object, _cleanup);
 
-            var bytes = Encoding.Latin1.GetString(File.ReadAllBytes(copy));
-            Assert.Contains("EncryptedChannel", bytes);
-            Assert.DoesNotContain(secret, bytes);
-            Assert.Equal(secret, (await db.GetAllChannelsAsync()).Single(c => c.AlphaTag == "EncryptedChannel").EncryptionKeys![0].Secret);
+            using var archive = new ZipArchive(new MemoryStream(await service.CreateSupportPackageAsync()), ZipArchiveMode.Read);
+            Assert.Equal(new[] { "application.log", "config_summary.json", "database_summary.json", "system_info.json" },
+                archive.Entries.Select(e => e.Name).Order());
+            var text = new Dictionary<string, string>();
+            foreach (var entry in archive.Entries)
+            {
+                using var reader = new StreamReader(entry.Open());
+                text[entry.Name] = await reader.ReadToEndAsync();
+            }
+
+            foreach (var secret in new[] { "private", "A1B2C3D4E5F60718", "98765", "192.168." })
+                Assert.All(text, f => Assert.DoesNotContain(secret, f.Value));
+
+            Assert.Contains("medium.en", text["config_summary.json"]);
+            using var summary = System.Text.Json.JsonDocument.Parse(text["database_summary.json"]);
+            var contents = summary.RootElement.GetProperty("Contents");
+            Assert.Equal("ok", contents.GetProperty("QuickCheck").GetString());
+            Assert.Equal(1, contents.GetProperty("TableRows").GetProperty("transmissions").GetInt64());
+            Assert.True(contents.GetProperty("ChannelsByMode").GetProperty("P25").GetInt64() >= 1);
         }
         finally
         {
-            if (copy != null) File.Delete(copy);
-            foreach (var f in new[] { path, path + "-wal", path + "-shm" }) File.Delete(f);
+            foreach (var f in new[] { dbPath, dbPath + "-wal", dbPath + "-shm" }) File.Delete(f);
         }
+    }
+
+    [Theory]
+    [InlineData("Connection refused (10.0.0.5:9000)", "Connection refused ([ip]:9000)")]
+    [InlineData("from fe80::1ff:fe23:4567:890a now", "from [ip] now")]
+    [InlineData("Sending HTTP request POST https://ntfy.sh/abc?x=1", "Sending HTTP request POST [url]")]
+    [InlineData("analysis failed (HTTP 422): {\"input\":\"12 Main St\"}\nmore", "analysis failed (HTTP 422): [removed]")]
+    [InlineData("topic fire, firehouse", "topic [removed], firehouse")]
+    [InlineData("Saved to /home/someone/data/a.mp3", "Saved to ~/data/a.mp3")]
+    [InlineData("2026-12-07 12:30:05 [Information] Locked on 154.4300 MHz, version 1.2.3", "2026-12-07 12:30:05 [Information] Locked on 154.4300 MHz, version 1.2.3")]
+    public void LogScrubber_RemovesOnlyPrivateDetails(string entry, string expected)
+    {
+        Assert.Equal(expected, new SupportLogScrubber(new[] { "fire", null, "" }, "/home/someone").Scrub(entry));
     }
 
     [Fact]
@@ -131,8 +164,7 @@ public class SupportServiceTests
         Assert.Contains("Uptime", sysContent);
         Assert.Contains("CpuLoad", sysContent);
         Assert.Contains("MemoryUsage", sysContent);
-        Assert.Contains("Network", sysContent);
-        Assert.Contains("RunningProcesses", sysContent);
+        Assert.Contains("Scanner", sysContent);
     }
 
     [Fact]

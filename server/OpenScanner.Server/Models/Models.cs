@@ -650,6 +650,12 @@ public record GpsDiagnostics(bool GpsdConnected, double? SecondsSinceFix, GpsDat
 /// <summary>Aggregate recording/transcription counts from the database.</summary>
 public record DbStats(int TotalRecordings, int Transcribed, int Pending, string? OldestUtc, string? NewestUtc);
 
+/// <summary>The shape of the database, without its contents, for support packages.</summary>
+/// <param name="QuickCheck">"ok", or the first problem SQLite's quick_check found.</param>
+/// <param name="TableRows">Row count of each table.</param>
+/// <param name="ChannelsByMode">Number of channels in each mode.</param>
+public record DbSummary(string? QuickCheck, Dictionary<string, long> TableRows, Dictionary<string, long> ChannelsByMode);
+
 /// <summary>Connected real-time WebSocket client counts.</summary>
 public record ConnectionStats(int ControlClients, int AudioClients);
 

@@ -200,8 +200,8 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         if (insight.IsIncident)
         {
             log.Insight = insight;
-            _logger.LogInformation("AI analysis for {Id}: {CallType} at {Address}", log.Id, insight.CallType,
-                insight.MatchedAddress ?? insight.Address ?? insight.PlaceName ?? "(no location)");
+            _logger.LogInformation("AI analysis for {Id}: {CallType}, {Location}", log.Id, insight.CallType,
+                insight.Lat.HasValue ? "located" : "no map location");
             OnInsightReady?.Invoke(log);
         }
         return insight;

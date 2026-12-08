@@ -105,7 +105,7 @@ public sealed class IncidentSummaryService : IDisposable
 
             summary.IncidentId = incidentId;
             await _db.SaveIncidentSummaryAsync(summary);
-            _logger.LogInformation("Incident {Id} summarized from {Count} call(s): {Headline}", incidentId, summary.CallCount, summary.Headline);
+            _logger.LogInformation("Incident {Id} summarized from {Count} call(s)", incidentId, summary.CallCount);
             OnSummaryReady?.Invoke(summary);
             return summary;
         }

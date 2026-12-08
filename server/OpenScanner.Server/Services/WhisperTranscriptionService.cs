@@ -581,18 +581,18 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
                 else
                 {
                     var stderr = stderrTask.Result;
-                    var stdout = stdoutTask.Result;
+                    _ = stdoutTask.Result; // holds the transcript, so it is never logged
 
                     if (proc.ExitCode != 0)
                     {
-                        _logger.LogError($"Whisper failed with exit code {proc.ExitCode}.\nStderr: {stderr}\nStdout: {stdout}");
+                        _logger.LogError($"Whisper failed with exit code {proc.ExitCode}.\nStderr: {stderr}");
                     }
                     else
                     {
                         // Log debug info if no file created
                         if (!File.Exists(tempWavPath + ".txt"))
                         {
-                            _logger.LogError($"Whisper finished but no output file.\nStderr: {stderr}\nStdout: {stdout}");
+                            _logger.LogError($"Whisper finished but no output file.\nStderr: {stderr}");
                         }
                     }
                 }

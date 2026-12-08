@@ -105,7 +105,17 @@ A live view of the device and the service:
 - GPS status.
 - Database totals.
 
-**Download Support Package** bundles logs, diagnostics and a copy of the database into one file. Channel encryption keys are removed, but it still contains your settings, transcripts, location and network addresses, so don't post it publicly.
+**Download Support Package** makes a ZIP file to attach when you report a problem. It contains:
+
+- Recent logs, with URLs, IP addresses and your notification and server settings removed. Channel names, frequencies and radio IDs are still there.
+- System and scanner status.
+- A database summary: its size, a health check, row counts and the number of channels in each mode.
+- Basic radio and transcription configuration.
+
+It doesn't contain the database, transcripts, recordings, encryption keys or your location. To download transcripts, see [Exporting transcripts](guide/transcription.md#exporting-transcripts).
+
+!!! warning "Older versions"
+    Support packages from older versions include a copy of the database, `openscanner_backup.db`. If yours has that file, don't post it publicly. Update OpenScanner and download a new one.
 
 ### RF Spectrum Debug
 
@@ -122,4 +132,4 @@ The spike in the middle of the display is a DC offset common to RTL-SDR hardware
 
 - The **Software Version** and **Git Commit** from [Settings → Software Update](guide/settings.md#software-update).
 - What you expected and what happened.
-- The service log from around the time it happened. Issues are public, so remove anything private first, and don't attach the support package.
+- A support package from **Settings → Diagnostics**, downloaded soon after the problem happens.

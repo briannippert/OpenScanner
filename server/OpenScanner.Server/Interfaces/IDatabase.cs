@@ -172,6 +172,11 @@ public interface IDatabase
     Task<DbStats> GetDbStatsAsync();
 
     /// <summary>
+    /// Checks the database and counts the rows in each table, without reading what they hold.
+    /// </summary>
+    Task<DbSummary> GetDbSummaryAsync();
+
+    /// <summary>
     /// Gets recordings with a missing (null/empty) transcription whose timestamp is
     /// at or after <paramref name="sinceUtc"/>. Used by the transcription backfill job.
     /// </summary>

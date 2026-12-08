@@ -63,11 +63,12 @@ body:
       label: Recording or spectrum screenshot
       description: A downloaded recording (zip it if GitHub refuses the file), or a screenshot of **Settings → Diagnostics → RF Spectrum Debug** during a call. Only share recordings you're allowed to make public.
   - type: textarea
-    id: logs
+    id: support-package
     attributes:
-      label: Logs
+      label: Support package
       description: |
-        From around the time it happened. On the device, run `journalctl -u openscanner -n 100 --no-pager` (on a Steam Deck, `journalctl --user -u openscanner -n 100 --no-pager`).
+        Click **Settings → Diagnostics → Download Support Package** soon after the problem happens, then drag the ZIP file here. It has logs and system details, but no transcripts, saved settings, encryption keys, location or IP addresses. The logs do include channel names, frequencies and radio IDs.
 
-        Issues are public, so remove anything private first. **Don't attach the support package**: it contains your database, including settings, transcripts and location.
-      render: text
+        **If the ZIP contains `openscanner_backup.db`, don't attach it.** Older versions included a copy of your database. Update OpenScanner and download it again.
+
+        Can't open OpenScanner? Paste the output of `journalctl -u openscanner -n 100 --no-pager` instead (on a Steam Deck, add `--user`), or the installer's output. Issues are public, so remove anything private from it first.
