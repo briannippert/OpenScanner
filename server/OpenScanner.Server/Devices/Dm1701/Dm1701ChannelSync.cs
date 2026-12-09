@@ -14,13 +14,10 @@ public record ZoneChannel(int Position, Channel Channel, int Number = 0);
 /// <summary>
 /// Makes OpenScanner's channel list match the radio's zone. What the radio knows (frequency, name, mode, tone) comes
 /// from the radio; what only OpenScanner knows (description, tag, location, avoid) is kept, also while another zone is
-/// in use.
+/// in use. Channels that an SDR listens to are left alone.
 /// </summary>
 public class Dm1701ChannelSync
 {
-    /// <summary>Marks a database as this receiver's own, so a sync never replaces an SDR's channel list.</summary>
-    internal const string OwnerSetting = "Dm1701Database";
-
     private const string NotesSetting = "Dm1701ChannelNotes";
     private const double SameFrequencyMhz = 0.00005;
 
@@ -34,32 +31,26 @@ public class Dm1701ChannelSync
     /// <summary>Whether two frequencies in MHz are the same channel.</summary>
     internal static bool SameFrequency(double a, double b) => Math.Abs(a - b) < SameFrequencyMhz;
 
-    /// <summary>Replaces the channel list with a zone's channels.</summary>
-    /// <exception cref="InvalidOperationException">The database already holds another receiver's channels.</exception>
+    /// <summary>Replaces the radio's channels in the list with a zone's.</summary>
     public async Task ApplyAsync(IReadOnlyList<ZoneChannel> zone)
     {
         var existing = (await _db.GetAllChannelsAsync()).ToList();
-        if (await _db.GetSettingAsync(OwnerSetting) == null)
-        {
-            if (existing.Count > 0)
-                throw new InvalidOperationException("This database holds another receiver's channels. Give the DM-1701 its own data folder.");
-            await _db.SetSettingAsync(OwnerSetting, "true");
-        }
-
         var saved = await _db.GetSettingAsync(NotesSetting);
         var notes = (saved == null ? null : JsonSerializer.Deserialize<Dictionary<string, Notes>>(saved)) ?? new();
         foreach (var c in existing)
             notes[Key(c.Frequency)] = new Notes(c.Description, c.Tag, c.License, c.City, c.State, c.Lat, c.Lon, c.Range, c.Avoid);
         await _db.SetSettingAsync(NotesSetting, JsonSerializer.Serialize(notes));
 
-        // The channels table holds one channel per frequency: the zone's first.
-        var wanted = zone.Select(z => z.Channel).DistinctBy(c => Key(c.Frequency)).ToList();
+        // The channels table holds one channel per frequency: the SDR's if it has one, else the zone's first.
+        var wanted = zone.Select(z => z.Channel).DistinctBy(c => Key(c.Frequency))
+            .Where(c => !existing.Any(e => !e.IsOnRadio && SameFrequency(e.Frequency, c.Frequency))).ToList();
 
-        foreach (var gone in existing.Where(e => !wanted.Any(w => SameFrequency(w.Frequency, e.Frequency))))
+        foreach (var gone in existing.Where(e => e.IsOnRadio && !wanted.Any(w => SameFrequency(w.Frequency, e.Frequency))))
             await _db.DeleteChannelAsync(gone.Id!.Value);
 
         foreach (var c in wanted)
         {
+            c.Receiver = Channel.OnDm1701;
             if (notes.TryGetValue(Key(c.Frequency), out var n))
             {
                 (c.Description, c.Tag, c.License, c.City, c.State) = (n.Description, n.Tag, n.License, n.City, n.State);
@@ -69,6 +60,7 @@ public class Dm1701ChannelSync
             if (existing.FirstOrDefault(e => SameFrequency(e.Frequency, c.Frequency)) is { } row)
             {
                 c.Id = row.Id;
+                c.EncryptionKeys = row.EncryptionKeys;      // for when an SDR listens to it again
                 await _db.UpdateChannelAsync(c);
             }
             else

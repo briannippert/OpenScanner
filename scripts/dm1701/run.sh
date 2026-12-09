@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs OpenScanner with a DM-1701 as its receiver, on this computer only. PORT sets the port (8090); LISTEN=0.0.0.0
-# lets other devices on the network open it.
+# lets other devices on the network open it. SDR=1 also uses the RTL-SDR dongles plugged into this computer.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -18,6 +18,8 @@ done
 
 cd "$(dirname "$0")/../../server/OpenScanner.Server"
 dotnet build -c Release -v quiet
-export Radio__Provider=DM1701 DOTNET_ENVIRONMENT=Production ASPNETCORE_ENVIRONMENT=Production
+provider=DM1701
+[ "${SDR:-0}" = 1 ] && provider=DM1701+RTL-SDR
+export Radio__Provider=$provider DOTNET_ENVIRONMENT=Production ASPNETCORE_ENVIRONMENT=Production
 echo "OpenScanner: http://localhost:${PORT:-8090}"
 exec dotnet bin/Release/net10.0/OpenScanner.Server.dll --urls "http://${LISTEN:-127.0.0.1}:${PORT:-8090}"

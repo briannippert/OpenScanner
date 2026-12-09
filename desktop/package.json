@@ -1,6 +1,7 @@
 {
   "name": "openscanner-desktop",
   "productName": "OpenScanner",
+  "desktopName": "openscanner-desktop.desktop",
   "version": "0.0.0",
   "private": true,
   "description": "OpenScanner as a desktop app",
@@ -24,6 +25,7 @@
   },
   "build": {
     "appId": "io.github.briannippert.openscanner",
+    "icon": "icons/icon.png",
     "files": [
       "src/**",
       "package.json"
@@ -46,6 +48,7 @@
         "AppImage"
       ],
       "category": "HamRadio",
+      "icon": "icons/linux",
       "syncDesktopName": true
     },
     "win": {
@@ -64,7 +67,8 @@
         "zip"
       ],
       "identity": null,
-      "category": "public.app-category.utilities"
+      "category": "public.app-category.utilities",
+      "icon": "icons/icon-mac.png"
     }
   }
 }

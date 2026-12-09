@@ -1,8 +1,12 @@
 // The desktop app's own settings, in desktop.json beside OpenScanner's data.
 const fs = require('node:fs');
 
+/** The receivers the server can run, alone or together. In this order, joined by a +, they are its Radio:Provider setting. */
+const RECEIVERS = ['DM1701', 'RTL-SDR'];
+
 const DEFAULTS = {
-  provider: 'DM1701',
+  /** The receivers in use, at least one. One that isn't plugged in is waited for. */
+  receivers: RECEIVERS,
   port: 8091,
   closeToTray: true,
   startAtLogin: false,
@@ -28,8 +32,9 @@ function sanitize(input, base = DEFAULTS) {
         if (typeof value?.[action] === 'string') out.hotkeys[action] = value[action].trim();
     } else if (key === 'notifyChannels') {
       if (Array.isArray(value)) out.notifyChannels = value.filter(Number.isFinite);
-    } else if (key === 'provider') {
-      if (value === 'DM1701' || (value === 'RTL-SDR' && process.platform !== 'win32')) out.provider = value;
+    } else if (key === 'receivers') {
+      const known = Array.isArray(value) ? RECEIVERS.filter(id => value.includes(id)) : [];
+      if (known.length > 0) out.receivers = known;
     } else if (key === 'port') {
       if (Number.isInteger(value) && value > 1023 && value < 65536) out.port = value;
     } else if (key in DEFAULTS && typeof value === typeof DEFAULTS[key]) {

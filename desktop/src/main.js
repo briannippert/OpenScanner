@@ -4,23 +4,26 @@ const {
 const path = require('node:path');
 const { Config } = require('./config');
 const { ServerProcess } = require('./server');
-const { Scanner, activeCalls, describe } = require('./scanner');
+const { Scanner, activeCalls, describe, radioConnected } = require('./scanner');
 const { Announcer } = require('./notify');
 const { setStartAtLogin } = require('./login');
 const { findSerial, switchToNetwork } = require('./radio-usb');
 const { Firmware, networkRadio } = require('./firmware');
 const { trayMenu } = require('./menu');
+const { Decoder } = require('./dsd');
+const { addLauncher } = require('./launcher');
 
 const RADIO_POLL_MS = 5000;
 const UPDATE_POLL_MS = 6 * 60 * 60 * 1000;
 const LOCAL_PAGES = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true };
 const ICON = path.join(__dirname, 'assets', 'icon.png');
+const page = name => path.join(__dirname, 'pages', `${name}.html`);
 
 // On Wayland global shortcuts go through the desktop's own portal, which asks the user once.
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 app.setAppUserModelId('io.github.briannippert.openscanner');
 
-let config, server, firmware, tray, mainWindow, miniWindow, settingsWindow, firmwareWindow, routeWarned;
+let config, server, decoder, firmware, tray, mainWindow, miniWindow, settingsWindow, firmwareWindow, routeWarned;
 let quitting = false;
 const scanner = new Scanner();
 const announcer = new Announcer();
@@ -35,7 +38,8 @@ async function start() {
   const home = app.getPath('userData');
   config = new Config(path.join(home, 'desktop.json'));
   const bundle = app.isPackaged ? path.join(process.resourcesPath, 'openscanner') : path.join(__dirname, '..', 'bundle');
-  server = new ServerProcess({ bundle, home });
+  decoder = new Decoder({ home });
+  server = new ServerProcess({ bundle, home, decoder: decoder.bin });
   firmware = new Firmware({
     bundle,
     unfinished: { get: () => config.values.firmwareUnfinished, set: value => config.update({ firmwareUnfinished: value }) },
@@ -58,6 +62,12 @@ async function start() {
     });
   });
 
+  if (app.isPackaged && process.env.APPIMAGE) {
+    const dataHome = process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share');
+    try {
+      addLauncher({ appImage: process.env.APPIMAGE, dataHome, icon: ICON, name: require('../package.json').desktopName });
+    } catch (error) { console.error(`Could not add the app to the menu: ${error.message}`); }
+  }
   createMain(!process.argv.includes('--hidden'));
   createTray();
   registerHotkeys();
@@ -68,7 +78,33 @@ async function start() {
   setInterval(findRadio, RADIO_POLL_MS);
   void findRadio();
   startUpdates();
-  await server.start(config.values.provider, config.values.port);
+  startServer();
+}
+
+// ---------------------------------------------------------------- server
+
+function startServer() {
+  void mainWindow.loadFile(page('loading'));
+  void server.start(config.values.receivers, config.values.port);
+}
+
+/** Stops the server and waits for it, so it lets go of the radio. An open page would hold that up. */
+async function stopServer() {
+  scanner.close();
+  scanner.state = null;
+  void mainWindow.loadFile(page('loading'));
+  await server.stop();
+}
+
+let restarting = Promise.resolve();
+/** Restarts the server with the current settings. One restart at a time. */
+function restartServer() {
+  restarting = restarting.then(async () => {
+    if (quitting) return;
+    await stopServer();
+    if (!quitting) startServer();
+  }).catch(error => console.error(error));
+  return restarting;
 }
 
 // ---------------------------------------------------------------- windows
@@ -92,7 +128,6 @@ function createMain(show) {
     if (config.values.closeToTray) mainWindow.hide();
     else app.quit();
   });
-  void mainWindow.loadFile(path.join(__dirname, 'loading.html'));
 }
 
 /** Only the scanner's own pages open in the app; links to anywhere else go to the browser. */
@@ -127,7 +162,7 @@ function toggleMini() {
   });
   miniWindow.setAlwaysOnTop(true, 'floating');
   miniWindow.on('closed', () => { miniWindow = null; });
-  void miniWindow.loadFile(path.join(__dirname, 'mini.html'));
+  void miniWindow.loadFile(page('mini'));
 }
 
 function showSettings() {
@@ -137,7 +172,7 @@ function showSettings() {
     webPreferences: LOCAL_PAGES,
   });
   settingsWindow.on('closed', () => { settingsWindow = null; });
-  void settingsWindow.loadFile(path.join(__dirname, 'settings.html'));
+  void settingsWindow.loadFile(page('settings'));
 }
 
 function showFirmware() {
@@ -148,7 +183,7 @@ function showFirmware() {
   });
   firmwareWindow.on('close', event => { if (updating) event.preventDefault(); });
   firmwareWindow.on('closed', () => { firmwareWindow = null; });
-  void firmwareWindow.loadFile(path.join(__dirname, 'firmware.html'));
+  void firmwareWindow.loadFile(page('firmware'));
   void firmware.check();
 }
 
@@ -193,14 +228,15 @@ function createTray() {
 let shownMenu = '';
 function miniState() {
   const { state } = scanner;
+  const calls = activeCalls(state);
   return {
     text: describe(state),
-    active: activeCalls(state).length > 0,
+    active: calls.length > 0,
     held: state?.manualHoldFrequency != null,
     connected: !!state?.isHardwareConnected,
     muted: config.values.muted,
-    frequency: activeCalls(state)[0]?.frequency ?? null,
-    source: state?.sourceID ?? null,
+    frequency: calls[0]?.frequency ?? null,
+    source: calls.length > 1 ? null : state?.sourceID ?? null,      // whose it is isn't known with several
   };
 }
 
@@ -241,11 +277,11 @@ let looking = false;
 let updating = false;
 let firmwareChecked = false;
 async function findRadio() {
-  if (looking || updating || quitting || config.values.provider !== 'DM1701') return;
+  if (looking || updating || quitting || !config.values.receivers.includes('DM1701')) return;
   if (firmwareWindow && firmware.state.phase === 'failed') return;     // let its message be read
   looking = true;
   try {
-    const serial = scanner.state?.isHardwareConnected ? undefined : await findSerial();
+    const serial = radioConnected(scanner.state) ? undefined : await findSerial();
     if (!serial && !networkRadio()) { firmwareChecked = false; return; }
     if (!firmwareChecked || serial) {
       const phase = await firmware.check();
@@ -277,9 +313,8 @@ async function updateFirmware() {
   updating = true;
   const awake = powerSaveBlocker.start('prevent-app-suspension');
   try {
-    scanner.close();
-    scanner.state = null;
-    await server.stop();      // lets go of the radio
+    await restarting;
+    await stopServer();
     // The radio may be changing its USB mode just now: give it time to come back.
     for (let i = 0; i < 15 && await firmware.check() === 'none'; i++) await new Promise(resolve => setTimeout(resolve, 1000));
     await firmware.install();
@@ -288,8 +323,7 @@ async function updateFirmware() {
   } finally {
     powerSaveBlocker.stop(awake);
     updating = false;
-    void mainWindow.loadFile(path.join(__dirname, 'loading.html'));
-    void server.start(config.values.provider, config.values.port);
+    if (!quitting) startServer();
   }
 }
 
@@ -317,24 +351,32 @@ const fromOurPage = event => event.senderFrame?.url.startsWith('file:');
 ipcMain.handle('settings:get', async event => {
   if (!fromOurPage(event)) return null;
   const channels = await scanner.api('GET', 'channels').catch(() => []);
-  return { config: config.values, channels: channels.map(c => ({ frequency: c.frequency, name: c.alphaTag })), platform: process.platform, version: app.getVersion() };
+  return {
+    config: config.values, channels: channels.map(c => ({ frequency: c.frequency, name: c.alphaTag })),
+    decoder: { found: decoder.found, canInstall: decoder.canInstall }, platform: process.platform, version: app.getVersion(),
+  };
+});
+
+ipcMain.handle('decoder:install', async event => {
+  if (!fromOurPage(event) || !decoder.canInstall) return null;
+  try {
+    await decoder.install();
+  } catch (error) {
+    return { error: error.message };
+  }
+  if (!updating) await restartServer();     // it looks for its tools once
+  return {};
 });
 
 ipcMain.handle('settings:set', async (event, changes) => {
   if (!fromOurPage(event)) return null;
   if (updating) return { config: config.values, failedHotkeys: [] };
-  const { provider } = config.values;
+  const before = config.values.receivers.join();
   const values = config.update(changes);
   setStartAtLogin(values.startAtLogin);
   const failed = registerHotkeys();
   refresh();
-  if (values.provider !== provider) {
-    scanner.close();
-    scanner.state = null;
-    await server.stop();
-    void mainWindow.loadFile(path.join(__dirname, 'loading.html'));
-    void server.start(values.provider, values.port);
-  }
+  if (values.receivers.join() !== before) await restartServer();
   return { config: values, failedHotkeys: failed };
 });
 

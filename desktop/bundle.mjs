@@ -1,13 +1,14 @@
 // Builds bundle/: what the desktop app ships of OpenScanner, for the system this runs on.
-//   node bundle.mjs [--whisper DIR] [--ffmpeg FILE] [--flasher DIR]
-// Without the first two the app uses the whisper-cli and ffmpeg installed on the computer, if any. Without the flasher
-// (firmware/build-flasher.sh) it can't update a DM-1701's firmware.
+//   node bundle.mjs [--whisper DIR] [--ffmpeg FILE] [--rtl-sdr DIR] [--flasher DIR]
+// Without the first three the app uses the whisper-cli, ffmpeg and rtl-sdr programs installed on the computer, if any.
+// rtl-sdr/build.sh makes the last. Without the flasher (firmware/build-flasher.sh) it can't update a DM-1701's firmware.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { whisper: { type: 'string' }, ffmpeg: { type: 'string' }, flasher: { type: 'string' } } });
+const dir = { type: 'string' };
+const { values } = parseArgs({ options: { whisper: dir, ffmpeg: dir, 'rtl-sdr': dir, flasher: dir } });
 const here = import.meta.dirname;
 const root = path.dirname(here);
 const out = path.join(here, 'bundle');
@@ -31,6 +32,10 @@ if (values.ffmpeg) {
   const target = path.join(out, 'bin', windows ? 'ffmpeg.exe' : 'ffmpeg');
   cpSync(values.ffmpeg, target);
   if (!windows) chmodSync(target, 0o755);
+}
+if (values['rtl-sdr']) {
+  cpSync(path.join(values['rtl-sdr'], 'bin'), path.join(out, 'bin'), { recursive: true });
+  cpSync(path.join(values['rtl-sdr'], 'licenses'), path.join(out, 'licenses'), { recursive: true });
 }
 if (values.flasher) {
   cpSync(values.flasher, path.join(out, 'bin'), { recursive: true });

@@ -102,9 +102,9 @@ export const RankBars = ({ rows }: { rows: { key: string; label: string; value: 
   );
 };
 
-const roleLabel = (d: SdrDeviceState) => (d.role === 'FastScan' ? 'Wideband' : d.role === 'Hop' ? 'Hopping' : 'Idle');
+const roleLabel = (d: SdrDeviceState) => (d.role === 'FastScan' ? 'Wideband' : d.role === 'Hop' ? 'Hopping' : d.role === 'Radio' ? 'Own scan' : 'Idle');
 
-/** Each SDR's state, then the host's CPU, memory, temperature and transcription queue. */
+/** Each receiver's state, then the host's CPU, memory, temperature and transcription queue. */
 export const HealthBlock = ({ devices, sys }: { devices?: SdrDeviceState[]; sys: SystemStats | null }) => (
   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
     {(devices ?? []).map(d => (
@@ -112,7 +112,7 @@ export const HealthBlock = ({ devices, sys }: { devices?: SdrDeviceState[]; sys:
         <Led on={d.isHardwareConnected} color={d.isHardwareConnected ? accent.main : status.error} />
         <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, minWidth: 46 }} noWrap>{d.label || d.serial}</Typography>
         <Typography sx={{ fontSize: '0.66rem', color: text.secondary, flex: 1, minWidth: 0 }} noWrap>
-          {d.isHardwareConnected ? roleLabel(d) : 'Disconnected'} · {d.frequencies.length} ch · {d.gainClass}{d.gain != null ? ` ${d.gain.toFixed(1)} dB` : ''}
+          {d.isHardwareConnected ? roleLabel(d) : 'Disconnected'} · {d.frequencies.length} ch{d.gainClass && ` · ${d.gainClass}`}{d.gain != null ? ` ${d.gain.toFixed(1)} dB` : ''}
         </Typography>
       </Box>
     ))}

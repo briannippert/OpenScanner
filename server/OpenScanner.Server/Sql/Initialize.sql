@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS channels (
     dmrColorCode INTEGER,
     dmrTalkgroup INTEGER,
     sdrDeviceId TEXT,
+    receiver TEXT,               -- 'DM1701' | 'SDR'; NULL means SDR
     city TEXT,
     state TEXT,
     bandwidth TEXT,

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: changes => ipcRenderer.invoke('settings:set', changes),
+  installDecoder: () => ipcRenderer.invoke('decoder:install'),
   getState: () => ipcRenderer.invoke('mini:state'),
   onState: callback => ipcRenderer.on('state', (_event, state) => callback(state)),
   getFirmware: () => ipcRenderer.invoke('firmware:get'),

@@ -22,19 +22,25 @@ function findPort(wanted) {
 
 /** Emits 'ready' (url), 'failed' (message) and 'log' (line). Restarts the server when it dies. */
 class ServerProcess extends EventEmitter {
-  constructor({ bundle, home }) {
+  constructor({ bundle, home, decoder }) {
     super();
     this.bundle = bundle;
     this.home = home;
+    /** A folder to find dsd-fme in, after the PATH. */
+    this.decoder = decoder;
     this.child = null;
     this.wanted = false;
     this.crashes = 0;
+    this.starts = 0;
   }
 
-  async start(provider, wantedPort) {
+  async start(receivers, wantedPort) {
     this.wanted = true;
-    const port = await findPort(wantedPort);
-    if (!this.wanted) return;
+    const start = ++this.starts;
+    // One look at a time: a look takes the port for a moment, and another would go elsewhere.
+    this.finding = Promise.resolve(this.finding).then(() => findPort(wantedPort));
+    const port = await this.finding;
+    if (!this.wanted || start !== this.starts) return;      // stopped, or started again, in the meantime
     this.url = `http://${LOOPBACK}:${port}`;
     const exe = path.join(this.bundle, 'server', process.platform === 'win32' ? 'OpenScanner.Server.exe' : 'OpenScanner.Server');
     fs.mkdirSync(this.home, { recursive: true });
@@ -47,10 +53,10 @@ class ServerProcess extends EventEmitter {
         ...process.env,
         OPENSCANNER_HOME: this.home,
         OPENSCANNER_APP: this.bundle,
-        Radio__Provider: provider,
+        Radio__Provider: receivers.join('+'),
         DOTNET_ENVIRONMENT: 'Production',
         ASPNETCORE_ENVIRONMENT: 'Production',
-        PATH: path.join(this.bundle, 'bin') + path.delimiter + (process.env.PATH ?? ''),
+        PATH: [path.join(this.bundle, 'bin'), process.env.PATH, this.decoder].filter(Boolean).join(path.delimiter),
       },
     });
     this.child = child;
@@ -76,7 +82,7 @@ class ServerProcess extends EventEmitter {
         this.emit('failed', `The scanner server stopped (${reason}) and could not be restarted. See ${log.path}.`);
         return;
       }
-      this.restartTimer = setTimeout(() => void this.start(provider, port), 1000 * this.crashes);
+      this.restartTimer = setTimeout(() => void this.start(receivers, port), 1000 * this.crashes);
     };
     child.once('error', error => onEnd(error.message));
     child.once('exit', (code, signal) => onEnd(signal ?? `exit code ${code}`));

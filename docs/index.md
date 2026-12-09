@@ -9,12 +9,13 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 - **Scans and decodes** P25 Phase 1 and DMR digital voice, and analog FM.
 - **[Encrypted P25 and DMR](guide/channels.md#encryption)** with keys you supply, for systems you are authorized to monitor.
 - **[Multiple SDRs](guide/multiple-sdrs.md)**: add dongles to cover more channels at once.
+- **[DM-1701 receiver](guide/dm1701.md)**: use a Baofeng DM-1701 instead of a dongle, or together with one.
+- **[Desktop app](guide/desktop.md)** for Windows, macOS and Linux.
 - **Records and transcribes** every transmission, so you can read back what you missed.
 - **Searchable history** by transcript text, channel or frequency, with one-click playback.
 - **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
 - **Fire tone-out alerts** when a two-tone page you care about goes out, optionally pushed to your phone.
 - **Live across devices**: holds, avoids and status stay in sync in every open browser.
-- **Runs on a [Steam Deck](steamdeck.md)** too, with its own handheld layout.
 - **Updates** from the web UI.
 
 ## Where to start
@@ -24,6 +25,10 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 - **[Install](install.md)**
 
     One command on a Raspberry Pi or any 64-bit Debian-based machine.
+
+- **[Desktop app](guide/desktop.md)**
+
+    The whole scanner on your own computer.
 
 - **[First run](first-run.md)**
 
@@ -44,7 +49,7 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 | Part | Recommendation |
 |---|---|
 | **Computer** | Raspberry Pi 5 recommended (Whisper transcription is CPU-heavy). Any 64-bit ARM or x86-64 machine running Raspberry Pi OS, Ubuntu or Debian works. |
-| **Radio** | One or more RTL2832U-based RTL-SDR dongles, such as the RTL-SDR Blog v3 or v4. |
+| **Radio** | One or more RTL2832U-based RTL-SDR dongles, such as the RTL-SDR Blog v3 or v4. Or a [DM-1701](guide/dm1701.md). |
 | **Antenna** | One tuned for the bands you listen to, typically 150–800 MHz for public safety. |
 | **GPS** *(optional)* | Any USB GPS receiver that works with `gpsd`. |
 | **AI server** *(optional)* | A Linux machine, ideally with an NVIDIA GPU, running [OpenScanner.AIServer](guide/ai-server.md) for faster transcription and the call map. |

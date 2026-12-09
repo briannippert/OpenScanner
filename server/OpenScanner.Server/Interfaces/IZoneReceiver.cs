@@ -33,4 +33,16 @@ public interface IZoneReceiver
     /// for the user.
     /// </summary>
     Task<string?> DeleteChannelAsync(Channel stored);
+
+    /// <summary>Whether SDRs run beside this receiver, with channels of their own (<see cref="Channel.Receiver"/>).</summary>
+    bool HasSdr { get; }
+
+    /// <summary>
+    /// Gives a listed channel of an SDR to this receiver. It is added to the current zone if the zone doesn't have it;
+    /// otherwise the radio's own settings for it are used. Returns null, or a message for the user.
+    /// </summary>
+    Task<string?> TakeChannelAsync(Channel channel);
+
+    /// <summary>Lists the zone's channel on this frequency again, after an SDR gave it up. Does nothing if the zone has none.</summary>
+    Task RelistAsync(double frequency);
 }

@@ -28,16 +28,16 @@ function load<T>(loader: () => Promise<T>): Promise<T> {
 }
 
 const importers = {
-  ChannelManager: () => import('./components/ChannelManager'),
-  FireToneManager: () => import('./components/FireToneManager'),
-  SettingsManager: () => import('./components/SettingsManager'),
-  AliasManager: () => import('./components/AliasManager'),
-  CommandPalette: () => import('./components/CommandPalette'),
-  RfDebugDialog: () => import('./components/RfDebugDialog'),
-  StatsDialog: () => import('./components/StatsDialog'),
+  ChannelManager: () => import('./components/channels/ChannelManager'),
+  FireToneManager: () => import('./components/settings/FireToneManager'),
+  SettingsManager: () => import('./components/settings/SettingsManager'),
+  AliasManager: () => import('./components/settings/AliasManager'),
+  CommandPalette: () => import('./components/app/CommandPalette'),
+  RfDebugDialog: () => import('./components/debug/RfDebugDialog'),
+  StatsDialog: () => import('./components/history/StatsDialog'),
   // Pages of Settings, split out of its chunk because they are large and seldom shown.
-  UpdatePanel: () => import('./components/UpdatePanel'),
-  SystemDebugPanel: () => import('./components/SystemDebugPanel'),
+  UpdatePanel: () => import('./components/settings/UpdatePanel'),
+  SystemDebugPanel: () => import('./components/debug/SystemDebugPanel'),
 };
 
 export const ChannelManager = lazy(() => load(importers.ChannelManager));

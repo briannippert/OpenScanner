@@ -285,4 +285,11 @@ public class RecordingServiceTests
 
         _db.Verify(d => d.SaveTransmissionAsync(It.IsAny<CallLog>()), Times.Once);
     }
+
+    [Fact]
+    public void RecordingsThatStartTogether_GetDifferentIds()
+    {
+        var starts = Enumerable.Range(0, 1000).AsParallel().Select(_ => _service.NextStartTime()).ToList();
+        Assert.Equal(starts.Count, starts.Distinct().Count());
+    }
 }

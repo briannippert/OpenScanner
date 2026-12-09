@@ -2,11 +2,13 @@
 
 The desktop app runs the whole scanner on your computer: the server, the web page in its own window, and some extras. It works with:
 
-| | DM-1701 | RTL-SDR |
-|---|---|---|
-| **Windows** 10 and 11 | yes | no |
-| **macOS** (Apple silicon) | yes | yes, with the tools from `scripts/install_mac.sh --deps-only` and dsd-fme |
-| **Linux** (x64) | yes | yes, with rtl-sdr and dsd-fme installed |
+| | DM-1701 | RTL-SDR: FM and AM | RTL-SDR: P25 and DMR |
+|---|---|---|---|
+| **Windows** 10 and 11 | yes | yes | yes, after a download in the app |
+| **macOS** (Apple silicon) | yes | yes | with dsd-fme installed |
+| **Linux** (x64) | yes | yes | with dsd-fme installed |
+
+Turn the receivers on under **Desktop settings**. Both are on at first, and work as one scanner: [each channel is listened to by one of them](dm1701.md#together-with-an-rtl-sdr). One that isn't plugged in is waited for.
 
 The DM-1701 needs the [RadioFoundry firmware](dm1701.md), and on Windows and macOS also [OpenScanner's changes to it](#updating-the-radios-firmware), which the app can install. Plug it in and the app switches it to network mode and starts scanning. Quit the app before you program or flash the radio.
 
@@ -17,6 +19,26 @@ The app isn't signed, so the first start needs one extra step:
 - **Windows**: on the SmartScreen warning choose **More info**, then **Run anyway**.
 - **macOS**: after the first try, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Linux**: make the AppImage executable and run it. It needs FUSE.
+
+## Using an RTL-SDR
+
+The app includes the rtl-sdr programs, also for the RTL-SDR Blog V4. Any number of dongles work, as on a [normal install](../install.md). Other kinds of SDR (HackRF, Airspy, SDRplay) don't.
+
+The system has to let programs use the dongle:
+
+- **Windows**: it needs the WinUSB driver once. Plug the dongle in, start [Zadig](https://zadig.akeo.ie), choose **Options → List All Devices**, then **Bulk-In, Interface (Interface 0)**, and install **WinUSB**. Do this for each dongle.
+- **Linux**: install your distribution's `rtl-sdr` package, which has the udev rules, and plug the dongle in again.
+- **macOS**: nothing to do.
+
+### P25 and DMR
+
+These need [dsd-fme](https://github.com/lwvmobile/dsd-fme), which the app doesn't include because of [the patent notice on a part of it](../install.md):
+
+- **Windows**: choose **Download the P25 and DMR decoder** under **Desktop settings**. This gets the build from dsd-fme's own GitHub page (38 MB) and checks that it is the expected file.
+- **Linux** (Debian, Ubuntu): `sudo scripts/install.sh --deps-only` from a copy of this repository builds and installs it.
+- **macOS**: `scripts/install_mac.sh --deps-only` does the same.
+
+Restart the app after installing it on Linux or macOS.
 
 ## What it adds
 
@@ -58,4 +80,4 @@ npm ci
 npm run dist    # the installer for this system, in desktop/dist
 ```
 
-Without `--whisper`, `--ffmpeg` and `--flasher` (see `bundle.mjs`) the app uses the ffmpeg on your `PATH`, and has no local transcription and no firmware update. `firmware/build-flasher.sh` makes the flasher, and `firmware/build-firmware.sh` builds the radio's firmware from `firmware/radiofoundry.patch`. The **Desktop app** workflow on GitHub builds all three systems with all of them included.
+Without `--whisper`, `--ffmpeg`, `--rtl-sdr` and `--flasher` (see `bundle.mjs`) the app uses the ffmpeg and rtl-sdr programs on your `PATH`, and has no local transcription and no firmware update. `rtl-sdr/build.sh` makes the rtl-sdr programs. `firmware/build-flasher.sh` makes the flasher, and `firmware/build-firmware.sh` builds the radio's firmware from `firmware/radiofoundry.patch`. The **Desktop app** workflow on GitHub builds all three systems with all of them included.

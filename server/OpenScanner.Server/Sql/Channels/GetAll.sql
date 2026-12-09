@@ -1,1 +1,1 @@
-SELECT id, frequency, license, type, tone, alphaTag, description, mode, tag, lat, lon, range, avoid, dmrSlot, dmrColorCode, dmrTalkgroup, sdrDeviceId, city, state, bandwidth, encryptionKeys AS encryptionKeysJson FROM channels ORDER BY frequency ASC
+SELECT id, frequency, license, type, tone, alphaTag, description, mode, tag, lat, lon, range, avoid, dmrSlot, dmrColorCode, dmrTalkgroup, sdrDeviceId, receiver, city, state, bandwidth, encryptionKeys AS encryptionKeysJson FROM channels ORDER BY frequency ASC

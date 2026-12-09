@@ -1,14 +1,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Config, DEFAULTS, sanitize } = require('../src/config');
 const { crc16, networkModeRequest, isRadio } = require('../src/radio-usb');
-const { activeCalls, describe } = require('../src/scanner');
+const { activeCalls, describe, radioConnected } = require('../src/scanner');
 const { Announcer, QUIET_MS } = require('../src/notify');
 const { trayMenu } = require('../src/menu');
 const { ServerProcess, findPort } = require('../src/server');
+const { Decoder } = require('../src/dsd');
+const { addLauncher } = require('../src/launcher');
 const { Firmware, classify, networkRadio, parseVersion, progress } = require('../src/firmware');
 
 const channel = { frequency: 155.0325, alphaTag: 'SPD' };
@@ -53,6 +57,13 @@ test('state: what is on the air, for one receiver and for a wideband SDR', () =>
   assert.equal(describe(receiving), 'SPD');
   assert.equal(describe(scanning), 'Scanning');
   assert.equal(describe({ status: 'IDLE' }), 'No radio connected');
+  const idle = { status: 'IDLE', isHardwareConnected: true };
+  assert.equal(describe({ ...idle, devices: [{ enabled: true, role: 'Idle' }] }), 'No channels');
+  assert.equal(describe({ ...idle, devices: [{ enabled: true, role: 'Hop' }] }), 'Stopped');
+  assert.equal(describe({ ...idle, devices: [{ enabled: true, role: 'Radio' }, { enabled: true, role: 'Idle' }] }), 'No channels');
+  assert.equal(radioConnected({ isHardwareConnected: true, devices: [{ role: 'Radio', isHardwareConnected: false }] }), false);
+  assert.equal(radioConnected(scanning), true);
+  assert.equal(radioConnected(null), false);
   assert.equal(describe({ ...scanning, status: 'MONITORING', manualHoldFrequency: 155.0325, currentChannel: channel }), 'Holding SPD');
 });
 
@@ -110,10 +121,85 @@ process.stdin.resume().on('end', () => { require('fs').writeFileSync(${JSON.stri
   const server = new ServerProcess({ bundle, home: path.join(bundle, 'home') });
   let ready = false;
   server.on('ready', () => { ready = true; });
-  await server.start('DM1701', 0);
+  // A second start before the first has its port must not leave two servers running, or move to another port.
+  const wanted = await findPort(0);
+  await Promise.all([server.start(['DM1701'], wanted), server.start(['DM1701', 'RTL-SDR'], wanted)]);
   assert.equal(ready, true);
+  assert.equal(new URL(server.url).port, String(wanted));
   await server.stop();
-  assert.equal(fs.readFileSync(marker, 'utf8'), 'DM1701');
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'DM1701+RTL-SDR');
+});
+
+test('settings: one receiver or both, never none', () => {
+  assert.deepEqual(sanitize({}).receivers, ['DM1701', 'RTL-SDR']);
+  assert.deepEqual(sanitize({ receivers: ['RTL-SDR', 'HackRF', 'DM1701'] }).receivers, ['DM1701', 'RTL-SDR']);
+  const sdr = sanitize({ receivers: ['RTL-SDR'] });
+  assert.deepEqual(sanitize({ receivers: [] }, sdr).receivers, ['RTL-SDR']);
+});
+
+test('packaging: the icons and the desktop name are where electron-builder looks', () => {
+  const pkg = require('../package.json');
+  for (const icon of [pkg.build.icon, pkg.build.mac.icon]) {
+    const file = path.join(__dirname, '..', icon);
+    assert.equal(fs.readFileSync(file).readUInt32BE(16), 1024);      // the width in a PNG's header
+    // An ignored icon is there when building locally and missing in CI, where Electron's own is used instead.
+    assert.throws(() => execFileSync('git', ['check-ignore', '-q', file], { cwd: __dirname }), { status: 1 });
+  }
+  assert.match(pkg.desktopName, /^[\w-]+\.desktop$/);
+});
+
+test('menu entry: shows the icon, and leaves one that another program made', () => {
+  const dataHome = fs.mkdtempSync(path.join(os.tmpdir(), 'osd-'));
+  const options = { appImage: '/home/a b/Open$canner.AppImage', dataHome, icon: path.join(__dirname, '..', 'src', 'assets', 'icon.png'), name: 'openscanner-desktop.desktop' };
+  addLauncher(options);
+  const file = path.join(dataHome, 'applications', options.name);
+  const entry = fs.readFileSync(file, 'utf8').split('\n');
+  assert.ok(entry.includes('Exec="/home/a b/Open\\$canner.AppImage"'));
+  assert.ok(entry.includes('StartupWMClass=openscanner-desktop'));
+  assert.ok(fs.existsSync(entry.find(line => line.startsWith('Icon=')).slice(5)));
+  fs.writeFileSync(path.join(dataHome, 'applications', 'appimagekit_1.desktop'), '[Desktop Entry]\nStartupWMClass=openscanner-desktop\n');
+  addLauncher(options);
+  assert.equal(fs.existsSync(file), false);
+});
+
+/** A dsd-fme download from a local server, unpacked by a stand-in for tar. */
+async function fakeDecoder(t, { sha256, extract } = {}) {
+  const data = Buffer.from('a zip');
+  const http = require('node:http').createServer((_q, r) => r.end(data));
+  await new Promise(r => http.listen(0, '127.0.0.1', r));
+  t.after(() => http.close());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'osd-'));
+  const decoder = new Decoder({
+    home, platform: 'win32',
+    build: { version: '1', url: `http://127.0.0.1:${http.address().port}/`, sha256: sha256 ?? createHash('sha256').update(data).digest('hex') },
+    extract: extract ?? (async (_zip, dir) => {
+      fs.mkdirSync(path.join(dir, 'dsd-fme-portable', 'dsd-fme'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'dsd-fme-portable', 'dsd-fme', 'dsd-fme.exe'), '');
+    }),
+  });
+  return { decoder, home };
+}
+
+test('decoder: is downloaded, checked and found', async t => {
+  const { decoder, home } = await fakeDecoder(t);
+  assert.equal(decoder.found, false);
+  await Promise.all([decoder.install(), decoder.install()]);
+  assert.equal(decoder.found, true);
+  assert.deepEqual(fs.readdirSync(home), ['dsd-fme-1']);
+  assert.deepEqual(fs.readdirSync(path.join(home, 'dsd-fme-1')), ['dsd-fme-portable']);
+});
+
+test('decoder: another file than expected is never unpacked, and a failure leaves nothing', async t => {
+  let unpacked = false;
+  const wrong = await fakeDecoder(t, { sha256: '00', extract: async () => { unpacked = true; } });
+  await assert.rejects(wrong.decoder.install(), /not the expected file/);
+  assert.equal(unpacked, false);
+  const broken = await fakeDecoder(t, { extract: async () => { throw new Error('disk full'); } });
+  await assert.rejects(broken.decoder.install(), /disk full/);
+  for (const { decoder, home } of [wrong, broken]) {
+    assert.equal(decoder.found, false);
+    assert.deepEqual(fs.readdirSync(home), []);
+  }
 });
 
 // ---------------------------------------------------------------- radio firmware

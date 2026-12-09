@@ -8,19 +8,12 @@ import { ThemeModeProvider } from './theme/ThemeModeProvider'
 // on /map, so Leaflet stays out of the dashboard's bundle. The server serves index.html for
 // any unknown path, so /map needs no server route.
 const MapPage = lazy(() => import('./pages/MapPage'))
-const DeckPage = lazy(() => import('./pages/DeckPage'))
 const ReportPage = lazy(() => import('./pages/ReportPage'))
 const path = window.location.pathname.replace(/\/+$/, '')
 const isMapPage = path === '/map'
 const isReportPage = path === '/report'
-// The Steam Deck layout (/deck) brings its own theme, so it skips ThemeModeProvider.
-const isDeckPage = path === '/deck'
 
-const page = isDeckPage ? (
-  <Suspense fallback={null}>
-    <DeckPage />
-  </Suspense>
-) : (
+const page = (
   <ThemeModeProvider>
     {isMapPage ? (
       <Suspense fallback={null}>

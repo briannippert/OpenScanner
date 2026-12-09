@@ -1,0 +1,240 @@
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import type { ReactElement } from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import SettingsManager from './SettingsManager';
+import theme from '../../theme/theme';
+
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
+
+const render = (ui: ReactElement) => rtlRender(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
+
+/** The row (label + description + control) that holds the given setting label. */
+const rowFor = (label: string) => screen.getByText(label).parentElement!.parentElement!;
+
+/** Switch Settings to the page with this name in the section list. */
+const goTo = (page: string) =>
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: page }));
+
+describe('SettingsManager sections', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+  });
+
+  it('shows one page at a time, picked from the list', async () => {
+    const onSectionChange = vi.fn();
+    render(<SettingsManager open onClose={() => {}} onSectionChange={onSectionChange} />);
+
+    expect(await screen.findByRole('heading', { name: 'Transcription' })).toBeInTheDocument();
+    expect(screen.queryByText('Push tone-outs via ntfy')).not.toBeInTheDocument();
+
+    goTo('Notifications');
+    expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+    expect(screen.getByText('Push tone-outs via ntfy')).toBeInTheDocument();
+    expect(onSectionChange).toHaveBeenLastCalledWith('notifications');
+  });
+
+  it('opens on the page it is given', async () => {
+    render(<SettingsManager open onClose={() => {}} section="storage" />);
+    expect(await screen.findByRole('heading', { name: 'Storage' })).toBeInTheDocument();
+  });
+
+  it('shows the version on the Software Update page', async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve({
+      ok: true,
+      json: async () => (url.endsWith('/api/system/info') ? { Version: '1.2.3', Commit: 'abc123' } : {}),
+    }));
+    render(<SettingsManager open onClose={() => {}} section="update" />);
+
+    expect(await screen.findByText('abc123')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Check now/ })).toBeInTheDocument();
+  });
+});
+
+describe('SettingsManager diagnostics', () => {
+  const stats = {
+    cpuPercent: 12, memPercent: 34, memUsedMb: 512, memTotalMb: 2048, tempCelsius: 45,
+    transcription: { queued: 0, workers: 1 },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Only stats answers; every other endpoint fails, so each panel shows its empty state.
+    fetchMock.mockImplementation((url: string) => Promise.resolve(
+      url.endsWith('/api/system/stats') ? { ok: true, json: async () => stats } : { ok: false, json: async () => ({}) },
+    ));
+  });
+
+  it('shows System Debug inline, without leaving Settings', async () => {
+    const onClose = vi.fn();
+    const onDownloadSupport = vi.fn();
+    render(<SettingsManager open onClose={onClose} onDownloadSupport={onDownloadSupport} onOpenRfDebug={() => {}} />);
+
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Diagnostics');
+
+    expect(await screen.findByText(/Resources · last/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Download Support Package/ }));
+    expect(onDownloadSupport).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('opens RF Spectrum Debug after closing Settings', async () => {
+    const calls: string[] = [];
+    render(
+      <SettingsManager
+        open
+        onClose={() => calls.push('close settings')}
+        onDownloadSupport={() => {}}
+        onOpenRfDebug={() => calls.push('open rf debug')}
+      />,
+    );
+
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Diagnostics');
+    fireEvent.click(within(rowFor('RF Spectrum Debug')).getByRole('button', { name: 'Open' }));
+
+    // Settings must get out of the way first: the tool is a dialog of its own.
+    expect(calls).toEqual(['close settings', 'open rf debug']);
+  });
+
+  it('offers the transcript and recording downloads even when no debug tools are wired up', async () => {
+    render(<SettingsManager open onClose={() => {}} />);
+
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Diagnostics');
+
+    expect(screen.queryByText('RF Spectrum Debug')).not.toBeInTheDocument();
+    const link = within(rowFor('Transcriptions')).getByRole('link', { name: 'Download' });
+    expect(link.getAttribute('href')).toMatch(/\/api\/transcription\/export$/);
+    expect(link).toHaveAttribute('download');
+    const audio = within(rowFor('Recordings')).getByRole('link', { name: 'Download' });
+    expect(audio.getAttribute('href')).toMatch(/\/api\/transcription\/export\/audio$/);
+    expect(audio).toHaveAttribute('download');
+  });
+});
+
+describe('SettingsManager AI call analysis', () => {
+  const remoteSettings = {
+    EnableTranscription: 'true',
+    TranscriptionBackend: 'remote',
+    RemoteTranscriptionUrl: 'http://whisper.test:8099',
+    AiFeaturesEnabled: 'false',
+  };
+
+  const respond = (supported: boolean) => (url: string) => {
+    const body =
+      url.endsWith('/api/settings') ? remoteSettings
+      : url.includes('/api/ai/capabilities') ? { supported, enabled: false }
+      : url.includes('/api/transcription/remote/models') ? []
+      : {};
+    return Promise.resolve({ ok: true, json: async () => body });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('offers the AI toggle when the remote server supports /transmission', async () => {
+    fetchMock.mockImplementation(respond(true));
+    render(<SettingsManager open onClose={() => {}} />);
+
+    expect(await screen.findByText('AI call analysis', {}, { timeout: 3000 })).toBeInTheDocument();
+    const probe = fetchMock.mock.calls.map(c => String(c[0])).find(u => u.includes('/api/ai/capabilities'));
+    expect(probe).toContain(encodeURIComponent('http://whisper.test:8099'));
+  });
+
+  it('hides the AI toggle when the remote server does not support it', async () => {
+    fetchMock.mockImplementation(respond(false));
+    render(<SettingsManager open onClose={() => {}} />);
+
+    await screen.findAllByText('Server URL');
+    // Wait past the debounced probe.
+    await new Promise(r => setTimeout(r, 800));
+    expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/ai/capabilities'))).toBe(true);
+    expect(screen.queryByText('AI call analysis')).not.toBeInTheDocument();
+  });
+});
+
+describe('SettingsManager reboot', () => {
+  const respond = (power: object, rebootOk = true) => (url: string, init?: RequestInit) => {
+    if (url.endsWith('/api/system/reboot') && init?.method === 'POST') {
+      return Promise.resolve({
+        ok: rebootOk,
+        json: async () => (rebootOk ? { ...power, rebootPending: true } : { message: 'Not on this box.' }),
+      });
+    }
+    const body = url.endsWith('/api/system/power') ? power : {};
+    return Promise.resolve({ ok: true, json: async () => body });
+  };
+
+  /** The Reboot row, once the power status has loaded. Its label is a <p>; the button says Reboot too. */
+  const rebootRow = async () => (await screen.findByText('Reboot', { selector: 'p' })).parentElement!.parentElement!;
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reboots only after the confirmation', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }));
+    render(<SettingsManager open onClose={() => {}} section="power" />);
+
+    fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
+    const posted = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/api/system/reboot'));
+    expect(posted()).toHaveLength(0);
+
+    const dialog = await screen.findByRole('dialog', { name: /Reboot\?/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reboot' }));
+
+    expect(await screen.findByText(/The page reconnects once it is back up/)).toBeInTheDocument();
+    expect(posted()).toHaveLength(1);
+    expect(await within(await rebootRow()).findByRole('button', { name: 'Reboot' })).toBeDisabled();
+  });
+
+  it('shows how long the device has been up', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false, uptimeSeconds: 2 * 86_400 + 5 * 3600 + 120 }));
+    render(<SettingsManager open onClose={() => {}} section="power" />);
+
+    expect(await screen.findByText('Uptime')).toBeInTheDocument();
+    expect(screen.getByText('2d 5h')).toBeInTheDocument();
+    expect(screen.getByText(/^Running since /)).toBeInTheDocument();
+  });
+
+  it('disables the button and says why when the server cannot reboot', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: false, reason: 'Running from a source checkout.', rebootPending: false }));
+    render(<SettingsManager open onClose={() => {}} section="power" />);
+
+    expect(await screen.findByText('Running from a source checkout.')).toBeInTheDocument();
+    expect(within(await rebootRow()).getByRole('button', { name: 'Reboot' })).toBeDisabled();
+  });
+
+  it('shows the server refusal in the dialog', async () => {
+    fetchMock.mockImplementation(respond({ canReboot: true, rebootPending: false }, false));
+    render(<SettingsManager open onClose={() => {}} section="power" />);
+
+    fireEvent.click(within(await rebootRow()).getByRole('button', { name: 'Reboot' }));
+    const dialog = await screen.findByRole('dialog', { name: /Reboot\?/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reboot' }));
+
+    expect(await within(dialog).findByText('Not on this box.')).toBeInTheDocument();
+  });
+});
+
+describe('SettingsManager display', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+  });
+
+  it('switches the dashboard layout, starting on Ops', async () => {
+    render(<SettingsManager open onClose={() => {}} />);
+    goTo('Display');
+    const layout = await screen.findByRole('tablist', { name: 'Dashboard layout' });
+    expect(within(layout).getByRole('tab', { name: 'Ops' })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(within(layout).getByRole('tab', { name: 'Classic' }));
+    expect(within(layout).getByRole('tab', { name: 'Classic' })).toHaveAttribute('aria-selected', 'true');
+    expect(localStorage.getItem('dashboardLayout')).toBe('classic');
+  });
+});

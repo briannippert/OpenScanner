@@ -1,13 +1,14 @@
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
-import AppHeader from './components/AppHeader';
-import ScannerDisplay from './components/ScannerDisplay';
-import ChannelGrid from './components/ChannelGrid';
-import ZonePicker from './components/ZonePicker';
-import EventLog from './components/EventLog';
-import TransmissionLog from './components/TransmissionLog';
-import NowPlayingBar from './components/NowPlayingBar';
-import ConnectionOverlay from './components/ConnectionOverlay';
-import AppDialogs from './components/AppDialogs';
+import AppHeader from './components/app/AppHeader';
+import { connectedName } from './lib/receivers';
+import ScannerDisplay from './components/scanner/ScannerDisplay';
+import ChannelGrid from './components/channels/ChannelGrid';
+import ZonePicker from './components/channels/ZonePicker';
+import EventLog from './components/history/EventLog';
+import TransmissionLog from './components/history/TransmissionLog';
+import NowPlayingBar from './components/scanner/NowPlayingBar';
+import ConnectionOverlay from './components/app/ConnectionOverlay';
+import AppDialogs from './components/app/AppDialogs';
 import { useScannerApp } from './hooks/useScannerApp';
 import { useDashboardLayout } from './hooks/useDashboardLayout';
 import OpsDashboard from './components/ops/OpsDashboard';
@@ -31,7 +32,7 @@ function App() {
 
         <AppHeader
           isHardwareConnected={scannerState.isHardwareConnected}
-          receiverName={app.receiver.name}
+          receiverName={connectedName(app.receiver, scannerState)}
           deviceName={scannerState.deviceName}
           devicePort={scannerState.devicePort}
           gps={scannerState.gps}

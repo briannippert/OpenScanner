@@ -137,13 +137,13 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RefusesADatabaseWithAnotherReceiversChannels()
+    public async Task AnSdrsChannels_AreLeftAlone()
     {
         await _db.AddChannelAsync(new Channel(460.1, "SDR channel", "mine", "NFM"));
-        await _source.StartAsync(CancellationToken.None);
-        await Until(() => _radio.Connections >= 2, "it tried twice");
-        Assert.Equal("SDR channel", (await _db.GetAllChannelsAsync()).Single().AlphaTag);
-        Assert.NotEqual("SCANNING", _source.GetState().Status);
+        await StartScanning(3);
+        await _source.SetZoneAsync(1);
+        Assert.Equal(("mine", false), ((await Listed("SDR channel")).Description, (await Listed("SDR channel")).IsOnRadio));
+        Assert.True((await Listed("FIRE")).IsOnRadio);
     }
 
     [Fact]
@@ -162,9 +162,9 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         await Until(() => _source.GetState() is { Status: "RECEIVING", SourceID: 1234, TargetID: 100 }, "the call shows with its IDs");
         Assert.Equal("POLICE", _source.GetState().CurrentChannel!.AlphaTag);
         Assert.Equal(10 * 1920, _audioBytes);
-        _recording.Verify(r => r.StartRecording(It.Is<Channel>(c => c.AlphaTag == "POLICE"), null, null, It.IsAny<LinkedList<byte[]>>()), Times.Once);
-        _recording.Verify(r => r.ProcessAudio(It.Is<byte[]>(b => b.Length == 1920)), Times.Exactly(10));
-        _recording.Verify(r => r.UpdateSourceTarget(1234, 100));
+        _recording.Verify(r => r.StartParallelRecording(It.Is<Channel>(c => c.AlphaTag == "POLICE"), null, null, It.IsAny<LinkedList<byte[]>?>()), Times.Once);
+        _recording.Verify(r => r.ProcessAudio(155.0325, It.Is<byte[]>(b => b.Length == 1920)), Times.Exactly(10));
+        _recording.Verify(r => r.UpdateSourceTarget(155.0325, 1234, 100));
 
         // A pause shorter than the hang stays in the same recording.
         _radio.Receive(0, receiving: false);
@@ -172,11 +172,11 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         _radio.Receive(0);
         _radio.SendAudio(1);
         _radio.Receive(0, receiving: false);
-        _recording.Verify(r => r.StopRecording(It.IsAny<Channel>(), It.IsAny<string?>()), Times.Never);
+        _recording.Verify(r => r.StopParallelRecording(It.IsAny<double>(), It.IsAny<string?>()), Times.Never);
 
         await Until(() => _source.GetState().Status == "SCANNING", "the call ends");
-        _recording.Verify(r => r.StopRecording(It.Is<Channel>(c => c.AlphaTag == "POLICE"), null), Times.Once);
-        _recording.Verify(r => r.StartRecording(It.IsAny<Channel>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<LinkedList<byte[]>>()), Times.Once);
+        _recording.Verify(r => r.StopParallelRecording(155.0325, null), Times.Once);
+        _recording.Verify(r => r.StartParallelRecording(It.IsAny<Channel>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<LinkedList<byte[]>?>()), Times.Once);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         _radio.Receive(1);
         _radio.SendAudio(1);
         await Until(() => _source.GetState().CurrentChannel?.AlphaTag == "FIRE", "the second call shows");
-        _recording.Verify(r => r.StopRecording(It.Is<Channel>(c => c.AlphaTag == "POLICE"), null), Times.Once);
+        _recording.Verify(r => r.StopParallelRecording(155.0325, null), Times.Once);
         await Until(() => _audioBytes == 2 * 1920, "both are played");
     }
 
@@ -247,7 +247,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         await Until(() => _source.GetState().Status == "RECEIVING", "the call shows");
         await SetAvoid(true, "FIRE");
         await Until(() => _source.GetState().Status == "SCANNING" && Count("scan Skip") == 1, "the call is cut and skipped");
-        _recording.Verify(r => r.StopRecording(It.Is<Channel>(c => c.AlphaTag == "FIRE"), null), Times.Once);
+        _recording.Verify(r => r.StopParallelRecording(154.28, null), Times.Once);
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         await Until(() => _source.GetState().Status == "RECEIVING", "the call shows");
         _source.HoldFrequency(154.28);
         await Until(() => _source.GetState().Status == "MONITORING", "it holds");
-        _recording.Verify(r => r.StopRecording(It.IsAny<Channel>(), It.IsAny<string?>()), Times.Never);
+        _recording.Verify(r => r.StopParallelRecording(It.IsAny<double>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         await Until(() => _radio.Connections == 2 && _radio.Scan == "zone" && _source.GetState().Status == "SCANNING", "it reconnects");
         Assert.True(_radio.TransmitBlocked);
         Assert.Equal(1, _source.GetDiagnostics().RestartCount);
-        _recording.Verify(r => r.StopRecording(It.Is<Channel>(c => c.AlphaTag == "FIRE"), null), Times.Once);
+        _recording.Verify(r => r.StopParallelRecording(154.28, null), Times.Once);
     }
 
     [Fact]
@@ -392,7 +392,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(154.28, "AGAIN", "", "already has a channel")]
+    [InlineData(154.28, "AGAIN", "", "already on that frequency")]
     [InlineData(100.1, "BROADCAST", "", "136-174")]
     [InlineData(151.04, "SEVENTEEN LETTERS", "", "names of 1 to 16")]
     [InlineData(151.04, "TONE", "PL 32", "CTCSS")]

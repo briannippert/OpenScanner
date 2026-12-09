@@ -47,11 +47,8 @@ public static class AppPaths
     /// <summary>Directory holding the persistent <c>data/</c> tree.</summary>
     private static string Root => Home ?? RepoRoot;
 
-    /// <summary>Name of the data folder. Set once at startup, for a receiver that keeps its data apart.</summary>
-    public static string DataFolder { get; set; } = "data";
-
     /// <summary>Database, recordings and IQ samples.</summary>
-    public static string DataDir => Path.Combine(Root, DataFolder);
+    public static string DataDir => Path.Combine(Root, "data");
 
     /// <summary>Recorded transmissions, served at <c>/audio</c>.</summary>
     public static string RecordingsDir => Path.Combine(DataDir, "recordings");

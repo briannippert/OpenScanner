@@ -6,14 +6,14 @@ import { preloadDialogs } from '../lazyDialogs';
 import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
-import type { SettingsSection } from '../components/settingsSections';
+import type { SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
 import { useReceiver } from './useReceiver';
+import { radioConnected } from '../lib/receivers';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
- * pipeline, dialog state, and the commands built on them. Shared by the desktop
- * dashboard (App) and the Steam Deck page (/deck), which only differ in layout.
+ * pipeline, dialog state, and the commands built on them.
  */
 export function useScannerApp() {
   const [volume, setVolume] = useState<number>(() => {
@@ -54,7 +54,7 @@ export function useScannerApp() {
   } = scanner;
   const manualHold = scannerState.manualHoldFrequency;
   const { monitoring, toggleMonitor } = useMonitor(setErrorMsg);
-  const { receiver, changingZone, setZone } = useReceiver(scannerState.isHardwareConnected, refreshChannels, setErrorMsg);
+  const { receiver, changingZone, setZone } = useReceiver(radioConnected(scannerState), refreshChannels, setErrorMsg);
 
   // Fetch the dialog code once the page itself is up and idle.
   useEffect(() => {
@@ -259,9 +259,9 @@ export function useScannerApp() {
     mapAvailable, openMap, openReport,
     updateAvailable,
     downloadSupportPackage,
-    resumeScan, tuneDebug, openDebug: receiver.isSdr ? openDebug : undefined, closeDebug,
+    resumeScan, tuneDebug, openDebug: receiver.hasSdr ? openDebug : undefined, closeDebug,
     handleHold, handleToggleAvoid, skipCurrent, holdCurrent,
-    monitoring, toggleMonitor: receiver.isSdr ? toggleMonitor : undefined,
+    monitoring, toggleMonitor: receiver.hasSdr ? toggleMonitor : undefined,
     receiver, changingZone, setZone,
     handleEventClick, clearCallLog, loadAliasCandidates, dismissError,
     showAudioPrompt, toneOutIds, eventTranscriptions,

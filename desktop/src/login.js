@@ -2,6 +2,7 @@
 const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { quoteExec } = require('./launcher');
 
 function setStartAtLogin(enabled) {
   if (!app.isPackaged) return;
@@ -15,10 +16,9 @@ function setStartAtLogin(enabled) {
     fs.rmSync(file, { force: true });
     return;
   }
-  // An AppImage runs from a mount that changes every time; APPIMAGE is the file itself.
-  const exe = (process.env.APPIMAGE || process.execPath).replace(/(["\\`$])/g, '\\$1').replace(/%/g, '%%');
+  const exe = quoteExec(process.env.APPIMAGE || process.execPath);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=OpenScanner\nExec="${exe}" --hidden\nX-GNOME-Autostart-enabled=true\n`);
+  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=OpenScanner\nExec=${exe} --hidden\nX-GNOME-Autostart-enabled=true\n`);
 }
 
 module.exports = { setStartAtLogin };

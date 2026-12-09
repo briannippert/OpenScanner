@@ -66,6 +66,13 @@ jobs:
           node node_modules/ffmpeg-static/install.js
           echo "FFMPEG=$(node -p 'require("ffmpeg-static").replaceAll("\\", "/")')" >> "$GITHUB_ENV"
 
+      - name: Get the rtl-sdr programs
+        run: |
+          desktop/rtl-sdr/build.sh rtl-sdr-out
+          # Lists the dongles the way the server does. There are none here, but the programs have to run.
+          (rtl-sdr-out/bin/rtl_test -d openscanner-enumerate 2>&1 || true) | tee rtl-test.txt
+          grep -q 'No supported devices found' rtl-test.txt
+
       - name: Build the radio flasher
         run: desktop/firmware/build-flasher.sh flasher-out
 
@@ -75,13 +82,23 @@ jobs:
           npm ci --no-audit --no-fund
           npm test
 
+      # Real P25 and DMR calls through the decoder pipeline. On Linux the .NET workflow does this; Windows differs in its
+      # shell and in the dsd-fme build, which the app downloads (and doesn't ship).
+      - name: Decode with the downloaded dsd-fme
+        if: runner.os == 'Windows'
+        run: |
+          node -e "new (require('./desktop/src/dsd').Decoder)({ home: process.env.RUNNER_TEMP }).install()"
+          DSD=$(find "$(cygpath -u "$RUNNER_TEMP")" -name dsd-fme.exe -exec dirname {} \;)
+          export PATH="$(dirname "$(cygpath -u "$FFMPEG")"):$PATH:$DSD"
+          dotnet test server/OpenScanner.Tests -p:SkipFrontendBuild=true --filter "FullyQualifiedName~OffAirDecodeTests|FullyQualifiedName~DecoderCommandLineTests"
+
       - name: Package
         working-directory: desktop
         run: |
           dotnet tool install -g nbgv
           export PATH="$PATH:$HOME/.dotnet/tools"
           VERSION=$(nbgv get-version -v SemVer2)
-          node bundle.mjs --whisper ../whisper-out --ffmpeg "$FFMPEG" --flasher ../flasher-out
+          node bundle.mjs --whisper ../whisper-out --ffmpeg "$FFMPEG" --rtl-sdr ../rtl-sdr-out --flasher ../flasher-out
           npx electron-builder --publish never -c.extraMetadata.version="$VERSION"
 
       - name: Upload artifact

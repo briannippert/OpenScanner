@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/briannippert/OpenScanner)](https://github.com/briannippert/OpenScanner/releases/latest)
 [![MIT license](https://img.shields.io/github/license/briannippert/OpenScanner)](LICENSE)
 
-OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio scanner you use from a web browser. It scans your channels, decodes **P25, DMR and analog FM**, records every transmission and transcribes it with Whisper.
+OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio scanner you use from a web browser. It scans your channels, decodes **P25, DMR and analog FM**, records every transmission and transcribes it with Whisper. It also runs as a desktop app, and can use a Baofeng DM-1701 as a receiver.
 
 ![The OpenScanner dashboard](docs/assets/screenshot.png)
 
@@ -20,7 +20,7 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 - **[Encrypted P25 and DMR](https://briannippert.github.io/OpenScanner/guide/channels/#encryption)** with keys you supply, for systems you are authorized to monitor. DMR AES-256 has been tested with real transmissions; the other types haven't yet.
 - **Fast scanning**: channels that fit in one 2.4 MHz window are all monitored at once. Otherwise the dongle hops between them.
 - **[Multiple SDRs](https://briannippert.github.io/OpenScanner/guide/multiple-sdrs/)**: plug in more dongles and OpenScanner divides the channels between them, or assign them yourself.
-- **[DM-1701 receiver](https://briannippert.github.io/OpenScanner/guide/dm1701/)**: use a Baofeng DM-1701 running RadioFoundry instead of a dongle.
+- **[DM-1701 receiver](https://briannippert.github.io/OpenScanner/guide/dm1701/)**: use a Baofeng DM-1701 running RadioFoundry instead of a dongle, or together with one. With both, you choose which of them listens to each channel.
 - **[Desktop app](https://briannippert.github.io/OpenScanner/guide/desktop/)**: OpenScanner for Windows, macOS and Linux, with a tray icon, notifications, hotkeys and a mini player.
 
 ### Recordings and alerts
@@ -35,7 +35,6 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 
 - **[Dashboard](https://briannippert.github.io/OpenScanner/guide/dashboard/)** with live audio, channels, the call log and radio health on one screen. A classic layout is also available.
 - **Shared state**: holds and avoids stay in sync across every open browser.
-- **[Steam Deck](https://briannippert.github.io/OpenScanner/steamdeck/)** handheld layout, driven by touch or the Deck's controls.
 - **Updates from the browser**, on a stable or beta track. An update that fails to start is rolled back.
 
 ### Optional AI server
@@ -53,7 +52,7 @@ See [AI server](https://briannippert.github.io/OpenScanner/guide/ai-server/) to 
 | Part | Recommendation |
 |---|---|
 | **Computer** | A Raspberry Pi 5 is recommended, because transcription is CPU-heavy. Any 64-bit ARM or x86-64 machine running Raspberry Pi OS, Ubuntu or Debian works. |
-| **Radio** | One or more RTL2832U-based RTL-SDR dongles, such as the RTL-SDR Blog v3 or v4. |
+| **Radio** | One or more RTL2832U-based RTL-SDR dongles, such as the RTL-SDR Blog v3 or v4. Or a [DM-1701](https://briannippert.github.io/OpenScanner/guide/dm1701/). |
 | **Antenna** | One tuned for the bands you listen to, typically 150–800 MHz for public safety. |
 | **GPS** *(optional)* | Any USB receiver that works with `gpsd`. |
 
@@ -67,7 +66,8 @@ This installs the latest stable release as a systemd service. You don't need to 
 
 Then open `http://<your-device-ip>` and [add your first channel](https://briannippert.github.io/OpenScanner/first-run/).
 
-- **Other platforms:** [Steam Deck](https://briannippert.github.io/OpenScanner/steamdeck/) and [macOS](https://briannippert.github.io/OpenScanner/development/#macos) (built from source)
+- **On your own computer:** the [desktop app](https://briannippert.github.io/OpenScanner/guide/desktop/) for Windows, macOS and Linux
+- **As a server on macOS:** [built from source](https://briannippert.github.io/OpenScanner/development/#macos)
 - **More about installing:** [installer options and file locations](https://briannippert.github.io/OpenScanner/install/)
 - **Moving from an old git-clone install:** [upgrade steps](https://briannippert.github.io/OpenScanner/updating/#upgrading-from-a-git-clone-install)
 
@@ -83,7 +83,7 @@ Then open `http://<your-device-ip>` and [add your first channel](https://brianni
 
 ## Development
 
-The server is ASP.NET Core (.NET 10) and the client is React and TypeScript. Building from source needs the .NET 10 SDK and Node 22. Building the server also builds the client.
+The server is ASP.NET Core (.NET 10), the client is React and TypeScript, and the desktop app is Electron. Building from source needs the .NET 10 SDK and Node 22. Building the server also builds the client.
 
 ```bash
 git clone https://github.com/briannippert/OpenScanner.git

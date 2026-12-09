@@ -14,9 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 if (AppPaths.LocalConfigFile is { } localConfig)
     builder.Configuration.AddJsonFile(localConfig, optional: true, reloadOnChange: false);
 
-// The DM-1701's channel list mirrors the radio's zone, so it keeps its data apart from an SDR's.
 var radioProvider = builder.Configuration["Radio:Provider"] ?? "RTL-SDR";
-AppPaths.DataFolder = radioProvider == "DM1701" ? "data-dm1701" : "data";
+var receivers = ReceiverSetup.From(radioProvider);
+builder.Services.AddSingleton(receivers);
 
 // Debug: Print loaded configuration sources
 Console.WriteLine("Loaded Configuration Sources:");
@@ -75,24 +75,37 @@ if (radioProvider == "Mock")
     builder.Services.AddSingleton<IRadioSource, MockRadioSource>();
     builder.Services.AddHostedService(sp => (MockRadioSource)sp.GetRequiredService<IRadioSource>());
 }
-else if (radioProvider == "DM1701")
-{
-    builder.Services.AddSingleton<IDeviceEnumerator, NoSdrEnumerator>();
-    builder.Services.AddSingleton<IDm1701ClientFactory, Dm1701ClientFactory>();
-    builder.Services.AddSingleton<Dm1701ChannelSync>();
-    builder.Services.AddSingleton<IRadioSource, Dm1701RadioSource>();
-    builder.Services.AddHostedService(sp => (Dm1701RadioSource)sp.GetRequiredService<IRadioSource>());
-    // Open pages would otherwise hold up a shutdown for 30 s.
-    builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
-}
 else
 {
-    // One RtlDevice worker per dongle, combined into the single radio the app sees.
-    builder.Services.AddSingleton<IDeviceEnumerator, RtlDeviceEnumerator>();
-    builder.Services.AddSingleton<ISdrWorkerFactory, RtlWorkerFactory>();
-    builder.Services.AddSingleton<IRadioSource, RadioCoordinator>();
-    builder.Services.AddHostedService(sp => (RadioCoordinator)sp.GetRequiredService<IRadioSource>());
+    if (receivers.Radio)
+    {
+        builder.Services.AddSingleton<IDm1701ClientFactory, Dm1701ClientFactory>();
+        builder.Services.AddSingleton<Dm1701ChannelSync>();
+        builder.Services.AddSingleton<Dm1701RadioSource>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Dm1701RadioSource>());
+    }
+    if (receivers.Sdr)
+    {
+        // One RtlDevice worker per dongle, combined into the single radio the app sees.
+        builder.Services.AddSingleton<IDeviceEnumerator, RtlDeviceEnumerator>();
+        builder.Services.AddSingleton<ISdrWorkerFactory, RtlWorkerFactory>();
+        builder.Services.AddSingleton<RadioCoordinator>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<RadioCoordinator>());
+    }
+    else
+    {
+        builder.Services.AddSingleton<IDeviceEnumerator, NoSdrEnumerator>();
+    }
+
+    if (receivers.Both) builder.Services.AddSingleton<IRadioSource, CombinedRadioSource>();
+    else if (receivers.Radio) builder.Services.AddSingleton<IRadioSource>(sp => sp.GetRequiredService<Dm1701RadioSource>());
+    else builder.Services.AddSingleton<IRadioSource>(sp => sp.GetRequiredService<RadioCoordinator>());
 }
+
+// Open pages would otherwise hold up a shutdown for 30 s. The desktop app kills a server that takes over 8 s, which
+// would leave an SDR's capture running.
+if (receivers.Radio || AppPaths.IsDesktop)
+    builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
 
 builder.Services.AddSingleton<IBackfillService, BackfillTranscriptionService>();
 builder.Services.AddSingleton<ISupportService, SupportService>();
@@ -177,7 +190,7 @@ app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsB
 app.Services.GetRequiredService<IncidentAnalysisService>().Summaries.OnSummaryReady += wsBroadcaster.BroadcastIncidentSummary;
 
 // Hand the DM-1701 back first (scan and transmit block off), before waiting for open pages to disconnect.
-if (radioProvider == "DM1701")
+if (receivers.Radio)
     app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<IRadioSource>().Stop());
 
 // The desktop app holds the server's standard input open and closes it to stop the server. This works the same on every

@@ -55,7 +55,9 @@ public class ChannelService : IChannelService
             if (localChannels.Count > 0)
             {
                 _logger.LogInformation($"Geo-Sync: Found {localChannels.Count} local channels.");
-                Channels = localChannels;
+                // A DM-1701 scans its whole zone wherever it is, and needs its channels' avoids.
+                var radio = (await _db.GetAllChannelsAsync()).Where(c => c.IsOnRadio && localChannels.All(l => l.Id != c.Id));
+                Channels = localChannels.Concat(radio).ToList();
                 ChannelsChanged?.Invoke();
             }
         });

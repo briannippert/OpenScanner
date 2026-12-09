@@ -3,7 +3,7 @@ import { apiFetch, apiJson } from '../components/common/apiBase';
 import type { ReceiverInfo } from '../types';
 
 /** What an older server, or one that can't be reached, is taken to be. */
-const SDR: ReceiverInfo = { name: 'SDR', isSdr: true, zones: [], zone: null };
+const SDR: ReceiverInfo = { name: 'SDR', isSdr: true, hasSdr: true, zones: [], zone: null };
 /** How often a radio's zone is re-read, since another browser can change it. */
 const POLL_MS = 10000;
 
@@ -12,7 +12,8 @@ const isReceiver = (v: unknown): v is ReceiverInfo =>
 
 /**
  * What the scanner receives with. A radio with its own channels (the DM-1701) lists its zones
- * here; `onChannelsChanged` is called when its channel list may have been replaced.
+ * here; `onChannelsChanged` is called when its channels may have been replaced. `connected` is
+ * about that radio, not an SDR beside it.
  */
 export function useReceiver(connected: boolean | undefined, onChannelsChanged: () => void, onError: (msg: string) => void) {
   const [receiver, setReceiver] = useState<ReceiverInfo>(SDR);
@@ -20,7 +21,7 @@ export function useReceiver(connected: boolean | undefined, onChannelsChanged: (
   const zone = useRef<number | null>(null);
 
   const apply = useCallback((info: ReceiverInfo) => {
-    setReceiver(info);
+    setReceiver({ ...info, hasSdr: info.hasSdr ?? info.isSdr });
     if (info.zone !== zone.current) {
       zone.current = info.zone;
       onChannelsChanged();

@@ -6,7 +6,7 @@ const RECONNECT_MS = 2000;
 
 const callOn = channel => ({ frequency: channel.frequency, name: channel.alphaTag || `${channel.frequency} MHz` });
 
-/** What is being received now: [{ frequency, name }]. A wideband SDR can have several. */
+/** What is being received now: [{ frequency, name }]. There can be several, on a wideband SDR or on two receivers. */
 function activeCalls(state) {
   const calls = (state?.parallelChannels ?? []).filter(c => c.isActive)
     .map(c => callOn(c.channel));
@@ -22,7 +22,14 @@ function describe(state) {
   if (calls.length > 0) return calls.map(c => c.name).join(', ');
   if (!state.isHardwareConnected) return 'No radio connected';
   if (state.manualHoldFrequency != null) return `Holding ${state.currentChannel?.alphaTag ?? `${state.manualHoldFrequency} MHz`}`;
-  return state.status === 'IDLE' ? 'Stopped' : 'Scanning';
+  if (state.status !== 'IDLE') return 'Scanning';
+  const sdrs = (state.devices ?? []).filter(d => d.enabled && d.role !== 'Radio');
+  return sdrs.length > 0 && sdrs.every(d => d.role === 'Idle') ? 'No channels' : 'Stopped';
+}
+
+/** Whether the DM-1701 itself is connected. With an SDR beside it, the scanner is connected when either is. */
+function radioConnected(state) {
+  return !!(state?.devices?.find(d => d.role === 'Radio') ?? state)?.isHardwareConnected;
 }
 
 /** Emits 'state' (state), 'call' ({frequency, name}) when one starts, 'event' (fire tone-out and so on). */
@@ -54,12 +61,12 @@ class Scanner extends EventEmitter {
 
   #onMessage({ type, payload }) {
     if (type === 'STATE_UPDATE') {
-      const wasConnected = this.state?.isHardwareConnected;
+      const wasConnected = this.state && radioConnected(this.state);
       this.state = payload;
       const calls = activeCalls(payload);
       for (const call of calls) if (!this.#active.has(call.frequency)) this.emit('call', call);
       this.#active = new Set(calls.map(c => c.frequency));
-      if (payload.isHardwareConnected !== wasConnected) void this.refreshReceiver();
+      if (radioConnected(payload) !== wasConnected) void this.refreshReceiver();
       this.emit('state', payload);
     } else if (type === 'NEW_EVENT') {
       this.emit('event', payload);
@@ -106,4 +113,4 @@ class Scanner extends EventEmitter {
   }
 }
 
-module.exports = { Scanner, activeCalls, describe };
+module.exports = { Scanner, activeCalls, describe, radioConnected };

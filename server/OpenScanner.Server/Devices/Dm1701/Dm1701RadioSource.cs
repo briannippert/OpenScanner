@@ -51,6 +51,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
     private readonly IRecordingService _recording;
     private readonly IChannelService _channels;
     private readonly TimeProvider _time;
+    private readonly bool _shared;
     private readonly ILogger<Dm1701RadioSource> _logger;
     private readonly Upsampler8To48 _upsampler = new();
     private readonly LinkedList<byte[]> _preRoll = new();
@@ -89,8 +90,10 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         IRecordingService recording,
         IChannelService channels,
         TimeProvider time,
-        ILogger<Dm1701RadioSource> logger)
+        ILogger<Dm1701RadioSource> logger,
+        ReceiverSetup? setup = null)
     {
+        _shared = setup?.Both == true;
         _factory = factory;
         _sync = sync;
         _toneDetector = toneDetector;
@@ -420,6 +423,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
             && (stored == null || !Dm1701ChannelSync.SameFrequency(stored.Frequency, channel.Frequency)))
             throw new Dm1701EditException("This zone already has a channel on that frequency.");
 
+        channel.Receiver = Channel.OnDm1701;
         var codeplug = new Dm1701Codeplug(s.Client, s.Token);
         if (stored == null)
         {
@@ -443,6 +447,28 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         int left = s.Channels.Count(c => c.Number != listed.Number);
         return list => list.Count() == left;
     });
+
+    /// <inheritdoc />
+    public bool HasSdr => false;
+
+    /// <inheritdoc />
+    public Task<string?> TakeChannelAsync(Channel channel) => EditAsync(async s =>
+    {
+        if (!InZone(s, channel.Frequency)) await new Dm1701Codeplug(s.Client, s.Token).AddAsync(_zone, _zones[_zone], channel);
+        channel.Receiver = Channel.OnDm1701;
+        await _db.UpdateChannelAsync(channel);
+        return list => list.Any(c => Dm1701ChannelSync.SameFrequency(c.Frequency, channel.Frequency));
+    });
+
+    /// <inheritdoc />
+    public async Task RelistAsync(double frequency)
+    {
+        if (_session is { } session && InZone(session, frequency))
+            await EditAsync(_ => Task.FromResult<Func<IEnumerable<Channel>, bool>>(_ => true));
+    }
+
+    private static bool InZone(Session s, double frequency) =>
+        s.Channels.Any(c => Dm1701ChannelSync.SameFrequency(c.Channel.Frequency, frequency));
 
     private static ZoneChannel Listed(Session s, Channel stored) =>
         s.Channels.FirstOrDefault(c => Dm1701ChannelSync.SameFrequency(c.Channel.Frequency, stored.Frequency))
@@ -584,7 +610,8 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
     {
         var now = _time.GetUtcNow();
         if (_avoidUntil.Any(a => Dm1701ChannelSync.SameFrequency(a.Key, channel.Frequency) && a.Value > now)) return true;
-        return Stored(channel.Frequency)?.Avoid == true;
+        // Channels that an SDR beside the radio listens to are left out of the radio's scan.
+        return Stored(channel.Frequency) is { } stored && (stored.Avoid || (_shared && !stored.IsOnRadio));
     }
 
     private Channel? Stored(double frequency) =>
@@ -601,7 +628,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         return new Channel(radio.Frequency, radio.AlphaTag, stored.Description, radio.Mode, stored.Type, radio.Tone, stored.Tag, stored.License,
             stored.Avoid, radio.DmrSlot, radio.DmrColorCode)
         {
-            Id = stored.Id, City = stored.City, State = stored.State, Lat = stored.Lat, Lon = stored.Lon, Bandwidth = radio.Bandwidth,
+            Id = stored.Id, City = stored.City, State = stored.State, Lat = stored.Lat, Lon = stored.Lon, Bandwidth = radio.Bandwidth, Receiver = Channel.OnDm1701,
         };
     }
 
@@ -699,10 +726,10 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         {
             call.Recording = true;
             lock (_preRoll) _preRoll.Clear();
-            _recording.StartRecording(call.Channel, call.Source, call.Target, new LinkedList<byte[]>());
+            _recording.StartParallelRecording(call.Channel, call.Source, call.Target, null);
         }
         OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
-        _recording.ProcessAudio(chunk);
+        _recording.ProcessAudio(call.Channel.Frequency, chunk);
         if (call.IsAnalog)
         {
             _toneDetector.ProcessAudio(chunk);
@@ -721,7 +748,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         s.Pending.Clear();
         if (s.Call is not { } call) return;
         s.Call = null;
-        if (call.Recording) _recording.StopRecording(call.Channel, call.Tone);
+        if (call.Recording) _recording.StopParallelRecording(call.Channel.Frequency, call.Tone);
         lock (_preRoll) _preRoll.Clear();
         UpdateState(_state with
         {
@@ -824,8 +851,8 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         call.Target = target ?? call.Target;
         if (call.Recording)
         {
-            _recording.UpdateSourceTarget(source, target);
-            if (source is int speaker) _recording.AppendSpeaker(speaker);
+            _recording.UpdateSourceTarget(call.Channel.Frequency, source, target);
+            if (source is int speaker) _recording.AppendSpeaker(call.Channel.Frequency, speaker);
         }
         UpdateState(_state with { SourceID = call.Source, TargetID = call.Target });
     }
@@ -845,7 +872,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
             ToneB = tone.FrequencyB,
             Frequency = call.Channel.Frequency,
             AlphaTag = call.Channel.AlphaTag,
-            TransmissionId = _recording.CurrentRecordingId,
+            TransmissionId = _recording.RecordingIdFor(call.Channel.Frequency),
         };
         _db.AddRadioEventAsync(e).ContinueWith(
             t => _logger.LogError(t.Exception, "Failed to persist radio event"), TaskContinuationOptions.OnlyOnFaulted);
