@@ -105,7 +105,20 @@ A live view of the device and the service:
 - GPS status.
 - Database totals.
 
-**Download Support Package** bundles logs and diagnostics into one file. Attach it when you report a problem.
+**Download Support Package** makes a ZIP file to attach when you report a problem. It contains:
+
+- Recent logs, plus warnings, errors and crashes from before the last restart. URLs, IP addresses, SDR serial numbers and your notification and server settings are removed. Channel names, frequencies and radio IDs are still there.
+- System and scanner status, including the device model, its temperature and, on a Raspberry Pi, low-voltage warnings.
+- Each SDR's model, status, gain and frequencies.
+- Each channel's frequency, mode, bandwidth and DMR settings, without its name.
+- Transcription settings and queue, and the result of the last update.
+- A database summary: its size, a health check, row counts and the number of channels in each mode.
+- Basic radio and transcription configuration.
+
+It doesn't contain the database, transcripts, recordings, encryption keys or your location. To download transcripts, see [Exporting transcripts](guide/transcription.md#exporting-transcripts).
+
+!!! warning "Older versions"
+    Support packages from older versions include a copy of the database, `openscanner_backup.db`. If yours has that file, don't post it publicly. Update OpenScanner and download a new one.
 
 ### RF Spectrum Debug
 
@@ -118,8 +131,8 @@ The spike in the middle of the display is a DC offset common to RTL-SDR hardware
 
 ## Reporting a problem
 
-Open an issue at [github.com/briannippert/OpenScanner/issues](https://github.com/briannippert/OpenScanner/issues) with:
+[Open an issue](https://github.com/briannippert/OpenScanner/issues/new/choose) and pick the form that fits. It asks for:
 
 - The **Software Version** and **Git Commit** from [Settings → Software Update](guide/settings.md#software-update).
 - What you expected and what happened.
-- A support package from **Settings → Diagnostics**.
+- A support package from **Settings → Diagnostics**, downloaded soon after the problem happens.

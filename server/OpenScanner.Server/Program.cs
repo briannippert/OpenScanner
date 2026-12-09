@@ -37,8 +37,8 @@ builder.Services.AddControllers(); // Added for Controllers
 
 // Setup Memory Logging
 var memoryLoggerProvider = new MemoryLoggerProvider();
+// Also registers it as the ILoggerProvider that SupportService gets. Registering it again would log everything twice.
 builder.Logging.AddProvider(memoryLoggerProvider);
-builder.Services.AddSingleton<ILoggerProvider>(memoryLoggerProvider);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IDatabase, Database>();

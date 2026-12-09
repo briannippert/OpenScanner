@@ -1,0 +1,73 @@
+name: Reception or decoding problem
+description: A channel is silent, garbled, cut off or never stops on a signal.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What do you hear or see?
+      description: Say whether it happens on every call, and whether another radio or scanner receives the same channel clearly.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Channel mode
+      options:
+        - P25 (Digital)
+        - DMR (Digital)
+        - NFM (Analog)
+        - More than one
+    validations:
+      required: true
+  - type: textarea
+    id: channel
+    attributes:
+      label: Channel settings
+      description: The frequency, plus the bandwidth for NFM, or the slot, color code and talkgroup for DMR. Say if the channel is encrypted, but **never post encryption keys**.
+      placeholder: 154.4300 MHz, narrow
+    validations:
+      required: true
+  - type: input
+    id: sdr
+    attributes:
+      label: SDR and antenna
+      description: The dongle model, how many you use, and the antenna.
+      placeholder: One RTL-SDR Blog v4, outdoor discone
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Software version
+      description: The Software Version and Git Commit from **Settings → Software Update**. If the install failed, the release you tried to install.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options:
+        - Raspberry Pi 5
+        - Raspberry Pi 4
+        - Other 64-bit ARM computer
+        - x86-64 computer
+        - Mac
+        - Other (say which below)
+    validations:
+      required: true
+  - type: textarea
+    id: samples
+    attributes:
+      label: Recording or spectrum screenshot
+      description: A downloaded recording (zip it if GitHub refuses the file), or a screenshot of **Settings → Diagnostics → RF Spectrum Debug** during a call. Only share recordings you're allowed to make public.
+  - type: textarea
+    id: support-package
+    attributes:
+      label: Support package
+      description: |
+        Click **Settings → Diagnostics → Download Support Package** soon after the problem happens, then drag the ZIP file here. It has logs, system details, and SDR and channel settings, but no transcripts, passwords or tokens, encryption keys, location or IP addresses. The logs do include channel names, frequencies and radio IDs.
+
+        **If the ZIP contains `openscanner_backup.db`, don't attach it.** Older versions included a copy of your database. Update OpenScanner and download it again.
+
+        Can't open OpenScanner? Paste the output of `journalctl -u openscanner -n 100 --no-pager` instead, or the installer's output. Issues are public, so remove anything private from it first.

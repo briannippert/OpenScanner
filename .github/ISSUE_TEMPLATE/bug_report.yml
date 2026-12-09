@@ -1,0 +1,72 @@
+name: Bug report
+description: Something is broken, such as the web page, installer, updates, recordings or transcription.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Install or update
+        - Scanning
+        - Live audio
+        - Recordings or history
+        - Transcription
+        - Fire tones or notifications
+        - AI server, map or daily report
+        - Web interface
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Software version
+      description: The Software Version and Git Commit from **Settings → Software Update**. If the install failed, the release you tried to install.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device
+      options:
+        - Raspberry Pi 5
+        - Raspberry Pi 4
+        - Other 64-bit ARM computer
+        - x86-64 computer
+        - Mac
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: For problems with the web page or live audio.
+      placeholder: Safari on iOS 26
+  - type: textarea
+    id: support-package
+    attributes:
+      label: Support package
+      description: |
+        Click **Settings → Diagnostics → Download Support Package** soon after the problem happens, then drag the ZIP file here. It has logs, system details, and SDR and channel settings, but no transcripts, passwords or tokens, encryption keys, location or IP addresses. The logs do include channel names, frequencies and radio IDs.
+
+        **If the ZIP contains `openscanner_backup.db`, don't attach it.** Older versions included a copy of your database. Update OpenScanner and download it again.
+
+        Can't open OpenScanner? Paste the output of `journalctl -u openscanner -n 100 --no-pager` instead, or the installer's output. Issues are public, so remove anything private from it first.
