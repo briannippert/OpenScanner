@@ -20,10 +20,10 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 | Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 
-The buttons on the right (collapsed into a menu on phones) open:
+The left navigation rail opens these views and tools. On phones, use the header's menu:
 
 - **Search commands** — the [command palette](#command-palette).
-- **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md), each in a new tab. Shown only when AI call analysis is on.
+- **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md) open in the pane beside the navigation rail. Select **Live Ops** to return to the dashboard. Shown only when AI call analysis is on.
 - **Statistics** — [totals, busiest channels and activity patterns](statistics.md).
 - **Fire Tone Outs** — manage [tone-out alerts](fire-tones.md).
 - **Radio Aliases** — name [radio IDs and talkgroups](aliases.md).

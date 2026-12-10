@@ -1,5 +1,5 @@
 /**
- * The daily report (/report, opened in a new tab): every AI-analysed incident of one day,
+ * The daily report (/report or the app's right pane): every AI-analysed incident of one day,
  * with its summary, the units involved and its follow-ups, plus the day's totals. Pick the
  * day with ?date=YYYY-MM-DD or the arrows. The original transmissions stay folded under each
  * incident until asked for.
@@ -292,13 +292,13 @@ function usePrinting() {
 const printTheme = createPrintTheme();
 
 /** The report, drawn in the light print theme while printing so a printout is dark text on white. */
-export default function ReportPage() {
+export default function ReportPage({ embedded = false }: { embedded?: boolean }) {
   const printing = usePrinting();
-  const content = <ReportContent />;
+  const content = <ReportContent embedded={embedded} />;
   return printing ? <ThemeProvider theme={printTheme}>{content}</ThemeProvider> : content;
 }
 
-function ReportContent() {
+function ReportContent({ embedded }: { embedded: boolean }) {
   const [day, setDay] = useState(dayFromUrl);
   // The calls loaded, tagged with their day so switching days shows the spinner, not the old day.
   const [loaded, setLoaded] = useState<{ key: string; calls: MapCall[] } | null>(null);
@@ -317,7 +317,10 @@ function ReportContent() {
       return 1;
     }
   }, []);
-  const audio = useAudioPipeline(volume);
+  const audio = useAudioPipeline(volume, { live: !embedded });
+  const stopAudio = audio.stop;
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
 
   const isToday = dayKey(day) === dayKey(new Date());
   const calls = loaded?.key === dayKey(day) ? loaded.calls : null;
@@ -384,8 +387,8 @@ function ReportContent() {
   const aiOff = caps && !(caps.supported && caps.enabled);
 
   return (
-    // The app's body never scrolls (the dashboard scrolls inside its panels), so the report is its own scroll area.
-    <Box data-testid="report-scroll" sx={{ height: '100dvh', overflowY: 'auto', bgcolor: 'background.default', color: 'text.primary', pb: audio.nowPlaying ? 10 : 4,
+    // The app's body never scrolls; the report scrolls within its content pane.
+    <Box data-testid="report-scroll" sx={{ height: embedded ? '100%' : '100dvh', minHeight: 0, width: '100%', overflowY: 'auto', bgcolor: 'background.default', color: 'text.primary', pb: audio.nowPlaying ? 10 : 4,
       // Printing uses the light print theme (see ReportPage); keep the colour coding on paper.
       '@media print': { '& .no-print': { display: 'none !important' }, pb: 0, height: 'auto', overflow: 'visible', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } }}>
       {/* Printing runs past one screen, so the body's fixed height and hidden overflow are lifted. */}

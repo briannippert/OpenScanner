@@ -14,6 +14,7 @@ import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import MenuOpenIcon from '@mui/icons-material/MenuOpen';
 import MenuIcon from '@mui/icons-material/Menu';
 import { accent, motion, status, surface, text, typography } from '../../theme/tokens';
+import type { AppView } from '../../hooks/useAppView';
 
 const MENU_EXPANDED_KEY = 'appMenuExpanded';
 
@@ -23,6 +24,8 @@ function initialExpanded() {
 }
 
 interface Props {
+  view: AppView;
+  onOpenLiveOps: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onOpenFireTones: () => void;
@@ -50,7 +53,7 @@ interface RailAction {
  * Desktop navigation rail with an optional labeled view.
  */
 const AppRail: React.FC<Props> = ({
-  isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
+  view, onOpenLiveOps, isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, onOpenMap, onOpenReport, alertCount = 0, updateAvailable = false,
 }) => {
   const [expanded, setExpanded] = useState(initialExpanded);
@@ -61,10 +64,10 @@ const AppRail: React.FC<Props> = ({
   };
 
   const topActions: RailAction[] = [
-    { label: 'Live Ops', icon: <DashboardIcon fontSize="small" />, active: true },
-    ...(onOpenMap ? [{ label: 'Call Map (new tab)', visibleLabel: 'Call Map', icon: <MapIcon fontSize="small" />, onClick: onOpenMap }] : []),
+    { label: 'Live Ops', icon: <DashboardIcon fontSize="small" />, onClick: onOpenLiveOps, active: view === 'live' },
+    ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon fontSize="small" />, onClick: onOpenMap, active: view === 'map' }] : []),
     { label: 'Statistics', icon: <InsightsIcon fontSize="small" />, onClick: onOpenStats },
-    ...(onOpenReport ? [{ label: 'Daily Report, experimental (new tab)', visibleLabel: 'Daily Report', icon: <SummarizeIcon fontSize="small" />, onClick: onOpenReport }] : []),
+    ...(onOpenReport ? [{ label: 'Daily Report, experimental', visibleLabel: 'Daily Report', icon: <SummarizeIcon fontSize="small" />, onClick: onOpenReport, active: view === 'report' }] : []),
     {
       label: 'Fire Tone Outs',
       icon: <NotificationsActiveIcon fontSize="small" />,

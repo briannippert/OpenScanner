@@ -81,6 +81,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onOpenSystemDebug={app.openSystemDebug}
           onOpenUpdate={app.openUpdate}
           onToggleFullscreen={app.toggleFullscreen}
+          onOpenLiveOps={app.openLiveOps}
           onOpenMap={app.mapAvailable ? app.openMap : undefined}
           onOpenReport={app.mapAvailable ? app.openReport : undefined}
         />

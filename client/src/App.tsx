@@ -1,3 +1,4 @@
+import { lazy, memo, Suspense, useEffect } from 'react';
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
 import AppRail from './components/app/AppRail';
@@ -13,24 +14,41 @@ import AppDialogs from './components/app/AppDialogs';
 import { useScannerApp } from './hooks/useScannerApp';
 import { useDashboardLayout } from './hooks/useDashboardLayout';
 import OpsDashboard from './components/ops/OpsDashboard';
+import type { AppView } from './hooks/useAppView';
+
+const MapPage = lazy(() => import('./pages/MapPage'));
+const ReportPage = lazy(() => import('./pages/ReportPage'));
+
+// Scanner telemetry updates often; the selected page only needs to render for its own data.
+const AuxiliaryPane = memo(function AuxiliaryPane({ view }: { view: Exclude<AppView, 'live'> }) {
+  return <Suspense fallback={null}>{view === 'map' ? <MapPage embedded /> : <ReportPage embedded />}</Suspense>;
+});
 
 function App() {
   const app = useScannerApp();
   const [layout] = useDashboardLayout();
   const {
     volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
-    scannerState, manualHold, mapAvailable, openMap, openReport, updateAvailable, resumeScan,
+    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, updateAvailable, resumeScan,
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
+  const stopAudio = audio.stop;
+
+  useEffect(() => {
+    stopAudio();
+    if (view === 'live') document.title = 'OpenScanner';
+  }, [view, stopAudio]);
 
   return (
       <Box sx={{
         display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw',
         bgcolor: 'background.default', overflow: 'hidden', position: 'relative',
+        '@media print': { height: 'auto', overflow: 'visible' },
       }}>
         <ConnectionOverlay isConnected={scanner.isConnected} hasConnected={scanner.hasConnected} reconnectAt={scanner.reconnectAt} />
 
+        <Box className="no-print" sx={{ '@media print': { display: 'none' } }}>
         <AppHeader
           isHardwareConnected={scannerState.isHardwareConnected}
           receiverName={connectedName(app.receiver, scannerState)}
@@ -52,10 +70,16 @@ function App() {
           onOpenPalette={dialog.palette.open}
           onOpenMap={mapAvailable ? openMap : undefined}
           onOpenReport={mapAvailable ? openReport : undefined}
+          view={view}
+          onOpenLiveOps={openLiveOps}
         />
+        </Box>
 
-        <Box sx={{ display: 'flex', flexGrow: 1, minHeight: 0, minWidth: 0 }}>
+        <Box sx={{ display: 'flex', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
+          <Box className="no-print" sx={{ display: { xs: 'none', sm: 'flex' }, '@media print': { display: 'none' } }}>
           <AppRail
+            view={view}
+            onOpenLiveOps={openLiveOps}
             isFullscreen={isFullscreen}
             onToggleFullscreen={toggleFullscreen}
             onOpenFireTones={dialog.fireTones.open}
@@ -67,9 +91,12 @@ function App() {
             alertCount={scanner.radioEvents.length}
             updateAvailable={updateAvailable}
           />
+          </Box>
 
-          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0 }}>
-            {layout === 'ops' ? (
+          <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
+            {view !== 'live' ? (
+              <AuxiliaryPane view={view} />
+            ) : layout === 'ops' ? (
             <Box sx={{ flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' } }}>
               <OpsDashboard app={app} />
             </Box>
@@ -131,7 +158,7 @@ function App() {
           </Box>
         </Box>
 
-        {audio.nowPlaying && (
+        {view === 'live' && audio.nowPlaying && (
           <NowPlayingBar
             nowPlaying={audio.nowPlaying}
             isPaused={audio.isPaused}

@@ -108,11 +108,11 @@ const GroupGlyph: React.FC<{ group: CallGroup; size?: number }> = ({ group, size
 };
 
 /**
- * Full-page incident map, opened in its own tab from the dashboard. Shows calls that the
+ * Incident map, shown inside the app or directly at /map. Shows calls that the
  * AI analysis located, live and historical, as markers and/or a heat map, filterable by
  * call type and service. Plays recordings in a mini player; there are no radio controls.
  */
-const MapPage: React.FC = () => {
+const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
 
@@ -151,7 +151,10 @@ const MapPage: React.FC = () => {
       return 1;
     }
   }, []);
-  const audio = useAudioPipeline(volume, { live: listenLive });
+  const audio = useAudioPipeline(volume, { live: !embedded && listenLive });
+  const stopAudio = audio.stop;
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
 
   useEffect(() => { document.title = 'Call Map · OpenScanner'; }, []);
   useEffect(() => {
@@ -432,7 +435,7 @@ const MapPage: React.FC = () => {
   );
 
   return (
-    <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default', color: 'text.primary' }}>
+    <Box sx={{ height: embedded ? '100%' : '100dvh', minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'background.default', color: 'text.primary' }}>
       {/* Top bar: filters only, no radio controls. */}
       <Box
         component="header"
@@ -456,7 +459,7 @@ const MapPage: React.FC = () => {
         {/* Phones: Live audio and the list button sit on the title row; the filters
             below scroll sideways in one row instead of wrapping into several. */}
         <Box sx={{ display: { xs: 'flex', md: 'none' }, gap: 1, alignItems: 'center' }}>
-          {liveAudioButton}
+          {!embedded && liveAudioButton}
           <IconButton onClick={() => setListOpen(true)} aria-label="Show call list"><ListIcon /></IconButton>
         </Box>
         <Box sx={scrollRow}>
@@ -539,7 +542,7 @@ const MapPage: React.FC = () => {
             <Typography variant="caption" color="text.secondary" noWrap>Follow new calls</Typography>
           </Stack>
         </Tooltip>
-        <Box sx={{ display: { xs: 'none', md: 'block' } }}>{liveAudioButton}</Box>
+        {!embedded && <Box sx={{ display: { xs: 'none', md: 'block' } }}>{liveAudioButton}</Box>}
         </Box>
       </Box>
 
