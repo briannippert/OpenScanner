@@ -88,7 +88,6 @@ function App() {
             onOpenAliases={dialog.aliases.open}
             onOpenMap={mapAvailable ? openMap : undefined}
             onOpenReport={mapAvailable ? openReport : undefined}
-            alertCount={scanner.radioEvents.length}
             updateAvailable={updateAvailable}
           />
           </Box>

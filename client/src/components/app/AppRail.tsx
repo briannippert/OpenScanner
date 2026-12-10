@@ -34,8 +34,6 @@ interface Props {
   onOpenAliases: () => void;
   onOpenMap?: () => void;
   onOpenReport?: () => void;
-  /** Number of active tone-out/emergency alerts, shown as a subtle dot on Fire Tone Outs. */
-  alertCount?: number;
   /** Highlights the Settings icon when an update is available. */
   updateAvailable?: boolean;
 }
@@ -54,7 +52,7 @@ interface RailAction {
  */
 const AppRail: React.FC<Props> = ({
   view, onOpenLiveOps, isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
-  onOpenAliases, onOpenMap, onOpenReport, alertCount = 0, updateAvailable = false,
+  onOpenAliases, onOpenMap, onOpenReport, updateAvailable = false,
 }) => {
   const [expanded, setExpanded] = useState(initialExpanded);
   const toggleExpanded = () => {
@@ -72,7 +70,6 @@ const AppRail: React.FC<Props> = ({
       label: 'Fire Tone Outs',
       icon: <NotificationsActiveIcon fontSize="small" />,
       onClick: onOpenFireTones,
-      badgeColor: alertCount > 0 ? status.warn : undefined,
     },
     { label: 'Radio Aliases', icon: <BadgeIcon fontSize="small" />, onClick: onOpenAliases },
   ];
