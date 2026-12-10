@@ -59,11 +59,11 @@ export const DeleteContext = createContext<RequestDelete | null>(null);
 export type DenseMode = false | 'line' | 'touch';
 export const DenseContext = createContext<DenseMode>(false);
 
-/** Dense row columns: time · channel · SRC→TG · transcript · duration (SRC→TG hides on a phone). */
+/** Dense row columns: time · channel · transcript (with inline SRC→TG) · duration. */
 export const DENSE_COLS = {
-    xs: '68px minmax(0, 110px) minmax(0, 1fr) 38px',
-    md: '84px minmax(0, 140px) minmax(0, 160px) minmax(0, 1fr) 44px',
-    xl: '84px minmax(0, 170px) minmax(0, 200px) minmax(0, 1fr) 46px',
+    xs: '68px minmax(0, 110px) minmax(0, 1fr) 44px',
+    md: '82px minmax(0, 148px) minmax(0, 1fr) 72px',
+    xl: '84px minmax(0, 168px) minmax(0, 1fr) 78px',
 };
 // Baseline alignment: a long transcript wraps onto more lines, and the time, channel and
 // duration stay level with its first line.

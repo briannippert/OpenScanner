@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useState } from 'react';
 import {
-  AppBar, Toolbar, Typography, Box, IconButton, Slider, Tooltip, Menu, MenuItem, ListItemIcon, ListItemText,
+  AppBar, Toolbar, Typography, Box, IconButton, Slider, Tooltip, Menu, MenuItem, ListItemIcon, ListItemText, ButtonBase,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
@@ -24,6 +25,7 @@ import MapIcon from '@mui/icons-material/Map';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
 import type { ScannerState } from '../../types';
+import { accent, surface, text, typography } from '../../theme/tokens';
 import StatusChip from '../common/StatusChip';
 
 type Gps = ScannerState['gps'];
@@ -56,7 +58,7 @@ interface Props {
   onOpenReport?: () => void;
 }
 
-const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+const MONO = typography.mono;
 const PRE_MUTE_KEY = 'scannerVolumeBeforeMute';
 const gpsMono = { fontFamily: MONO, color: 'text.primary' } as const;
 
@@ -91,10 +93,7 @@ const AppHeader: React.FC<Props> = ({
     onVolumeChange(previous > 0 && previous <= 1 ? previous : 1);
   };
 
-  // The toolbar actions, shared between the desktop icon row and the mobile menu.
-  // Kept to what is used day to day: Software Update and the diagnostic tools
-  // (System Debug, RF Spectrum Debug) are pages of Settings. The UPDATE chip below
-  // is the "there's something waiting" nudge and goes straight to that page.
+  // Mobile overflow menu retains every action so small viewports without AppRail stay complete.
   const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
   const actions = [
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
@@ -107,22 +106,80 @@ const AppHeader: React.FC<Props> = ({
     { label: isFullscreen ? 'Exit Fullscreen' : 'Fullscreen', icon: isFullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />, onClick: onToggleFullscreen },
   ];
 
+  const gpsTitle = gps
+    ? gps.fix < 2
+      ? `${gps.sats}${gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS · NO FIX`
+      : `${gps.sats}${gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS · ${gps.lat.toFixed(4)}, ${gps.lon.toFixed(4)} · ALT ${Math.round(gps.alt * 3.28084)}ft · ${Math.round(gps.speed * 2.23694)} mph`
+    : undefined;
+
   return (
     <AppBar position="static">
-      <Toolbar variant="dense">
+      <Toolbar variant="dense" sx={{ minHeight: 48, gap: { xs: 0.75, sm: 1.5 }, px: { xs: 1.25, sm: 2 } }}>
         <Typography
           variant="h6"
           component="div"
           sx={{
-            flexGrow: 1, color: 'primary.main', fontWeight: 900,
+            color: 'text.primary',
+            fontWeight: 800,
             fontFamily: MONO,
-            letterSpacing: { xs: 1, sm: 3 }, fontSize: { xs: '1.1rem', sm: '1.25rem' },
+            letterSpacing: { xs: 1, sm: 2.5 },
+            fontSize: { xs: '0.98rem', sm: '1.05rem' },
+            flexShrink: 0,
+            mr: { xs: 'auto', sm: 0 },
           }}
         >
-          OPENSCANNER
+          OPEN<Box component="span" sx={{ color: 'primary.main' }}>SCANNER</Box>
         </Typography>
 
-        <Box sx={{ mr: 2, display: { xs: 'none', sm: 'block' } }}>
+        {/* Desktop centered command search trigger */}
+        <Box sx={{ flexGrow: 1, display: { xs: 'none', sm: 'flex' }, justifyContent: 'center', minWidth: 0, px: 1 }}>
+          <ButtonBase
+            onClick={onOpenPalette}
+            aria-label={`Search commands (${paletteShortcut})`}
+            sx={{
+              width: '100%',
+              maxWidth: 400,
+              height: 30,
+              px: 1.25,
+              borderRadius: '8px',
+              bgcolor: surface.base,
+              border: `1px solid ${surface.border}`,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              color: text.disabled,
+              fontSize: '0.78rem',
+              justifyContent: 'flex-start',
+              transition: 'border-color 140ms ease, color 140ms ease',
+              '&:hover': { borderColor: surface.borderStrong, color: text.secondary },
+            }}
+          >
+            <SearchIcon sx={{ fontSize: 15, flexShrink: 0 }} />
+            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Search transcripts, channels, or commands…
+            </Box>
+            <Box
+              component="kbd"
+              sx={{
+                ml: 'auto',
+                fontFamily: MONO,
+                fontSize: '0.62rem',
+                fontWeight: 600,
+                color: text.secondary,
+                bgcolor: surface.raised,
+                border: `1px solid ${surface.borderStrong}`,
+                px: 0.75,
+                py: '1px',
+                borderRadius: '4px',
+                flexShrink: 0,
+              }}
+            >
+              {paletteShortcut}
+            </Box>
+          </ButtonBase>
+        </Box>
+
+        <Box sx={{ display: { xs: 'none', sm: 'block' }, flexShrink: 0 }}>
           <Tooltip title={isHardwareConnected ? `${deviceName || 'RTL-SDR Device'} (${devicePort || 'USB'})` : 'No Device Detected'}>
             <span>
               <StatusChip
@@ -135,55 +192,59 @@ const AppHeader: React.FC<Props> = ({
           </Tooltip>
         </Box>
 
+        {gps && (
+          <Tooltip title={gpsTitle}>
+            <Box sx={{
+              display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1.25, px: 1.25, py: 0.45,
+              bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
+              flexShrink: 0,
+            }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SatelliteAltIcon sx={{ fontSize: 14, color: (gps.satsVisible || 0) > 0 ? 'primary.main' : 'text.disabled' }} />
+                <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem', color: text.secondary }}>
+                  {gps.sats}{gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS
+                </Typography>
+              </Box>
+              {gps.fix < 2 ? (
+                <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 700, fontSize: 10 }}>NO FIX</Typography>
+              ) : (
+                <>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4 }}>
+                    <LocationOnIcon sx={{ fontSize: 14, color: 'primary.main' }} />
+                    <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem' }}>{gps.lat.toFixed(4)}, {gps.lon.toFixed(4)}</Typography>
+                  </Box>
+                  <Box sx={{ display: { xs: 'none', xl: 'flex' }, alignItems: 'center', gap: 0.4 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>ALT</Typography>
+                    <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem' }}>{Math.round(gps.alt * 3.28084)}ft</Typography>
+                  </Box>
+                  <Box sx={{ display: { xs: 'none', xl: 'flex' }, alignItems: 'center', gap: 0.4 }}>
+                    <SpeedIcon sx={{ fontSize: 14, color: 'primary.main' }} />
+                    <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem' }}>{Math.round(gps.speed * 2.23694)} mph</Typography>
+                  </Box>
+                </>
+              )}
+            </Box>
+          </Tooltip>
+        )}
+
         {/* Clock / GPS time */}
         <Box sx={{
-          mr: { xs: 1, sm: 3 }, px: { xs: 1, sm: 2 }, py: 0.5, display: 'flex', alignItems: 'center', gap: 1,
+          px: { xs: 1, sm: 1.25 }, py: 0.45, display: 'flex', alignItems: 'center', gap: 0.75,
           bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
+          flexShrink: 0,
         }}>
           {hasFix
-            ? <SatelliteAltIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-            : <AccessTimeIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
-          <Typography variant="caption" sx={{ ...gpsMono, color: 'primary.main', fontWeight: 700, fontSize: { xs: 12, sm: 14 } }}>
+            ? <SatelliteAltIcon sx={{ fontSize: 14, color: 'primary.main' }} />
+            : <AccessTimeIcon sx={{ fontSize: 14, color: 'text.secondary' }} />}
+          <Typography variant="caption" sx={{ ...gpsMono, color: text.primary, fontWeight: 700, fontSize: { xs: 11.5, sm: 12.5 } }}>
             {hasFix
               ? new Date(gps!.time).toLocaleTimeString([], { hour12: false })
               : <Clock />}
           </Typography>
         </Box>
 
-        {gps && (
-          <Box sx={{
-            display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 2, mr: 3, px: 2, py: 0.5,
-            bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
-          }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <SatelliteAltIcon sx={{ fontSize: 16, color: (gps.satsVisible || 0) > 0 ? 'primary.main' : 'text.disabled' }} />
-              <Typography variant="caption" sx={gpsMono}>
-                {gps.sats}{gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS
-              </Typography>
-            </Box>
-            {gps.fix < 2 ? (
-              <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 700, fontSize: 10 }}>NO FIX</Typography>
-            ) : (
-              <>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <LocationOnIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-                  <Typography variant="caption" sx={gpsMono}>{gps.lat.toFixed(4)}, {gps.lon.toFixed(4)}</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>ALT</Typography>
-                  <Typography variant="caption" sx={gpsMono}>{Math.round(gps.alt * 3.28084)}ft</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <SpeedIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-                  <Typography variant="caption" sx={gpsMono}>{Math.round(gps.speed * 2.23694)} mph</Typography>
-                </Box>
-              </>
-            )}
-          </Box>
-        )}
-
         {manualHold && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
             <StatusChip label="HOLD" tone="warn" variant="filled" icon={<PauseIcon />} sx={{ display: { xs: 'none', sm: 'flex' } }} />
             <StatusChip label="RESUME" tone="live" variant="filled" icon={<PlayArrowIcon />} onClick={onResume} />
           </Box>
@@ -191,13 +252,13 @@ const AppHeader: React.FC<Props> = ({
 
         {updateAvailable && (
           <Tooltip title="A new version is available — click to update">
-            <Box sx={{ mr: { xs: 1, sm: 2 } }}>
+            <Box sx={{ flexShrink: 0 }}>
               <StatusChip label="UPDATE" tone="warn" variant="filled" icon={<SystemUpdateIcon />} onClick={onOpenUpdate} />
             </Box>
           </Tooltip>
         )}
 
-        <Box sx={{ ml: 2, display: 'flex', alignItems: 'center', gap: 1, width: { xs: 96, sm: 132, md: 162 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: { xs: 90, sm: 118, md: 136 }, flexShrink: 0 }}>
           <Tooltip title={muted ? 'Unmute' : 'Mute'}>
             <IconButton
               size="small"
@@ -206,7 +267,7 @@ const AppHeader: React.FC<Props> = ({
               aria-pressed={muted}
               sx={{ color: muted ? 'warning.main' : 'text.secondary', flexShrink: 0 }}
             >
-              {muted ? <VolumeOffIcon sx={{ fontSize: 20 }} /> : <VolumeUpIcon sx={{ fontSize: 20 }} />}
+              {muted ? <VolumeOffIcon sx={{ fontSize: 19 }} /> : <VolumeUpIcon sx={{ fontSize: 19 }} />}
             </IconButton>
           </Tooltip>
           <Slider
@@ -218,37 +279,20 @@ const AppHeader: React.FC<Props> = ({
             onChange={(_, value) => onVolumeChange(value as number)}
             aria-label="Volume"
             sx={{
-              color: 'primary.main',
-              '& .MuiSlider-thumb': { width: 12, height: 12 },
+              color: accent.main,
+              '& .MuiSlider-thumb': {
+                width: 11,
+                height: 11,
+                bgcolor: '#fff',
+                border: `2px solid ${accent.main}`,
+                '&:hover, &.Mui-focusVisible': { boxShadow: `0 0 0 6px ${alpha(accent.main, 0.2)}` },
+              },
               '& .MuiSlider-rail': { opacity: 0.3 },
             }}
           />
         </Box>
 
-        {/* Desktop: action icons grouped into a single toolbar pill */}
-        <Box
-          sx={{
-            display: { xs: 'none', sm: 'flex' },
-            alignItems: 'center',
-            gap: 0.25,
-            ml: 2,
-            px: 0.5,
-            bgcolor: 'surface.base',
-            border: '1px solid',
-            borderColor: 'surface.border',
-            borderRadius: 999,
-          }}
-        >
-          {actions.map((a) => (
-            <Tooltip title={a.label} key={a.label}>
-              <IconButton color="inherit" size="small" onClick={a.onClick} aria-label={a.label}>
-                {a.icon}
-              </IconButton>
-            </Tooltip>
-          ))}
-        </Box>
-
-        {/* Mobile: overflow menu so these actions remain reachable */}
+        {/* Mobile: overflow menu so these actions remain reachable without the desktop rail */}
         <Box sx={{ display: { xs: 'flex', sm: 'none' } }}>
           <IconButton color="inherit" aria-label="More actions" onClick={(e) => setMenuAnchor(e.currentTarget)}>
             <MoreVertIcon />

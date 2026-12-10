@@ -7,13 +7,31 @@ import type { ActivityBucket } from '../../lib/activityGrid';
 import { apiJson } from '../common/apiBase';
 
 /** Categorical colors for a channel's stripe. */
-const PALETTE = ['#3bc9ff', '#ff7a59', '#ffb638', '#c084fc', '#39ff88', '#f472b6', '#94a3b8', '#facc15', '#2dd4bf', '#fb7185'];
+const PALETTE = ['#38BDF8', '#F97316', '#F59E0B', '#A78BFA', '#2EE58B', '#F472B6', '#94A3B8', '#FACC15', '#2DD4BF', '#FB7185'];
 
 /** A stable color per channel name, so a channel looks the same in every panel. */
 export function channelColor(alphaTag: string): string {
   let h = 0;
   for (let i = 0; i < alphaTag.length; i++) h = (h * 31 + alphaTag.charCodeAt(i)) >>> 0;
   return PALETTE[h % PALETTE.length];
+}
+
+export type ChannelService = 'pd' | 'fire' | 'ems' | 'ops';
+
+export const SERVICE_COLOR: Record<ChannelService, string> = {
+  pd: '#60A5FA',
+  fire: '#EF4444',
+  ems: '#2DD4BF',
+  ops: '#F59E0B',
+};
+
+/** Infers a channel's public-safety service bucket from its tags/description for filtering and accents. */
+export function channelService(ch: Pick<Channel, 'alphaTag' | 'description' | 'type' | 'tag'>): ChannelService {
+  const hay = `${ch.alphaTag} ${ch.description} ${ch.type} ${ch.tag}`.toLowerCase();
+  if (/\b(ems|medic|ambulance|rescue|hospital|paramedic)\b/.test(hay)) return 'ems';
+  if (/\b(fire|fd|fireground|tac|engine|ladder|squad)\b/.test(hay)) return 'fire';
+  if (/\b(pd|police|sheriff|law|trooper|patrol|mutual|swat|dispatch)\b/.test(hay)) return 'pd';
+  return 'ops';
 }
 
 const parse = (iso: string) => new Date(iso.endsWith('Z') || /[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);

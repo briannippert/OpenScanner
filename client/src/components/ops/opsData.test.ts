@@ -15,7 +15,7 @@ const call = (frequency: number, timestamp: string): CallLog => ({
 describe('channelColor', () => {
   it('is stable for a name and drawn from the palette', () => {
     expect(channelColor('Fire Dispatch')).toBe(channelColor('Fire Dispatch'));
-    expect(channelColor('Fire Dispatch')).toMatch(/^#[0-9a-f]{6}$/);
+    expect(channelColor('Fire Dispatch')).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
   it('can reach every color in the palette', () => {

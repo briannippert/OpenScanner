@@ -2,7 +2,8 @@
  * Ops layout: what the scanner is doing right now, compact. `strip` is one wide band for the
  * center column; `card` stacks the same content for a narrow screen.
  */
-import { Box, Button, Typography } from '@mui/material';
+import { useEffect, useRef } from 'react';
+import { Box, Button, ButtonBase, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import SkipNext from '@mui/icons-material/SkipNext';
 import PanTool from '@mui/icons-material/PanTool';
@@ -14,6 +15,7 @@ import { Led, ModeChip } from './OpsParts';
 
 interface Props {
   state: ScannerState;
+  analyser?: AnalyserNode;
   manualHold?: number;
   channelCount: number;
   nameFor?: NameFor;
@@ -21,6 +23,8 @@ interface Props {
   onSkip: (frequency?: number) => void;
   /** Hold the displayed channel, or resume scanning while something is held. */
   onHold: (channel?: Channel) => void;
+  /** Focus/hold one of the secondary parallel-live channels. */
+  onFocusChannel?: (channel: Channel) => void;
   variant: 'strip' | 'card';
 }
 
@@ -34,7 +38,69 @@ const Badge = ({ label, color, solid }: { label: string; color: string; solid?: 
   }}>{label}</Box>
 );
 
-export default function NowReceiving({ state, manualHold, channelCount, nameFor, onSkip, onHold, variant }: Props) {
+const BAR_COUNT = 12;
+
+/** Lightweight real-time 12-band audio level bars driven by the Web Audio AnalyserNode. */
+const MiniAudioBars = ({ analyser, active, color }: { analyser?: AnalyserNode; active: boolean; color: string }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const barW = 3;
+    const gap = (w - BAR_COUNT * barW) / (BAR_COUNT - 1);
+
+    const drawStatic = (levels: number[]) => {
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < BAR_COUNT; i++) {
+        const bh = Math.max(3, levels[i] * h);
+        const x = i * (barW + gap);
+        ctx.fillStyle = active ? color : surface.borderStrong;
+        ctx.globalAlpha = active ? 0.85 : 0.45;
+        ctx.fillRect(x, h - bh, barW, bh);
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    if (!analyser || !active) {
+      drawStatic(active ? [0.35, 0.65, 0.9, 0.7, 0.5, 0.85, 0.45, 0.6, 0.35, 0.7, 0.45, 0.25] : Array(BAR_COUNT).fill(0.12));
+      return;
+    }
+
+    let raf = 0;
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const step = Math.max(1, Math.floor((data.length / 2) / BAR_COUNT));
+
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      const levels: number[] = [];
+      let energy = 0;
+      for (let i = 0; i < BAR_COUNT; i++) {
+        const v = data[i * step] / 255;
+        energy += v;
+        levels.push(v);
+      }
+      // Show subtle baseline activity if receiving before audio unlocks.
+      drawStatic(energy > 0.02 ? levels : [0.3, 0.55, 0.8, 0.65, 0.45, 0.75, 0.4, 0.55, 0.35, 0.6, 0.4, 0.25]);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [analyser, active, color]);
+
+  return (
+    <Box aria-hidden sx={{ display: 'flex', alignItems: 'center', pl: 1.5, borderLeft: `1px solid ${surface.border}`, flexShrink: 0 }}>
+      <canvas ref={canvasRef} width={58} height={28} style={{ display: 'block' }} />
+    </Box>
+  );
+};
+
+export default function NowReceiving({ state, analyser, manualHold, channelCount, nameFor, onSkip, onHold, onFocusChannel, variant }: Props) {
   const active = state.parallelChannels?.filter(p => p.isActive) ?? [];
   const primary = active[0];
   const receiving = state.status === 'RECEIVING' || state.status === 'MONITORING' || active.length > 0;
@@ -70,7 +136,7 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
   const meta = (
     <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap', fontFamily: MONO, fontSize: '0.72rem', color: text.secondary, minWidth: 0 }}>
       {ch ? <>
-        <span style={{ color: accent.main }}>{ch.frequency.toFixed(4)}</span>
+        <span style={{ color: accent.main, fontWeight: 600 }}>{ch.frequency.toFixed(4)}</span>
         <ModeChip mode={ch.mode} />
         {receiving && who}
         {receiving && !primary && state.currentSignalDb != null && <span>{state.currentSignalDb.toFixed(1)} dB</span>}
@@ -80,20 +146,20 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
 
   const ring = (
     <Box aria-hidden style={{ background: `conic-gradient(${statusColor} ${(signal * 3.6).toFixed(0)}deg, ${alpha('#fff', 0.08)} 0)` }}
-      sx={{ width: 46, height: 46, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
-      <Box sx={{ width: 38, height: 38, borderRadius: '50%', bgcolor: surface.surface, display: 'grid', placeItems: 'center' }}>
-        <Typography sx={{ fontFamily: MONO, fontSize: '0.7rem', fontWeight: 700, color: receiving ? statusColor : text.disabled }}>
+      sx={{ width: 48, height: 48, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
+      <Box sx={{ width: 39, height: 39, borderRadius: '50%', bgcolor: '#101720', display: 'grid', placeItems: 'center' }}>
+        <Typography sx={{ fontFamily: MONO, fontSize: '0.72rem', fontWeight: 700, color: receiving ? statusColor : text.disabled }}>
           {receiving ? `${Math.round(signal)}%` : '—'}
         </Typography>
       </Box>
     </Box>
   );
 
-  const btn = { fontSize: '0.68rem', py: 0.2, px: 1, minWidth: 0, borderColor: surface.borderStrong, whiteSpace: 'nowrap' } as const;
+  const btn = { fontSize: '0.7rem', py: 0.3, px: 1.15, minWidth: 0, borderColor: surface.borderStrong, bgcolor: surface.raised, whiteSpace: 'nowrap' } as const;
   const buttons = (
     <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 0 }}>
       <Button size="small" variant={held ? 'contained' : 'outlined'} color={held ? 'warning' : 'inherit'} onClick={() => onHold(ch)} disabled={!held && !ch}
-        startIcon={<PanTool sx={{ fontSize: '14px !important' }} />} sx={btn}>
+        startIcon={<PanTool sx={{ fontSize: '14px !important' }} />} sx={held ? { ...btn, bgcolor: undefined } : btn}>
         {held ? 'Resume' : 'Hold'}
       </Button>
       <Button size="small" variant="outlined" color="inherit" onClick={() => onSkip(ch?.frequency)} disabled={!receiving}
@@ -105,13 +171,16 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
 
   return (
     <Box data-testid="now-receiving" sx={{
-      bgcolor: surface.surface, borderRadius: '10px', p: 1.25,
-      border: `1px solid ${receiving || held ? alpha(statusColor, 0.55) : surface.border}`,
-      boxShadow: receiving ? `0 0 18px ${alpha(statusColor, 0.08)}` : 'none',
-      display: 'flex', flexDirection: card ? 'column' : 'row', gap: card ? 1 : 2, alignItems: card ? 'stretch' : 'center',
+      background: receiving || held
+        ? `linear-gradient(135deg, #121A24 0%, #101720 60%, ${alpha(statusColor, 0.08)} 100%)`
+        : surface.surface,
+      borderRadius: '11px', p: 1.35,
+      border: `1px solid ${receiving || held ? alpha(statusColor, 0.5) : surface.border}`,
+      boxShadow: receiving ? `0 0 24px ${alpha(statusColor, 0.09)}` : 'none',
+      display: 'flex', flexDirection: card ? 'column' : 'row', gap: card ? 1 : 1.75, alignItems: card ? 'stretch' : 'center',
       transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
     }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: card ? undefined : '0 1 auto' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, flex: card ? undefined : '0 1 auto' }}>
         {ring}
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
@@ -122,7 +191,7 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
             {tone && tone !== 'EMRG' && tone !== 'ANALOG' && <Badge label={tone} color={status.info} />}
             {state.lastDetectedTone && <Badge label={`ALERT · ${state.lastDetectedTone}`} color={status.warn} />}
           </Box>
-          <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.3rem', color: receiving ? text.primary : text.secondary, lineHeight: 1.2 }} noWrap>
+          <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
             {ch?.alphaTag || (ch ? `${ch.frequency.toFixed(4)} MHz` : state.status === 'IDLE' ? 'Idle' : 'Scanning…')}
           </Typography>
           {!card && meta}
@@ -130,21 +199,41 @@ export default function NowReceiving({ state, manualHold, channelCount, nameFor,
       </Box>
       {card && meta}
 
+      {!card && receiving && <MiniAudioBars analyser={analyser} active={receiving} color={statusColor} />}
+
       {receiving && state.lastTranscription ? (
         <Typography title={state.lastTranscription} sx={{
-          flex: card ? undefined : 1, minWidth: card ? 0 : 200, fontStyle: 'italic', fontSize: '0.85rem', color: alpha(accent.bright, 0.9),
-          borderLeft: card ? 'none' : `1px solid ${surface.border}`, pl: card ? 0 : 2,
+          flex: card ? undefined : 1, minWidth: card ? 0 : 180, fontStyle: 'italic', fontSize: '0.84rem', color: '#D1FAE5',
+          borderLeft: card ? 'none' : `1px solid ${surface.border}`, pl: card ? 0 : 1.75,
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
         }}>
           “{state.lastTranscription}”
         </Typography>
       ) : !card && <Box flex={1} />}
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, justifyContent: 'space-between' }}>
+      <Box sx={{ display: 'flex', flexDirection: card ? 'row' : 'column', alignItems: card ? 'center' : 'flex-end', gap: 0.75, flexShrink: 0, justifyContent: 'space-between' }}>
         {others.length > 0 && (
-          <Typography sx={{ fontSize: '0.68rem', color: text.secondary, display: card ? 'block' : { xs: 'none', xl: 'block' } }} noWrap>
-            Also live: <b style={{ color: accent.main }}>{others.map(o => o.channel.alphaTag || o.channel.frequency).join(', ')}</b>
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap', displayPrint: 'none' }}>
+            {others.slice(0, 2).map(o => (
+              <ButtonBase
+                key={o.channel.frequency}
+                onClick={() => (onFocusChannel ? onFocusChannel(o.channel) : onHold(o.channel))}
+                sx={{
+                  fontSize: '0.68rem',
+                  color: text.secondary,
+                  bgcolor: alpha(accent.main, 0.08),
+                  border: `1px solid ${alpha(accent.main, 0.28)}`,
+                  px: 1,
+                  py: 0.2,
+                  borderRadius: '99px',
+                  whiteSpace: 'nowrap',
+                  '&:hover': { bgcolor: alpha(accent.main, 0.16), color: text.primary },
+                }}
+              >
+                Also live: <Box component="b" sx={{ color: accent.main, ml: 0.5 }}>{o.channel.alphaTag || o.channel.frequency.toFixed(4)}</Box>
+              </ButtonBase>
+            ))}
+          </Box>
         )}
         {buttons}
       </Box>

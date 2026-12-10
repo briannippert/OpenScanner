@@ -1,5 +1,6 @@
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
+import AppRail from './components/app/AppRail';
 import { connectedName } from './lib/receivers';
 import ScannerDisplay from './components/scanner/ScannerDisplay';
 import ChannelGrid from './components/channels/ChannelGrid';
@@ -53,63 +54,82 @@ function App() {
           onOpenReport={mapAvailable ? openReport : undefined}
         />
 
-        {layout === 'ops' ? (
-        <Box sx={{ flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' } }}>
-          <OpsDashboard app={app} />
-        </Box>
-        ) : (
-        <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 2 }, height: '100%', overflowY: { xs: 'auto', md: 'hidden' } }}>
-          <Grid container spacing={2} sx={{ height: { xs: 'auto', md: '100%' } }}>
-            {/* Left: scanner hero + channel grid */}
-            <Grid size={{ xs: 12, md: 4, lg: 3 }} sx={{ display: 'flex', flexDirection: 'column', height: { xs: 'auto', md: '100%' }, overflow: { xs: 'visible', md: 'hidden' } }}>
-              <Box sx={{ mb: 2 }}>
-                <ScannerDisplay
-                  state={scannerState}
-                  analyser={audio.audioAnalyser}
-                  channels={scanner.channels}
-                  onScan={scanner.handleSkip}
-                  nameFor={scanner.nameFor}
-                />
-              </Box>
-              <ZonePicker receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
-              <ChannelGrid
-                channels={scanner.channels}
-                manualHold={manualHold}
-                loaded={scanner.channelsLoaded}
-                onEdit={dialog.channels.open}
-                onToggleAvoid={handleToggleAvoid}
-                onHold={handleHold}
-                monitoring={app.monitoring}
-                onMonitor={app.toggleMonitor}
-              />
-            </Grid>
+        <Box sx={{ display: 'flex', flexGrow: 1, minHeight: 0, minWidth: 0 }}>
+          <AppRail
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onOpenFireTones={dialog.fireTones.open}
+            onOpenSettings={dialog.settings.open}
+            onOpenStats={dialog.stats.open}
+            onOpenAliases={dialog.aliases.open}
+            onOpenMap={mapAvailable ? openMap : undefined}
+            onOpenReport={mapAvailable ? openReport : undefined}
+            alertCount={scanner.radioEvents.length}
+            updateAvailable={updateAvailable}
+          />
 
-            {/* Right: events + transmission log */}
-            <Grid size={{ xs: 12, md: 8, lg: 9 }} sx={{ height: { xs: 500, md: '100%' }, overflow: 'hidden' }}>
-              <Paper sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>
-                {scanner.fireTones.length > 0 && (
-                  <EventLog
-                    events={scanner.radioEvents}
-                    transcriptions={eventTranscriptions}
-                    onClear={scanner.clearEvents}
-                    onEventClick={handleEventClick}
+          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0 }}>
+            {layout === 'ops' ? (
+            <Box sx={{ flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' } }}>
+              <OpsDashboard app={app} />
+            </Box>
+            ) : (
+            <Box sx={{ flexGrow: 1, p: { xs: 1, sm: 2 }, height: '100%', overflowY: { xs: 'auto', md: 'hidden' } }}>
+              <Grid container spacing={2} sx={{ height: { xs: 'auto', md: '100%' } }}>
+                {/* Left: scanner hero + channel grid */}
+                <Grid size={{ xs: 12, md: 4, lg: 3 }} sx={{ display: 'flex', flexDirection: 'column', height: { xs: 'auto', md: '100%' }, overflow: { xs: 'visible', md: 'hidden' } }}>
+                  <Box sx={{ mb: 2 }}>
+                    <ScannerDisplay
+                      state={scannerState}
+                      analyser={audio.audioAnalyser}
+                      channels={scanner.channels}
+                      onScan={scanner.handleSkip}
+                      nameFor={scanner.nameFor}
+                    />
+                  </Box>
+                  <ZonePicker receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
+                  <ChannelGrid
+                    channels={scanner.channels}
+                    manualHold={manualHold}
+                    loaded={scanner.channelsLoaded}
+                    onEdit={dialog.channels.open}
+                    onToggleAvoid={handleToggleAvoid}
+                    onHold={handleHold}
+                    monitoring={app.monitoring}
+                    onMonitor={app.toggleMonitor}
                   />
-                )}
-                <TransmissionLog
-                  liveLogs={scanner.callLog}
-                  playingId={audio.playingId}
-                  onPlay={audio.playRawAudio}
-                  onDelete={scanner.deleteEntry}
-                  highlight={highlightLog}
-                  loaded={scanner.logLoaded}
-                  toneOutIds={toneOutIds}
-                  nameFor={scanner.nameFor}
-                />
-              </Paper>
-            </Grid>
-          </Grid>
+                </Grid>
+
+                {/* Right: events + transmission log */}
+                <Grid size={{ xs: 12, md: 8, lg: 9 }} sx={{ height: { xs: 500, md: '100%' }, overflow: 'hidden' }}>
+                  <Paper sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>
+                    {scanner.fireTones.length > 0 && (
+                      <EventLog
+                        events={scanner.radioEvents}
+                        transcriptions={eventTranscriptions}
+                        onClear={scanner.clearEvents}
+                        onEventClick={handleEventClick}
+                      />
+                    )}
+                    <TransmissionLog
+                      liveLogs={scanner.callLog}
+                      playingId={audio.playingId}
+                      onPlay={audio.playRawAudio}
+                      onDelete={scanner.deleteEntry}
+                      highlight={highlightLog}
+                      loaded={scanner.logLoaded}
+                      toneOutIds={toneOutIds}
+                      nameFor={scanner.nameFor}
+                      aiEnabled={mapAvailable}
+                      incidentSummaries={scanner.incidentSummaries}
+                    />
+                  </Paper>
+                </Grid>
+              </Grid>
+            </Box>
+            )}
+          </Box>
         </Box>
-        )}
 
         {audio.nowPlaying && (
           <NowPlayingBar

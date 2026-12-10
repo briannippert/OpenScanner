@@ -7,44 +7,44 @@
  * theme could be layered on later without touching component code.
  */
 
-/** Dark neutral elevation ramp — very dark, faint cool tint. */
+/** Dark neutral elevation ramp — obsidian slate for Option A dispatch console. */
 export const surface = {
   /** App background, behind everything. */
-  base: '#08090b',
+  base: '#0B0E14',
   /** Default panel/card background. */
-  surface: '#111317',
+  surface: '#121721',
   /** Raised surfaces (headers, hovered rows, popovers). */
-  raised: '#181b21',
+  raised: '#181F2C',
   /** Highest elevation (menus, active/selected). */
-  overlay: '#20242c',
+  overlay: '#1E2738',
   /** Hairline dividers and card borders. */
-  border: '#282d36',
+  border: '#1F2937',
   /** Slightly brighter border for hover/focus affordance. */
-  borderStrong: '#3a414d',
+  borderStrong: '#2E3B4E',
 } as const;
 
-/** Signal green — the scanner identity, used for "live / active". */
+/** Signal green — surgical emerald reserved for live RF/audio. */
 export const accent = {
-  main: '#39ff88',
-  bright: '#5bffa0',
-  dim: '#1f9d5a',
-  /** Translucent green for glows / selected backgrounds. */
-  glow: 'rgba(57, 255, 136, 0.14)',
+  main: '#2EE58B',
+  bright: '#5EFFAF',
+  dim: '#1CA965',
+  /** Translucent emerald for glows / selected backgrounds. */
+  glow: 'rgba(46, 229, 139, 0.14)',
 } as const;
 
-/** Semantic status colors — replace the scattered one-off hexes. */
+/** Semantic status colors. */
 export const status = {
-  info: '#3bc9ff', // cyan
-  warn: '#ffb638', // amber
-  error: '#ff5d5d',
+  info: '#38BDF8', // cyan
+  warn: '#F59E0B', // amber
+  error: '#EF4444', // crimson
   success: accent.main,
-  muted: '#6b7280',
+  muted: '#64748B',
 } as const;
 
 export const text = {
-  primary: '#e7ecf2',
-  secondary: '#9aa4b2',
-  disabled: '#5c6673',
+  primary: '#EDF2F7',
+  secondary: '#94A3B8',
+  disabled: '#64748B',
   /** On top of the accent color (green buttons etc.). */
   onAccent: '#04120a',
 } as const;
@@ -57,8 +57,8 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 6,
-  md: 9,
+  sm: 7,
+  md: 10,
   lg: 14,
   pill: 999,
 } as const;

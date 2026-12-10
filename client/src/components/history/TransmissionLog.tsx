@@ -6,10 +6,11 @@ import {
 import { alpha } from '@mui/material/styles';
 import {
     Folder, Search, Star, StarBorder, History as HistoryIcon,
-    Link as LinkIcon, SearchOff, Inbox, Campaign, Close, ReportProblem,
+    Link as LinkIcon, SearchOff, Inbox, Campaign, Close, ReportProblem, Layers,
 } from '@mui/icons-material';
-import type { CallLog } from '../../types';
+import type { CallLog, IncidentSummary, MapCall } from '../../types';
 import { type NameFor } from '../../lib/aliasLabels';
+import { apiJson } from '../common/apiBase';
 import EmptyState from '../common/EmptyState';
 import PanelSkeleton from '../common/PanelSkeleton';
 import SegmentedControl from '../common/SegmentedControl';
@@ -18,10 +19,14 @@ import { transmissionQuery, useTransmissionPages, type PageStatus } from '../../
 import {
     AliasContext, DeleteContext, DenseContext, type DenseMode, HIGHLIGHT, HighlightContext,
     type HighlightRequest, type LogFilter, type LogNodeProps, type LogTab, type RequestDelete, denseGrid,
-    filterParams, formatLogTime, matchesFilter, monoFont, rowBorder, showFromMd,
+    filterParams, formatLogTime, matchesFilter, monoFont, rowBorder,
 } from './logShared';
+import { groupCallLogs } from './logGrouping';
+import IncidentGroupCard from './IncidentGroupCard';
 import LogItem from './LogItem';
 import { YearNode } from './HistoryTree';
+
+const GROUP_BY_INCIDENT_KEY = 'openscanner.groupByIncident';
 
 interface Props {
     liveLogs: CallLog[];
@@ -37,9 +42,16 @@ interface Props {
     nameFor?: NameFor;
     /** One line per recording and a one-row toolbar (the Ops layout). */
     dense?: boolean;
+    /** Shows the AI-powered "Group by incident" toggle when AI mode is active. */
+    aiEnabled?: boolean;
+    /** Live INCIDENT_SUMMARY updates keyed by incidentId. */
+    incidentSummaries?: ReadonlyMap<string, IncidentSummary>;
 }
 
-const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false }) => {
+const TransmissionLog: React.FC<Props> = ({
+    liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false,
+    aiEnabled = false, incidentSummaries,
+}) => {
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
     // reports hover, but a tap there could hit the hidden row buttons).
     const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
@@ -51,6 +63,44 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
     const [filter, setFilter] = useState<LogFilter>('all');
     const [powerDmsDept, setPowerDmsDept] = useState<string | null>(null);
     const [linkedLog, setLinkedLog] = useState<CallLog | null>(null);
+    const [groupByIncident, setGroupByIncident] = useState<boolean>(() => {
+        try { return localStorage.getItem(GROUP_BY_INCIDENT_KEY) === 'true'; } catch { return false; }
+    });
+    const [fetchedSummaries, setFetchedSummaries] = useState<Map<string, IncidentSummary>>(() => new Map());
+
+    const toggleGroupByIncident = useCallback(() => {
+        setGroupByIncident(prev => {
+            const next = !prev;
+            try { localStorage.setItem(GROUP_BY_INCIDENT_KEY, String(next)); } catch { /* storage unavailable */ }
+            return next;
+        });
+    }, []);
+
+    const groupingActive = aiEnabled && groupByIncident;
+
+    // Fetch existing multi-call incident summaries when grouping is active so cards show AI headlines immediately.
+    useEffect(() => {
+        if (!groupingActive) return;
+        let cancelled = false;
+        const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+        void apiJson<MapCall[]>(`/api/ai/incidents?since=${encodeURIComponent(since)}&limit=250`).then(calls => {
+            if (cancelled || !calls) return;
+            const map = new Map<string, IncidentSummary>();
+            for (const c of calls) {
+                if (c.incidentId && c.incidentSummary) map.set(c.incidentId, c.incidentSummary);
+            }
+            if (map.size > 0) setFetchedSummaries(map);
+        });
+        return () => { cancelled = true; };
+    }, [groupingActive]);
+
+    const mergedSummaries = useMemo(() => {
+        if (!groupingActive) return undefined;
+        if (!incidentSummaries || incidentSummaries.size === 0) return fetchedSummaries;
+        const next = new Map(fetchedSummaries);
+        for (const [k, v] of incidentSummaries) next.set(k, v);
+        return next;
+    }, [groupingActive, fetchedSummaries, incidentSummaries]);
 
     // Rows keep their own star state, and the Favorites tab refetches whenever it is
     // opened, so a toggle needs no list refresh. Stable identity: rows are memoized.
@@ -222,7 +272,7 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                             onChange={setTab}
                         />
                         {tab !== 'browse' && (
-                            <Box sx={{ display: 'flex', gap: 0.75 }}>
+                            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
                                 {([
                                     { value: 'all', label: 'All' },
                                     { value: 'tones', label: 'Tone-outs', icon: <Campaign sx={{ fontSize: 15 }} /> },
@@ -234,11 +284,23 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                                         icon={f.icon as React.ReactElement | undefined}
                                         size="small"
                                         variant={filter === f.value ? 'filled' : 'outlined'}
-                                        color={filter === f.value ? 'primary' : 'default'}
+                                        color={filter === f.value ? 'info' : 'default'}
                                         onClick={() => setFilter(f.value)}
                                         sx={{ cursor: 'pointer' }}
                                     />
                                 ))}
+                                {aiEnabled && (
+                                    <Chip
+                                        label="Group by incident"
+                                        icon={<Layers sx={{ fontSize: 15 }} />}
+                                        size="small"
+                                        variant={groupByIncident ? 'filled' : 'outlined'}
+                                        color={groupByIncident ? 'primary' : 'default'}
+                                        aria-pressed={groupByIncident}
+                                        onClick={toggleGroupByIncident}
+                                        sx={{ cursor: 'pointer' }}
+                                    />
+                                )}
                             </Box>
                         )}
                     </Box>
@@ -250,7 +312,7 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                     ...denseGrid, px: 1.5, py: 0.6, ...monoFont, fontSize: '0.6rem', letterSpacing: '0.1em', color: 'text.disabled',
                     borderBottom: '1px solid', borderColor: 'surface.border',
                 }}>
-                    <span>TIME</span><span>CHANNEL</span><Box component="span" sx={showFromMd}>SRC → TG</Box><span>TRANSCRIPT</span><span style={{ textAlign: 'right' }}>DUR</span>
+                    <span>TIME</span><span>CHANNEL</span><span>TRANSCRIPT</span><span style={{ textAlign: 'right' }}>DUR</span>
                 </Box>
             )}
             <Box data-log-scroll sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
@@ -261,9 +323,13 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                         {searchResults.length === 0 && search.status === 'loaded' && (
                             <EmptyState icon={<SearchOff />} title="No results found" hint="Try a different search term." />
                         )}
-                        {searchResults.map(log => (
-                            <LogItem key={log.id} log={log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
-                        ))}
+                        {(groupingActive ? groupCallLogs(searchResults, mergedSummaries) : searchResults.map(log => ({ kind: 'single' as const, log }))).map(entry =>
+                            entry.kind === 'incident' ? (
+                                <IncidentGroupCard key={entry.key} group={entry} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
+                            ) : (
+                                <LogItem key={entry.log.id} log={entry.log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
+                            ),
+                        )}
                         {searchResults.length > 0 && (
                             <LoadMoreRow status={search.status} hasMore={search.hasMore} onLoadMore={search.loadMore} label="Load more results" />
                         )}
@@ -291,9 +357,13 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                                 {recentLogs.length === 0 && older.status !== 'loading' && (
                                     <EmptyState icon={<Inbox />} title="No recent activity" hint={olderAnchor ? 'No recordings match this filter.' : 'No recent recordings match this filter.'} />
                                 )}
-                                {recentLogs.map(log => (
-                                    <LogItem key={log.id} log={log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
-                                ))}
+                                {(groupingActive ? groupCallLogs(recentLogs, mergedSummaries) : recentLogs.map(log => ({ kind: 'single' as const, log }))).map(entry =>
+                                    entry.kind === 'incident' ? (
+                                        <IncidentGroupCard key={entry.key} group={entry} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
+                                    ) : (
+                                        <LogItem key={entry.log.id} log={entry.log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={handleFavoriteToggle} />
+                                    ),
+                                )}
                                 <LoadMoreRow
                                     status={olderAnchor ? older.status : 'idle'}
                                     hasMore={!olderAnchor || older.hasMore}
@@ -304,7 +374,8 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
                         )}
                     </List>
                 ) : tab === 'favorites' ? (
-                    <FavoritesList filter={filter} playingId={playingId} onPlay={onPlay} onDelete={onDelete} onFavoriteToggle={handleFavoriteToggle} />
+                    <FavoritesList filter={filter} playingId={playingId} onPlay={onPlay} onDelete={onDelete} onFavoriteToggle={handleFavoriteToggle}
+                        groupingActive={groupingActive} summaries={mergedSummaries} />
                 ) : (
                     <>
                         <List dense component="nav">
@@ -340,7 +411,9 @@ const TransmissionLog: React.FC<Props> = ({ liveLogs, playingId, onPlay, onDelet
 
 // Fetched each time the Favorites tab opens (switching tabs unmounts it), one page at
 // a time. The tone-out filter runs on the server so it covers every starred recording.
-const FavoritesList = ({ filter, playingId, onPlay, onDelete, onFavoriteToggle }: { filter: LogFilter } & LogNodeProps) => {
+const FavoritesList = ({ filter, playingId, onPlay, onDelete, onFavoriteToggle, groupingActive, summaries }: {
+    filter: LogFilter; groupingActive: boolean; summaries?: ReadonlyMap<string, IncidentSummary>;
+} & LogNodeProps) => {
     const favorites = useTransmissionPages(transmissionQuery({ favorites: true, ...filterParams(filter) }));
     const { remove } = favorites;
 
@@ -362,11 +435,18 @@ const FavoritesList = ({ filter, playingId, onPlay, onDelete, onFavoriteToggle }
             ? <EmptyState icon={<StarBorder />} title="No starred tone-outs" hint="Starred recordings with a tone-out appear here." />
             : <EmptyState icon={<StarBorder />} title="No favorites yet" hint="Star a recording to add it here." />;
     }
+    const entries = groupingActive
+        ? groupCallLogs(favorites.items, summaries)
+        : favorites.items.map(log => ({ kind: 'single' as const, log }));
     return (
         <List dense disablePadding>
-            {favorites.items.map(log => (
-                <LogItem key={log.id} log={log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={onFavoriteToggle} />
-            ))}
+            {entries.map(entry =>
+                entry.kind === 'incident' ? (
+                    <IncidentGroupCard key={entry.key} group={entry} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={onFavoriteToggle} />
+                ) : (
+                    <LogItem key={entry.log.id} log={entry.log} playingId={playingId} onPlay={onPlay} onDelete={handleDelete} onFavoriteToggle={onFavoriteToggle} />
+                ),
+            )}
             <LoadMoreRow status={favorites.status} hasMore={favorites.hasMore} onLoadMore={favorites.loadMore} label="Load more favorites" />
         </List>
     );

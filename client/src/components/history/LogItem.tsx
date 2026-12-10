@@ -12,7 +12,7 @@ import { accent, status, surface, text } from '../../theme/tokens';
 import { channelColor } from '../ops/opsData';
 import {
     AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HighlightContext,
-    type LogNodeProps, denseGrid, formatLogTime, indent, monoFont, showFromMd,
+    type LogNodeProps, denseGrid, formatLogTime, indent, monoFont,
 } from './logShared';
 
 type LogItemProps = { log: CallLog; tree?: boolean } & LogNodeProps;
@@ -155,9 +155,25 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 {log.transcription}
             </Box>
         );
+        const inlineUnit = (who || log.targetID != null) && (
+            <Box
+                component="span"
+                title={[log.speakerChain || (log.sourceID != null ? `SRC ${log.sourceID}` : ''), log.targetID != null ? `TG ${log.targetID}` : ''].filter(Boolean).join(' → ')}
+                sx={{
+                    ...monoFont, fontSize: '0.64rem', px: 0.6, py: '1px', mr: 0.75, borderRadius: '4px',
+                    bgcolor: 'rgba(255,255,255,0.045)', border: `1px solid ${surface.border}`,
+                    whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'baseline',
+                }}
+            >
+                <span style={{ color: status.warn }}>{who ?? '?'}</span>
+                <span style={{ color: text.disabled }}> → </span>
+                <span style={{ color: status.info }}>{tgLabel(nameFor, log.targetID, at, fq)}</span>
+            </Box>
+        );
         const marks = (
             <>
                 {isFavorite && <Star sx={{ color: GOLD, fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />}
+                {inlineUnit}
                 {emergency && badge('! EMRG', status.error, true)}
                 {tone && badge(log.detectedTone!, status.warn)}
                 {log.insight?.isIncident && badge(callTypeLabel(log.insight.callType), CALL_GROUPS[groupOf(log.insight.callType)].color)}
@@ -227,21 +243,11 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     {formatLogTime(log.timestamp)}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }} title={[`${log.frequency.toFixed(4)} MHz`, location].filter(Boolean).join(' · ')}>
-                    <Box sx={{ width: 3, height: 14, borderRadius: 1, bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
+                    <Box sx={{ width: 6, height: 6, borderRadius: '2px', bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary' }} noWrap>
                         {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
                     </Typography>
                 </Box>
-                <Typography sx={{ ...monoFont, fontSize: '0.7rem', ...showFromMd }} noWrap
-                    title={[log.speakerChain || (log.sourceID != null ? `SRC ${log.sourceID}` : ''), log.targetID != null ? `TG ${log.targetID}` : ''].filter(Boolean).join(' → ')}>
-                    {who || log.targetID != null ? (
-                        <>
-                            <span style={{ color: status.warn }}>{who ?? '?'}</span>
-                            <span style={{ color: text.disabled }}> → </span>
-                            <span style={{ color: status.info }}>{tgLabel(nameFor, log.targetID, at, fq)}</span>
-                        </>
-                    ) : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}
-                </Typography>
                 {/* Wraps, so a long transmission is always shown in full. */}
                 <Typography component="div" title={location || undefined}
                     sx={{ fontSize: '0.8rem', lineHeight: 1.45, color: log.transcription || insightText ? 'text.primary' : 'text.disabled', minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -259,9 +265,14 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         </>
                     )}
                 </Typography>
-                <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
-                    {log.duration ? `${log.duration.toFixed(1)}s` : ''}
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.6 }}>
+                    {log.audio_path && (
+                        <PlayCircleOutline sx={{ fontSize: 13, color: playing ? accent.main : text.disabled, opacity: playing ? 1 : 0.65 }} />
+                    )}
+                    <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
+                        {log.duration ? `${log.duration.toFixed(1)}s` : ''}
+                    </Typography>
+                </Box>
                 <Box className="row-actions" sx={{
                     position: 'absolute', right: 52, top: 2, display: 'flex',
                     opacity: playing ? 1 : 0, transition: 'opacity 120ms',

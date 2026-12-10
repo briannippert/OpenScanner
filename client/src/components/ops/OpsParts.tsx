@@ -27,11 +27,14 @@ export const Panel = ({ children, sx }: { children: React.ReactNode; sx?: object
 export const ModeChip = ({ mode }: { mode?: string }) => {
   const m = modeLabel(mode);
   if (!m) return null;
-  const digital = m === 'P25' || m === 'DMR';
+  const isP25 = m === 'P25';
+  const isDmr = m === 'DMR';
+  const dmrColor = '#A78BFA';
   return (
     <Box component="span" sx={{
       fontFamily: MONO, fontSize: '0.6rem', fontWeight: 700, px: 0.5, py: '1px', borderRadius: '4px', lineHeight: 1.4, flexShrink: 0,
-      color: digital ? status.info : text.secondary, bgcolor: digital ? alpha(status.info, 0.14) : alpha('#fff', 0.06),
+      color: isP25 ? status.info : isDmr ? dmrColor : text.secondary,
+      bgcolor: isP25 ? alpha(status.info, 0.14) : isDmr ? alpha(dmrColor, 0.16) : alpha('#fff', 0.06),
     }}>{m}</Box>
   );
 };

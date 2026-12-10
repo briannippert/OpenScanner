@@ -405,4 +405,60 @@ describe('TransmissionLog dense (Ops layout)', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
         await waitFor(() => expect(onDelete).toHaveBeenCalledWith('a'));
     });
+
+    it('shows Group by incident toggle only when AI mode is enabled and groups shared incidents', async () => {
+        localStorage.removeItem('openscanner.groupByIncident');
+        const incidentLogs: CallLog[] = [
+            {
+                ...logs[0],
+                id: 'i2',
+                timestamp: '2023-10-27T10:02:00Z',
+                alphaTag: 'Fireground 1',
+                transcription: 'Engine 31 on scene.',
+                insight: {
+                    transmissionId: 'i2',
+                    analyzedAt: '2023-10-27T10:02:01Z',
+                    isIncident: true,
+                    callType: 'fire',
+                    summary: 'Structure fire',
+                    address: '42 Orchard Ln',
+                    incidentId: 'inc-fire-1',
+                },
+            },
+            {
+                ...logs[1],
+                id: 'i1',
+                timestamp: '2023-10-27T10:00:00Z',
+                insight: {
+                    transmissionId: 'i1',
+                    analyzedAt: '2023-10-27T10:00:01Z',
+                    isIncident: true,
+                    callType: 'fire',
+                    summary: 'Structure fire',
+                    address: '42 Orchard Ln',
+                    incidentId: 'inc-fire-1',
+                },
+            },
+        ];
+
+        const { rerender } = render(
+            <TransmissionLog dense liveLogs={incidentLogs} playingId={null} onPlay={vi.fn()} onDelete={vi.fn()} aiEnabled={false} />,
+        );
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history/years'));
+        expect(screen.queryByRole('button', { name: 'Group by incident' })).not.toBeInTheDocument();
+
+        rerender(
+            <TransmissionLog dense liveLogs={incidentLogs} playingId={null} onPlay={vi.fn()} onDelete={vi.fn()} aiEnabled />,
+        );
+        const toggle = screen.getByRole('button', { name: 'Group by incident' });
+        expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.queryByTestId('incident-group-inc-fire-1')).not.toBeInTheDocument();
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        const card = screen.getByTestId('incident-group-inc-fire-1');
+        expect(within(card).getByText('2 calls ·', { exact: false })).toBeInTheDocument();
+        expect(within(card).getByText('Fireground 1')).toBeInTheDocument();
+        expect(within(card).getByText('County Fire')).toBeInTheDocument();
+    });
 });
