@@ -2,7 +2,7 @@
 
 OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-based radio scanner. It scans your channels, decodes P25, DMR and analog FM, records every transmission, transcribes it with Whisper, and shows it all live in your browser.
 
-![The OpenScanner dashboard](assets/screenshot.png){ .screenshot }
+![The OpenScanner dashboard with the navigation menu expanded](assets/screenshot.png){ .screenshot }
 
 ## What it does
 
@@ -13,9 +13,12 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 - **[Desktop app](guide/desktop.md)** for Windows, macOS and Linux.
 - **Records and transcribes** every transmission, so you can read back what you missed.
 - **Searchable history** by transcript text, channel or frequency, with one-click playback.
+- **Header search** for recorded transcripts, channels and commands.
+- **Statistics in the main pane** for traffic totals and activity patterns.
 - **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
 - **Fire tone-out alerts** when a two-tone page you care about goes out, optionally pushed to your phone.
 - **Live across devices**: holds, avoids and status stay in sync in every open browser.
+- **Expandable navigation** with labels when you want them, and a way to remove unplugged SDRs in Settings.
 - **Updates** from the web UI.
 
 ## Where to start

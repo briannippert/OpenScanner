@@ -68,6 +68,31 @@ export const calls = [
   call('d30', 162.4, 1, 4.6, 'Unit 214, out at the high school for a walk-through.', { sourceID: '1214', targetID: '1' }),
 ];
 
+const incident = (id: string, lat: number, lon: number, callType: string, service: string, summary: string, address: string, status: string) => {
+  const c = calls.find((entry) => entry.id === id)!;
+  return {
+    ...c, lat, lon, callType, service, summary, address, incidentStatus: status,
+    incidentId: id, matchedAddress: `${address}, Fictional County`,
+  };
+};
+
+export const mapCalls = [
+  incident('d01', 41.003, -81.504, 'traffic_collision', 'police', 'Two-vehicle collision, no injuries', '1180 Maple Ave', 'Units on scene'),
+  {
+    ...incident('d02', 41.012, -81.494, 'fire', 'fire', 'Structure fire, smoke from second floor', '42 Orchard Ln', 'Active'),
+    incidentSummary: {
+      incidentId: 'd02', headline: 'Structure fire on Orchard Lane',
+      summary: 'Station 3 and Medic 31 were dispatched to smoke showing from a house. Engine 31 established command.',
+      callType: 'fire', status: 'Active', units: ['Engine 31', 'Medic 31'],
+      timeline: [{ callId: 'd02', unit: 'Engine 31', event: 'Dispatched' }, { callId: 'd03', unit: 'Engine 31', event: 'Established command' }],
+      omitted: 0, callCount: 2, updatedAt: ago(1),
+    },
+  },
+  { ...incident('d03', 41.012, -81.494, 'fire', 'fire', 'Engine 31 established Orchard Command', '42 Orchard Ln', 'Active'), incidentId: 'd02' },
+  incident('d09', 40.994, -81.510, 'medical', 'fire', 'Lift assist for elderly resident', '9 Birch Ct', 'Medic dispatched'),
+  incident('d19', 41.007, -81.518, 'alarm', 'police', 'Alarm call, keyholder responding', '220 Main St', 'Investigation'),
+];
+
 export const fireTones = [
   { id: 1, name: 'Station 3', frequencyA: 788.5, frequencyB: 1063.2 },
   { id: 2, name: 'Station 5', frequencyA: 669.9, frequencyB: 912.0 },
@@ -136,7 +161,7 @@ const settings = {
   SdrGain: '0', SdrPpm: '0', NtfyEnabled: 'true', NtfyServerUrl: 'https://ntfy.sh', NtfyTopic: 'county-fire-tones', NtfyToken: '',
 };
 
-const radios = {
+export const radios = {
   mode: 'auto',
   devices: [
     { id: 'SDR00001', label: 'Roof', serial: 'SDR00001', product: 'RTL2838UHIDIR', attached: true, index: 0, serialIsUnique: true, enabled: true, ppm: 1, gainAnalog: 0, gainDigital: 0, gainMixed: 32.8, role: 'FastScan' },
@@ -241,13 +266,18 @@ export async function mockApi(page: Page) {
   await json(/\/api\/aliases(\?.*)?$/, aliases);
   await json(/\/api\/transmissions(\?.*)?$/, (url) => {
     const ids = url.searchParams.get('ids');
-    return ids ? calls.filter((c) => ids.split(',').includes(c.id)) : { items: calls, nextCursor: null };
+    if (ids) return calls.filter((c) => ids.split(',').includes(c.id));
+    const q = url.searchParams.get('q')?.toLowerCase();
+    const matching = q ? calls.filter((c) => `${c.transcription} ${c.description} ${c.alphaTag} ${c.frequency}`.toLowerCase().includes(q)) : calls;
+    return { items: matching.slice(0, Number(url.searchParams.get('limit') ?? 50)), nextCursor: null };
   });
   await json(/\/api\/history\/years/, ['2026']);
   await json(/\/api\/history\/activity/, (url) => activity(Number(url.searchParams.get('days') ?? 7)));
   await json(/\/api\/history\/stats/, (url) => stats(Number(url.searchParams.get('days') ?? 7)));
   await json(/\/api\/powerdms\/config/, {});
-  await json(/\/api\/ai\/capabilities/, { supported: false, enabled: false });
+  await json(/\/api\/ai\/capabilities/, { supported: true, enabled: true });
+  await json(/\/api\/ai\/calls(\?.*)?$/, mapCalls);
+  await json(/\/api\/ai\/incidents(\?.*)?$/, mapCalls);
   await json(/\/api\/update\/status/, updateStatus);
   await json(/\/api\/settings(\?.*)?$/, settings);
   await json(/\/api\/radios(\?.*)?$/, radios);

@@ -207,7 +207,10 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
     {
         AddChannels(2);
         await StartScanning(4);
-        _source.AvoidFrequency(154.28, 1.5);
+        // Keep the avoid active while CI schedules the radio event and the skip.
+        // Expire it explicitly after checking the skip, so the test does not race
+        // a short wall-clock timeout under load.
+        _source.AvoidFrequency(154.28, 30);
         int starts = Count("scan Zone");
         _radio.SendAudio(3);
         _radio.Receive(1);
@@ -215,6 +218,7 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         Assert.Equal(0, _audioBytes);
         Assert.Equal("SCANNING", _source.GetState().Status);
 
+        _source.AvoidFrequency(154.28, 0.1);
         _radio.Receive(0, receiving: false);
         await Until(() => Count("scan Zone") > starts, "the scan restarts with the channel back in it");
     }

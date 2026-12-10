@@ -7,7 +7,7 @@
 
 OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio scanner you use from a web browser. It scans your channels, decodes **P25, DMR and analog FM**, records every transmission and transcribes it with Whisper. It also runs as a desktop app, and can use a Baofeng DM-1701 as a receiver.
 
-![The OpenScanner dashboard](docs/assets/screenshot.png)
+![The OpenScanner dashboard with the navigation menu expanded](docs/assets/screenshot.png)
 
 **📖 [Help and user guide](https://briannippert.github.io/OpenScanner/)**: installation, first run, every feature and troubleshooting.
 
@@ -27,15 +27,19 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 
 - **[Transcription](https://briannippert.github.io/OpenScanner/guide/transcription/)** on the device with whisper.cpp, or on a faster machine.
 - **[History](https://briannippert.github.io/OpenScanner/guide/history/)** you can search by transcript, channel or frequency, with playback, favorites and downloads.
+- **Header search** finds recorded transcripts alongside channels and commands, then opens a selected recording in the dashboard.
 - **[Fire tone-outs](https://briannippert.github.io/OpenScanner/guide/fire-tones/)**: detects the paging tones you define, and can push alerts to your phone through ntfy.
 - **[Radio aliases](https://briannippert.github.io/OpenScanner/guide/aliases/)** show names instead of radio IDs and talkgroup numbers.
-- **[Statistics](https://briannippert.github.io/OpenScanner/guide/statistics/)**: busiest channels, talkgroups and radios, and when your area is active.
+- **[Statistics](https://briannippert.github.io/OpenScanner/guide/statistics/)** in the main pane: busiest channels, talkgroups and radios, and when your area is active.
 
 ### Web interface
 
-- **[Dashboard](https://briannippert.github.io/OpenScanner/guide/dashboard/)** with live audio, channels, the call log and radio health on one screen. A classic layout is also available.
+- **[Dashboard](https://briannippert.github.io/OpenScanner/guide/dashboard/)** with live audio, channels, the call log and radio health on one screen. The navigation menu can expand to show labels; a classic layout is also available.
+- **[Radio settings](https://briannippert.github.io/OpenScanner/guide/settings/#radios)** let you remove unplugged dongles from the device list.
 - **Shared state**: holds and avoids stay in sync across every open browser.
 - **Updates from the browser**, on a stable or beta track. An update that fails to start is rolled back.
+
+![Statistics in the main pane with the navigation menu expanded](docs/assets/statistics.png)
 
 ### Optional AI server
 

@@ -38,6 +38,7 @@ const renderSection = (overrides: Partial<React.ComponentProps<typeof RadiosSect
     error: null,
     onSetMode: vi.fn(),
     onUpdate: vi.fn(),
+    onForget: vi.fn(),
     onRescan: vi.fn(),
     ...overrides,
   };
@@ -124,6 +125,19 @@ describe('RadiosSection', () => {
     radios.devices[1] = { ...radios.devices[1], attached: false };
     renderSection({ radios });
     expect(screen.getByText('UNPLUGGED')).toBeInTheDocument();
+  });
+
+  it('offers removal only for unplugged dongles and confirms it', () => {
+    const radios = response();
+    radios.devices[1] = { ...radios.devices[1], attached: false };
+    const props = renderSection({ radios });
+
+    expect(screen.queryByRole('button', { name: 'Remove Roof' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Attic' }));
+    expect(screen.getByText(/clears channels pinned to it/)).toBeInTheDocument();
+    expect(props.onForget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove SDR' }));
+    expect(props.onForget).toHaveBeenCalledWith('sn:B');
   });
 
   it('shows warnings', () => {

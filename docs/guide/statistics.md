@@ -1,6 +1,6 @@
 # Statistics
 
-The Statistics page summarises what your scanner has recorded: how much traffic there was, where it came from, and when. Open **Statistics** from the header, or from the [command palette](dashboard.md#command-palette).
+The Statistics page summarises what your scanner has recorded: how much traffic there was, where it came from, and when. Open **Statistics** from the header, navigation menu, or [command palette](dashboard.md#command-palette). It appears in the main pane and has its own `/stats` address.
 
 ![The Statistics page, with example data](../assets/statistics.png){ .screenshot }
 

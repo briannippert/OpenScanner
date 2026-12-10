@@ -25,6 +25,9 @@ public record SdrSnapshot(
         new Dictionary<string, int?>());
 }
 
+/// <summary>Result of a request to forget a saved SDR.</summary>
+public enum ForgetSdrResult { Removed, NotFound, StillAttached }
+
 /// <summary>
 /// Owns the SDR set and the channel plan. It re-plans when the channels change, when a
 /// dongle's settings or the assignment mode change, and when dongles are plugged in or
@@ -263,6 +266,39 @@ public class SdrManager : BackgroundService
         ReplaceConfigs(new[] { config });
         Replan();
         return config;
+    }
+
+    /// <summary>
+    /// Forgets an unplugged SDR and its channel pins. A fresh enumeration prevents a stale
+    /// Settings screen from removing a dongle that has since been plugged back in.
+    /// </summary>
+    public async Task<ForgetSdrResult> ForgetDeviceAsync(string id, CancellationToken token = default)
+    {
+        await _refreshLock.WaitAsync(token);
+        try
+        {
+            var devices = await _devices.SyncAsync(token);
+            var device = devices.FirstOrDefault(d => d.Config.Id == id);
+            if (device == null) return ForgetSdrResult.NotFound;
+            if (device.Attached != null) return ForgetSdrResult.StillAttached;
+            if (!await _db.ForgetSdrDeviceAsync(id)) return ForgetSdrResult.NotFound;
+
+            lock (_lock)
+            {
+                _deviceList = devices.Where(d => d.Config.Id != id).ToList();
+                _attachedSignature = string.Join(";", _deviceList
+                    .Where(d => d.Attached != null)
+                    .Select(d => $"{d.Config.Id}@{d.Attached!.Index}"));
+            }
+            foreach (var channel in _channels.Channels.Where(c => c.SdrDeviceId == id))
+                channel.SdrDeviceId = null;
+            Replan();
+            return ForgetSdrResult.Removed;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
     }
 
     /// <summary>

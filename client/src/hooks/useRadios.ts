@@ -67,6 +67,10 @@ export const useRadios = (active: boolean) => {
             write('save the SDR settings', `/api/radios/${encodeURIComponent(id)}`, jsonInit('PUT', patch)),
         [write]);
 
+    const forgetRadio = useCallback(
+        (id: string) => write('remove the SDR', `/api/radios/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+        [write]);
+
     const assign = useCallback(
         (channelIds: number[], deviceId: string | null) =>
             write('assign the channel', '/api/radios/assignments', jsonInit('PUT', { channelIds, deviceId })),
@@ -77,5 +81,5 @@ export const useRadios = (active: boolean) => {
             apiJson<SdrPlan>('/api/radios/plan/preview', jsonInit('POST', { mode, pins })),
         []);
 
-    return { radios, error, refresh, rescan, setMode, updateRadio, assign, preview };
+    return { radios, error, refresh, rescan, setMode, updateRadio, forgetRadio, assign, preview };
 };
