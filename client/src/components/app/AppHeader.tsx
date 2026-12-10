@@ -24,13 +24,17 @@ import BadgeIcon from '@mui/icons-material/Badge';
 import MapIcon from '@mui/icons-material/Map';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
+import DashboardIcon from '@mui/icons-material/Dashboard';
 import type { ScannerState } from '../../types';
+import type { AppView } from '../../hooks/useAppView';
 import { accent, surface, text, typography } from '../../theme/tokens';
 import StatusChip from '../common/StatusChip';
 
 type Gps = ScannerState['gps'];
 
 interface Props {
+  view: AppView;
+  onOpenLiveOps: () => void;
   // Only the slices of scanner state the header shows, so it can skip the (up to ten a
   // second) state updates that change none of them.
   isHardwareConnected?: boolean;
@@ -73,6 +77,7 @@ const Clock = () => {
 };
 
 const AppHeader: React.FC<Props> = ({
+  view, onOpenLiveOps,
   isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
   isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
@@ -97,8 +102,9 @@ const AppHeader: React.FC<Props> = ({
   const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
   const actions = [
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
-    ...(onOpenMap ? [{ label: 'Call Map (new tab)', icon: <MapIcon />, onClick: onOpenMap }] : []),
-    ...(onOpenReport ? [{ label: 'Daily Report, experimental (new tab)', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
+    ...(view !== 'live' ? [{ label: 'Live Ops', icon: <DashboardIcon />, onClick: onOpenLiveOps }] : []),
+    ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon />, onClick: onOpenMap }] : []),
+    ...(onOpenReport ? [{ label: 'Daily Report, experimental', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },
     { label: 'Radio Aliases', icon: <BadgeIcon />, onClick: onOpenAliases },
