@@ -1,10 +1,10 @@
-import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import StatsDialog from './StatsDialog';
-import type { TransmissionStats } from '../../lib/stats';
-import theme from '../../theme/theme';
+import StatsPage from './StatsPage';
+import type { TransmissionStats } from '../lib/stats';
+import theme from '../theme/theme';
 
 // The page reads custom tokens (mono font, surface colors) from the app theme.
 const render = (ui: ReactElement) => rtlRender(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
@@ -39,12 +39,12 @@ const serve = (byDays: (days: number) => TransmissionStats | null) => {
   });
 };
 
-describe('StatsDialog', () => {
+describe('StatsPage', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
   it('shows headline figures and ranked lists for the default 7-day window', async () => {
     serve(days => stats(days));
-    render(<StatsDialog open onClose={() => {}} />);
+    render(<StatsPage />);
 
     expect(await screen.findByText('1,200')).toBeInTheDocument();     // transmissions
     expect(screen.getByText('2h 00m')).toBeInTheDocument();           // airtime
@@ -60,7 +60,7 @@ describe('StatsDialog', () => {
   it('uses alias names for talkgroups and radios, falling back to the raw ID', async () => {
     serve(days => stats(days));
     const nameFor = vi.fn((kind: string, value: number | null | undefined) => (kind === 'TG' && value === 4021 ? 'Fire Dispatch' : undefined));
-    render(<StatsDialog open onClose={() => {}} nameFor={nameFor} />);
+    render(<StatsPage nameFor={nameFor} />);
 
     expect(await screen.findByText('Fire Dispatch')).toBeInTheDocument();
     expect(screen.getByText('101')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('StatsDialog', () => {
 
   it('reloads when the time range changes', async () => {
     serve(days => stats(days, { summary: { ...stats(days).summary, transmissions: days === 1 ? 48 : 1200 } }));
-    render(<StatsDialog open onClose={() => {}} />);
+    render(<StatsPage />);
     await screen.findByText('1,200');
 
     fireEvent.click(screen.getByRole('tab', { name: '24 hours' }));
@@ -81,22 +81,17 @@ describe('StatsDialog', () => {
 
   it('says so when nothing was recorded', async () => {
     serve(days => stats(days, { summary: { transmissions: 0, airtimeSeconds: 0, longestSeconds: 0, transcribed: 0, toneOuts: 0, activeChannels: 0 }, channels: [], talkgroups: [], sources: [], tones: [] }));
-    render(<StatsDialog open onClose={() => {}} />);
+    render(<StatsPage />);
 
     expect(await screen.findByText('Nothing recorded yet')).toBeInTheDocument();
   });
 
   it('reports a failed load instead of showing zeros', async () => {
     serve(() => null);
-    render(<StatsDialog open onClose={() => {}} />);
+    render(<StatsPage />);
 
     expect(await screen.findByText(/Could not load statistics/)).toBeInTheDocument();
     expect(screen.queryByText('Transmissions')).not.toBeInTheDocument();
   });
 
-  it('does not fetch while closed', async () => {
-    serve(days => stats(days));
-    render(<StatsDialog open={false} onClose={() => {}} />);
-    await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
-  });
 });

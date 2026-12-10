@@ -174,4 +174,16 @@ public partial class Database
                 gainDigital = excluded.gainDigital, gainMixed = excluded.gainMixed,
                 sortOrder = excluded.sortOrder", device);
     }
+
+    /// <inheritdoc />
+    public async Task<bool> ForgetSdrDeviceAsync(string id)
+    {
+        using var conn = GetConnection();
+        using var transaction = conn.BeginTransaction();
+        var removed = await conn.ExecuteAsync("DELETE FROM sdr_devices WHERE id = @Id", new { Id = id }, transaction);
+        if (removed == 0) return false;
+        await conn.ExecuteAsync("UPDATE channels SET sdrDeviceId = NULL WHERE sdrDeviceId = @Id", new { Id = id }, transaction);
+        transaction.Commit();
+        return true;
+    }
 }

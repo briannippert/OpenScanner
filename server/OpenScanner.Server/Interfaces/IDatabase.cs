@@ -288,6 +288,9 @@ public interface IDatabase
     /// <summary>Inserts or updates the stored settings for one SDR dongle.</summary>
     Task UpsertSdrDeviceAsync(SdrDeviceConfig device);
 
+    /// <summary>Forgets an SDR and clears channel pins to it in one transaction. Returns false if unknown.</summary>
+    Task<bool> ForgetSdrDeviceAsync(string id);
+
     /// <summary>
     /// Retrieves a system setting by key.
     /// </summary>

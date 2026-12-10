@@ -46,5 +46,8 @@ describe('AppRail', () => {
     rerender(<AppRail {...props} onOpenMap={onOpenMap} view="live" />);
     expect(screen.getByRole('button', { name: 'Live Ops' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Call Map' })).not.toHaveAttribute('aria-current');
+
+    rerender(<AppRail {...props} view="stats" />);
+    expect(screen.getByRole('button', { name: 'Statistics' })).toHaveAttribute('aria-current', 'page');
   });
 });

@@ -97,6 +97,22 @@ public class SdrDeviceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ForgottenDevice_StaysGoneUntilItIsPluggedInAgain()
+    {
+        Attach(Dongle(0, "A"));
+        await _service.SyncAsync();
+        Attach();
+
+        Assert.True(await _db.ForgetSdrDeviceAsync("sn:A"));
+        Assert.Empty(await _service.SyncAsync());
+
+        Attach(Dongle(0, "A"));
+        var reconnected = Assert.Single(await _service.SyncAsync());
+        Assert.Equal("sn:A", reconnected.Config.Id);
+        Assert.NotNull(reconnected.Attached);
+    }
+
+    [Fact]
     public async Task AssignmentMode_DefaultsToAutoAndRoundTrips()
     {
         Assert.Equal(SdrAssignmentMode.Auto, await _service.GetAssignmentModeAsync());

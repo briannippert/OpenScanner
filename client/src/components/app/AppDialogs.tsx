@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
-  StatsDialog, CommandPalette,
+  CommandPalette,
 } from '../../lazyDialogs';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 
@@ -76,7 +76,8 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onOpenFireTones={dialog.fireTones.open}
           onOpenChannels={dialog.channels.open}
           onOpenAliases={dialog.aliases.open}
-          onOpenStats={dialog.stats.open}
+          onOpenStats={app.openStats}
+          onOpenTransmission={app.openTransmission}
           onOpenDebug={app.openDebug}
           onOpenSystemDebug={app.openSystemDebug}
           onOpenUpdate={app.openUpdate}
@@ -98,13 +99,6 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           debugDevice={app.debugDevice}
           onDebugDeviceChange={app.setDebugDevice}
           onTune={app.tuneDebug}
-        />
-      )}
-      {dialogs.wasOpened('stats') && (
-        <StatsDialog
-          open={dialogs.isOpen('stats')}
-          onClose={dialog.stats.close}
-          nameFor={scanner.nameFor}
         />
       )}
     </Suspense>

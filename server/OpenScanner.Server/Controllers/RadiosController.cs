@@ -71,6 +71,22 @@ public class RadiosController : ControllerBase
         return Ok(ToDto(device ?? new SdrDevice(updated, null), snapshot.Plan));
     }
 
+    /// <summary>Forgets an unplugged SDR and any channel assignments pinned to it.</summary>
+    [HttpDelete("{id}")]
+    [ProducesResponseType(typeof(RadiosResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Forget(string id, CancellationToken token)
+    {
+        var result = await _manager.ForgetDeviceAsync(id, token);
+        return result switch
+        {
+            ForgetSdrResult.NotFound => NotFound(),
+            ForgetSdrResult.StillAttached => Conflict("Unplug the SDR before removing it."),
+            _ => Ok(BuildResponse(_manager.Current)),
+        };
+    }
+
     /// <summary>Switches between Auto and Manual assignment.</summary>
     [HttpPut("mode")]
     [ProducesResponseType(typeof(RadiosResponse), StatusCodes.Status200OK)]

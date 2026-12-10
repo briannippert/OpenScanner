@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type AppView = 'live' | 'map' | 'report';
+export type AppView = 'live' | 'map' | 'report' | 'stats';
 
 function viewFromPath(): AppView {
   const path = window.location.pathname.replace(/\/+$/, '');
   if (path === '/map') return 'map';
   if (path === '/report') return 'report';
+  if (path === '/stats') return 'stats';
   return 'live';
 }
 
@@ -29,5 +30,6 @@ export function useAppView() {
     openLiveOps: useCallback(() => navigate('live'), [navigate]),
     openMap: useCallback(() => navigate('map'), [navigate]),
     openReport: useCallback(() => navigate('report'), [navigate]),
+    openStats: useCallback(() => navigate('stats'), [navigate]),
   };
 }

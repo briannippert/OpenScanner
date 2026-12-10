@@ -17,7 +17,8 @@ import InsightsIcon from '@mui/icons-material/Insights';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import DashboardIcon from '@mui/icons-material/Dashboard';
-import type { Channel } from '../../types';
+import ArticleIcon from '@mui/icons-material/Article';
+import type { CallLog, Channel } from '../../types';
 import { sameFrequency } from '../../lib/frequency';
 
 interface Command {
@@ -49,6 +50,7 @@ interface Props {
   onOpenUpdate: () => void;
   onToggleFullscreen: () => void;
   onOpenLiveOps: () => void;
+  onOpenTransmission: (id: string) => void;
   /** Opens the call map in the app; the command is hidden when undefined (AI off). */
   onOpenMap?: () => void;
   /** Opens the daily AI report in the app; hidden when undefined (AI off). */
@@ -57,11 +59,14 @@ interface Props {
 
 const CommandPalette: React.FC<Props> = ({
   open, onClose, channels, manualHold, onHold, onResume, onSkip,
-  onOpenSettings, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenMap, onOpenReport,
+  onOpenSettings, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenTransmission, onOpenMap, onOpenReport,
 }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const [recordings, setRecordings] = useState<CallLog[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
 
   // Reset query + selection whenever the palette opens/closes — adjust state
   // during render on the changed prop (React's pattern) rather than in an effect.
@@ -111,6 +116,56 @@ const CommandPalette: React.FC<Props> = ({
     return commands.filter(c => (c.label + ' ' + c.keywords).toLowerCase().includes(q));
   }, [commands, query]);
 
+  const searchTerm = query.trim();
+  useEffect(() => {
+    if (!open || searchTerm.length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/transmissions?q=${encodeURIComponent(searchTerm)}&limit=8`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Search failed: ${response.status}`);
+        const page = await response.json() as { items: CallLog[] };
+        if (!controller.signal.aborted) {
+          setRecordings(page.items);
+          setSearching(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchFailed(true);
+          setSearching(false);
+        }
+      }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, searchTerm]);
+
+  const [previousSearch, setPreviousSearch] = useState({ open, searchTerm });
+  if (previousSearch.open !== open || previousSearch.searchTerm !== searchTerm) {
+    setPreviousSearch({ open, searchTerm });
+    setRecordings([]);
+    setSearching(open && searchTerm.length >= 2);
+    setSearchFailed(false);
+  }
+
+  const results = useMemo<Command[]>(() => searchTerm.length < 2 ? filtered : [
+    ...filtered,
+    ...recordings.map(log => {
+      const transcript = log.transcription?.replace(/\s+/g, ' ').trim() ?? '';
+      const match = transcript.toLowerCase().indexOf(searchTerm.toLowerCase());
+      const start = Math.max(0, match - 45);
+      const excerpt = transcript ? `${start > 0 ? '…' : ''}${transcript.slice(start, start + 110)}${transcript.length > start + 110 ? '…' : ''}` : log.description;
+      return {
+        id: `recording-${log.id}`,
+        label: `${log.alphaTag || `${log.frequency} MHz`} · ${excerpt}`,
+        hint: new Date(log.timestamp).toLocaleString(),
+        section: 'Recordings',
+        icon: <ArticleIcon fontSize="small" />,
+        keywords: '',
+        run: () => { onOpenTransmission(log.id); onClose(); },
+      };
+    }),
+  ], [filtered, recordings, searchTerm, onOpenTransmission, onClose]);
+
   // Keep the active item scrolled into view (DOM only, no state).
   useEffect(() => {
     const el = listRef.current?.querySelector(`[data-idx="${active}"]`);
@@ -118,9 +173,9 @@ const CommandPalette: React.FC<Props> = ({
   }, [active]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(a + 1, filtered.length - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(a + 1, Math.max(0, results.length - 1))); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
-    else if (e.key === 'Enter') { e.preventDefault(); filtered[active]?.run(); }
+    else if (e.key === 'Enter') { e.preventDefault(); results[active]?.run(); }
   };
 
   let lastSection = '';
@@ -139,7 +194,7 @@ const CommandPalette: React.FC<Props> = ({
           fullWidth
           variant="outlined"
           size="small"
-          placeholder="Type a command or channel…"
+          placeholder="Search transcripts, channels, or commands…"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setActive(0); }}
           onKeyDown={onKeyDown}
@@ -147,10 +202,10 @@ const CommandPalette: React.FC<Props> = ({
         />
       </Box>
       <List ref={listRef} dense sx={{ maxHeight: 380, overflowY: 'auto', py: 0.5 }}>
-        {filtered.length === 0 && (
-          <Typography variant="body2" sx={{ p: 3, textAlign: 'center', color: 'text.secondary' }}>No matching commands</Typography>
+        {results.length === 0 && !searching && (
+          <Typography variant="body2" sx={{ p: 3, textAlign: 'center', color: 'text.secondary' }}>{searchFailed ? 'Could not search recordings' : 'No matching results'}</Typography>
         )}
-        {filtered.map((c, i) => {
+        {results.map((c, i) => {
           const showSection = c.section !== lastSection;
           lastSection = c.section;
           return (
@@ -178,6 +233,8 @@ const CommandPalette: React.FC<Props> = ({
             </React.Fragment>
           );
         })}
+        {searching && <Typography variant="body2" sx={{ p: 2, color: 'text.secondary' }}>Searching recordings…</Typography>}
+        {searchFailed && results.length > 0 && <Typography variant="body2" sx={{ p: 2, color: 'error.main' }}>Could not search recordings</Typography>}
       </List>
     </Dialog>
   );

@@ -3,7 +3,9 @@ import {
     Alert, Box, Button, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import StatusChip from '../common/StatusChip';
+import ConfirmDialog from '../common/ConfirmDialog';
 import type { AssignmentMode, PlanDevice, Radio, RadiosResponse, ScannerState } from '../../types';
 import { planSummary, roleSummary } from '../../lib/radios';
 import type { RadioPatch } from '../../hooks/useRadios';
@@ -74,7 +76,8 @@ const RadioCard: React.FC<{
     scannerState?: ScannerState;
     single: boolean;
     onUpdate: (patch: RadioPatch) => void;
-}> = ({ radio, planned, scannerState, single, onUpdate }) => {
+    onForget: () => void;
+}> = ({ radio, planned, scannerState, single, onUpdate, onForget }) => {
     const live = scannerState?.devices?.find(d => d.id === radio.id);
     const measured = measuredPpm(scannerState, radio.id, single);
 
@@ -95,6 +98,11 @@ const RadioCard: React.FC<{
                 <LabelField key={radio.label} value={radio.label} onCommit={v => onUpdate({ label: v })} />
                 <StatusChip label={chip.label} tone={chip.tone} sx={{ fontSize: 10 }} />
                 <Box flexGrow={1} />
+                {!radio.attached && (
+                    <Button size="small" color="error" startIcon={<DeleteOutlineIcon />} onClick={onForget} aria-label={`Remove ${radio.label}`}>
+                        Remove
+                    </Button>
+                )}
                 <Tooltip title={radio.enabled ? 'Stop using this SDR' : 'Use this SDR'}>
                     <Switch
                         checked={radio.enabled}
@@ -139,6 +147,7 @@ interface Props {
     scannerState?: ScannerState;
     onSetMode: (mode: AssignmentMode) => void;
     onUpdate: (id: string, patch: RadioPatch) => void;
+    onForget: (id: string) => void;
     onRescan: () => void;
 }
 
@@ -146,7 +155,8 @@ interface Props {
  * Settings for every SDR dongle: whether channels are divided automatically or by hand, how
  * the current plan covers them, and each dongle's gains and frequency correction.
  */
-const RadiosSection: React.FC<Props> = ({ radios, error, scannerState, onSetMode, onUpdate, onRescan }) => {
+const RadiosSection: React.FC<Props> = ({ radios, error, scannerState, onSetMode, onUpdate, onForget, onRescan }) => {
+    const [forgetTarget, setForgetTarget] = useState<Radio | null>(null);
     const byId = new Map(radios.plan.devices.map(d => [d.deviceId, d]));
     const single = radios.devices.length === 1;
 
@@ -191,8 +201,22 @@ const RadiosSection: React.FC<Props> = ({ radios, error, scannerState, onSetMode
                     scannerState={scannerState}
                     single={single}
                     onUpdate={patch => onUpdate(r.id, patch)}
+                    onForget={() => setForgetTarget(r)}
                 />
             ))}
+
+            <ConfirmDialog
+                open={!!forgetTarget}
+                title="Remove unplugged SDR?"
+                confirmLabel="Remove SDR"
+                onCancel={() => setForgetTarget(null)}
+                onConfirm={() => {
+                    if (forgetTarget) onForget(forgetTarget.id);
+                    setForgetTarget(null);
+                }}
+            >
+                This removes <strong>{forgetTarget?.label}</strong> and clears channels pinned to it. If it is plugged in again, it will appear as a new SDR.
+            </ConfirmDialog>
 
             <Typography variant="caption" color="text.secondary" component="div">
                 Gain is in dB; 0 uses the tuner&apos;s AGC. An SDR carrying only digital (P25/DMR) channels uses the

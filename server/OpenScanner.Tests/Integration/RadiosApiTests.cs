@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using OpenScanner.Server.Interfaces;
+using OpenScanner.Server.Models;
 using Xunit;
 
 namespace OpenScanner.Tests;
@@ -35,9 +38,11 @@ public class TwoMockSdrsFactory : WebApplicationFactory<Program>
 public class RadiosApiTests : IClassFixture<TwoMockSdrsFactory>
 {
     private readonly HttpClient _client;
+    private readonly TwoMockSdrsFactory _factory;
 
     public RadiosApiTests(TwoMockSdrsFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -90,6 +95,43 @@ public class RadiosApiTests : IClassFixture<TwoMockSdrsFactory>
         await Radios();
         var res = await _client.PutAsJsonAsync("/api/radios/sn:NOPE", new { label = "x" });
         Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task ForgetsOnlyUnpluggedDonglesAndClearsTheirChannelPins()
+    {
+        var db = _factory.Services.GetRequiredService<IDatabase>();
+        const string id = "sn:UNPLUGGED";
+        await db.UpsertSdrDeviceAsync(new SdrDeviceConfig { Id = id, Label = "Old antenna", Serial = "UNPLUGGED" });
+        int? channelId = null;
+        try
+        {
+            await Radios();
+            var created = await (await _client.PostAsJsonAsync("/api/channels", new { frequency = 153.0991, alphaTag = "Old Pin", mode = "NFM" }))
+                .Content.ReadFromJsonAsync<JsonElement>();
+            channelId = created.GetProperty("id").GetInt32();
+            var pin = await _client.PutAsJsonAsync("/api/radios/assignments", new { channelIds = new[] { channelId.Value }, deviceId = id });
+            Assert.Equal(HttpStatusCode.OK, pin.StatusCode);
+
+            var attached = await _client.DeleteAsync("/api/radios/sn:MOCK0000");
+            Assert.Equal(HttpStatusCode.Conflict, attached.StatusCode);
+
+            var unknown = await _client.DeleteAsync("/api/radios/sn:NOPE");
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+            var removed = await _client.DeleteAsync("/api/radios/sn:UNPLUGGED");
+            Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+            var response = await removed.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.DoesNotContain(response.GetProperty("devices").EnumerateArray(), d => d.GetProperty("id").GetString() == id);
+            Assert.DoesNotContain((await Radios()).GetProperty("devices").EnumerateArray(), d => d.GetProperty("id").GetString() == id);
+            var channels = await _client.GetFromJsonAsync<JsonElement>("/api/channels");
+            Assert.Equal(JsonValueKind.Null, channels.EnumerateArray().Single(c => c.GetProperty("id").GetInt32() == channelId).GetProperty("sdrDeviceId").ValueKind);
+        }
+        finally
+        {
+            if (channelId is int value) await db.DeleteChannelAsync(value);
+            await db.ForgetSdrDeviceAsync(id);
+        }
     }
 
     [Fact]

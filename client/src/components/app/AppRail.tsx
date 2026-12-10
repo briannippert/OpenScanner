@@ -64,7 +64,7 @@ const AppRail: React.FC<Props> = ({
   const topActions: RailAction[] = [
     { label: 'Live Ops', icon: <DashboardIcon fontSize="small" />, onClick: onOpenLiveOps, active: view === 'live' },
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon fontSize="small" />, onClick: onOpenMap, active: view === 'map' }] : []),
-    { label: 'Statistics', icon: <InsightsIcon fontSize="small" />, onClick: onOpenStats },
+    { label: 'Statistics', icon: <InsightsIcon fontSize="small" />, onClick: onOpenStats, active: view === 'stats' },
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', visibleLabel: 'Daily Report', icon: <SummarizeIcon fontSize="small" />, onClick: onOpenReport, active: view === 'report' }] : []),
     {
       label: 'Fire Tone Outs',

@@ -32,6 +32,7 @@ Each dongle has a card:
 | **On/off switch** | Stop using the dongle without unplugging it. |
 | **Analog dB / Digital dB / Mixed dB** | Tuner gain when the dongle carries only analog, only digital, or both kinds of channel. `0` is automatic. See [Gain](multiple-sdrs.md#gain). |
 | **PPM** | The dongle's crystal error. See [Frequency correction](#frequency-correction). |
+| **Remove** | Shown only for an unplugged dongle. Forgets its settings and clears channels pinned to it. If plugged in again, it appears as a new SDR. |
 
 The card also says what the dongle is doing: fast-scanning a range, hopping through some channels, or idle.
 

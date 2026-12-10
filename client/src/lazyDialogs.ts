@@ -34,7 +34,6 @@ const importers = {
   AliasManager: () => import('./components/settings/AliasManager'),
   CommandPalette: () => import('./components/app/CommandPalette'),
   RfDebugDialog: () => import('./components/debug/RfDebugDialog'),
-  StatsDialog: () => import('./components/history/StatsDialog'),
   // Pages of Settings, split out of its chunk because they are large and seldom shown.
   UpdatePanel: () => import('./components/settings/UpdatePanel'),
   SystemDebugPanel: () => import('./components/debug/SystemDebugPanel'),
@@ -46,7 +45,6 @@ export const SettingsManager = lazy(() => load(importers.SettingsManager));
 export const AliasManager = lazy(() => load(importers.AliasManager));
 export const CommandPalette = lazy(() => load(importers.CommandPalette));
 export const RfDebugDialog = lazy(() => load(importers.RfDebugDialog));
-export const StatsDialog = lazy(() => load(importers.StatsDialog));
 export const UpdatePanel = lazy(() => load(importers.UpdatePanel));
 export const SystemDebugPanel = lazy(() => load(importers.SystemDebugPanel));
 

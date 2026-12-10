@@ -15,13 +15,15 @@ import { useScannerApp } from './hooks/useScannerApp';
 import { useDashboardLayout } from './hooks/useDashboardLayout';
 import OpsDashboard from './components/ops/OpsDashboard';
 import type { AppView } from './hooks/useAppView';
+import type { NameFor } from './lib/aliasLabels';
 
 const MapPage = lazy(() => import('./pages/MapPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
+const StatsPage = lazy(() => import('./pages/StatsPage'));
 
 // Scanner telemetry updates often; the selected page only needs to render for its own data.
-const AuxiliaryPane = memo(function AuxiliaryPane({ view }: { view: Exclude<AppView, 'live'> }) {
-  return <Suspense fallback={null}>{view === 'map' ? <MapPage embedded /> : <ReportPage embedded />}</Suspense>;
+const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor }: { view: Exclude<AppView, 'live'>; nameFor: NameFor }) {
+  return <Suspense fallback={null}>{view === 'map' ? <MapPage embedded /> : view === 'report' ? <ReportPage embedded /> : <StatsPage nameFor={nameFor} />}</Suspense>;
 });
 
 function App() {
@@ -29,7 +31,7 @@ function App() {
   const [layout] = useDashboardLayout();
   const {
     volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
-    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, updateAvailable, resumeScan,
+    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, openStats, updateAvailable, resumeScan,
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
@@ -63,7 +65,7 @@ function App() {
           onToggleFullscreen={toggleFullscreen}
           onOpenFireTones={dialog.fireTones.open}
           onOpenSettings={dialog.settings.open}
-          onOpenStats={dialog.stats.open}
+          onOpenStats={openStats}
           onOpenAliases={dialog.aliases.open}
           updateAvailable={updateAvailable}
           onOpenUpdate={app.openUpdate}
@@ -84,7 +86,7 @@ function App() {
             onToggleFullscreen={toggleFullscreen}
             onOpenFireTones={dialog.fireTones.open}
             onOpenSettings={dialog.settings.open}
-            onOpenStats={dialog.stats.open}
+            onOpenStats={openStats}
             onOpenAliases={dialog.aliases.open}
             onOpenMap={mapAvailable ? openMap : undefined}
             onOpenReport={mapAvailable ? openReport : undefined}
@@ -94,7 +96,7 @@ function App() {
 
           <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
             {view !== 'live' ? (
-              <AuxiliaryPane view={view} />
+              <AuxiliaryPane view={view} nameFor={scanner.nameFor} />
             ) : layout === 'ops' ? (
             <Box sx={{ flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' } }}>
               <OpsDashboard app={app} />
