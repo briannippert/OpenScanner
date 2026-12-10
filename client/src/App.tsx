@@ -100,7 +100,6 @@ function App() {
             ) : layout === 'ops' ? (
             <Box sx={{
               flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' },
-              '@media (max-width: 1699.95px), (max-height: 950px)': { overflowY: 'auto' },
             }}>
               <OpsDashboard app={app} />
             </Box>
