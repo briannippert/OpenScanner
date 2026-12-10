@@ -54,6 +54,27 @@ public abstract class DSDBase : IDecoder
 
     public abstract string GetCommandLine(Channel channel);
 
+    /// <summary>How to start the decoder: its command line in a shell, unless overridden.</summary>
+    protected virtual ProcessStartInfo GetStartInfo(Channel channel)
+    {
+        var psi = new ProcessStartInfo(PlatformTools.Bash);
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add(GetCommandLine(channel));
+        return psi;
+    }
+
+    /// <summary><see cref="InputSource"/> for samples from <see cref="FeedInput"/>.</summary>
+    internal const string StdinSource = "cat -";
+
+    /// <summary>
+    /// The part of the pipeline ahead of dsd-fme. On Windows dsd-fme reads our stdin itself: its
+    /// build comes with a bash but no cat.
+    /// </summary>
+    protected static string SourceStage(string source) => SourceStage(source, OperatingSystem.IsWindows());
+
+    internal static string SourceStage(string source, bool windows) =>
+        windows && source == StdinSource ? "" : $"{PlatformTools.Stdbuf("-o0")}{source} | ";
+
     protected virtual Task OnStarted(CancellationToken token) => Task.CompletedTask;
 
     public async Task StartAsync(Channel channel, CancellationToken token)
@@ -63,18 +84,15 @@ public abstract class DSDBase : IDecoder
         var innerToken = _decodeCts.Token;
 
         Bind(channel);
-        var cmd = GetCommandLine(channel);
-
-        var psi = new ProcessStartInfo("bash", $"-c \"{cmd}\"")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = CanFeedInput,
-            UseShellExecute = false
-        };
+        var psi = GetStartInfo(channel);
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        psi.RedirectStandardInput = CanFeedInput;
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
         foreach (var (name, value) in DsdKeys.Environment(channel)) psi.Environment[name] = value;
 
-        _logger.LogInformation($"Decoder starting: {cmd}");
+        _logger.LogInformation("Decoder starting: {Command}", psi.ArgumentList.LastOrDefault() ?? $"{psi.FileName} {psi.Arguments}");
 
         Process? process;
         try

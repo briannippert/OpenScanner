@@ -1,0 +1,140 @@
+name: Desktop app
+
+# Builds the desktop installers from a successful main-branch release and adds them to that release.
+# A failure here never holds up a release. Manual builds live in desktop-manual.yml.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  WHISPER_CPP_REF: v1.9.4
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0 # Nerdbank.GitVersioning needs full history
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build whisper-cli
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            scripts/build_whisper.sh whisper-out
+          else
+            git clone --quiet --depth 1 --branch "$WHISPER_CPP_REF" https://github.com/ggerganov/whisper.cpp.git whisper-src
+            cmake -S whisper-src -B whisper-src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+              -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+            cmake --build whisper-src/build --config Release --target whisper-cli -j 4
+            mkdir -p whisper-out/bin
+            cp "$(find whisper-src/build/bin -name 'whisper-cli*' -type f | head -1)" whisper-out/bin/
+            cp whisper-src/LICENSE whisper-out/
+          fi
+
+      - name: Get ffmpeg
+        run: |
+          mkdir ffmpeg-get && cd ffmpeg-get && npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund ffmpeg-static@5.3.0
+          node node_modules/ffmpeg-static/install.js
+          echo "FFMPEG=$(node -p 'require("ffmpeg-static").replaceAll("\\", "/")')" >> "$GITHUB_ENV"
+
+      - name: Get the rtl-sdr programs
+        run: |
+          desktop/rtl-sdr/build.sh rtl-sdr-out
+          # Lists the dongles the way the server does. There are none here, but the programs have to run.
+          (rtl-sdr-out/bin/rtl_test -d openscanner-enumerate 2>&1 || true) | tee rtl-test.txt
+          grep -q 'No supported devices found' rtl-test.txt
+
+      - name: Build the radio flasher
+        run: desktop/firmware/build-flasher.sh flasher-out
+
+      - name: Test
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      # Real P25 and DMR calls through the decoder pipeline. On Linux the .NET workflow does this; Windows differs in its
+      # shell and in the dsd-fme build, which the app downloads (and doesn't ship).
+      - name: Decode with the downloaded dsd-fme
+        if: runner.os == 'Windows'
+        run: |
+          node -e "new (require('./desktop/src/dsd').Decoder)({ home: process.env.RUNNER_TEMP }).install()"
+          DSD=$(find "$(cygpath -u "$RUNNER_TEMP")" -name dsd-fme.exe -exec dirname {} \;)
+          export PATH="$(dirname "$(cygpath -u "$FFMPEG")"):$PATH:$DSD"
+          dotnet test server/OpenScanner.Tests -p:SkipFrontendBuild=true --filter "FullyQualifiedName~OffAirDecodeTests|FullyQualifiedName~DecoderCommandLineTests"
+
+      - name: Package
+        working-directory: desktop
+        run: |
+          dotnet tool install -g nbgv
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          VERSION=$(nbgv get-version -v SemVer2)
+          node bundle.mjs --whisper ../whisper-out --ffmpeg "$FFMPEG" --rtl-sdr ../rtl-sdr-out --flasher ../flasher-out
+          npx electron-builder --publish never -c.extraMetadata.version="$VERSION"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            desktop/dist/OpenScanner-*
+            desktop/dist/latest*.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Add to the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool install -g nbgv
+          VERSION=$("$HOME/.dotnet/tools/nbgv" get-version -v SemVer2)
+          gh release upload "v$VERSION" dist/* --clobber

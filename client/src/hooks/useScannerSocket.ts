@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState } from '../types';
+import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState, IncidentSummary } from '../types';
 import type { NameFor } from '../lib/aliasLabels';
 
 // Channel-scoped alias key; toFixed(4) neutralizes REAL float equality on both sides.
@@ -19,6 +19,7 @@ export function useScannerSocket() {
   const [radioEvents, setRadioEvents] = useState<RadioEvent[]>([]);
   const [aliases, setAliases] = useState<RadioAlias[]>([]);
   const [aliasCandidates, setAliasCandidates] = useState<AliasCandidate[]>([]);
+  const [incidentSummaries, setIncidentSummaries] = useState<Map<string, IncidentSummary>>(() => new Map());
   const [updateLog, setUpdateLog] = useState<string[]>([]);
   const [updateState, setUpdateState] = useState<UpdateState>('idle');
 
@@ -237,6 +238,15 @@ export function useScannerSocket() {
               if (events.some(x => x.id === newEvent.id)) return events;
               return [newEvent, ...events].slice(0, 100);
             });
+          } else if (message.type === 'INCIDENT_SUMMARY' && message.payload) {
+            const summary = message.payload as IncidentSummary;
+            if (summary.incidentId) {
+              setIncidentSummaries(prev => {
+                const next = new Map(prev);
+                next.set(summary.incidentId, summary);
+                return next;
+              });
+            }
           } else if (message.type === 'UPDATE_PROGRESS') {
             const p = message.payload as UpdateProgress;
             if (p.state) setUpdateState(p.state);
@@ -265,6 +275,7 @@ export function useScannerSocket() {
     radioEvents,
     aliases,
     aliasCandidates,
+    incidentSummaries,
     nameFor,
     refreshAliasCandidates,
     handleSaveAlias,

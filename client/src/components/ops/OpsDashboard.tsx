@@ -8,9 +8,10 @@ import { Box, useMediaQuery } from '@mui/material';
 import type { Channel } from '../../types';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 import { surface } from '../../theme/tokens';
-import EventLog from '../EventLog';
-import TransmissionLog from '../TransmissionLog';
+import EventLog from '../history/EventLog';
+import TransmissionLog from '../history/TransmissionLog';
 import { useChannelActivity, useInsights } from './opsData';
+import ZonePicker from '../channels/ZonePicker';
 import OpsChannelList from './OpsChannelList';
 import NowReceiving from './NowReceiving';
 import InsightsRail from './InsightsRail';
@@ -43,15 +44,16 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
     }}>
       {/* Channels: left rail on desktop, after the log on a phone. */}
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: { xs: 360, md: 640, lg: 0 }, maxHeight: { md: 640, lg: 'none' }, order: { xs: 2, md: 0 } }}>
+        <ZonePicker receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
         <OpsChannelList rows={rows} loaded={scanner.channelsLoaded} nameFor={scanner.nameFor}
           onHold={app.handleHold} onToggleAvoid={app.handleToggleAvoid} onEdit={dialog.channels.open}
           monitoring={app.monitoring} onMonitor={app.toggleMonitor} />
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minHeight: 0, minWidth: 0, order: { xs: 1, md: 0 } }}>
-        <NowReceiving variant={narrow ? 'card' : 'strip'} state={scannerState} manualHold={manualHold}
+        <NowReceiving variant={narrow ? 'card' : 'strip'} state={scannerState} analyser={audio.audioAnalyser} manualHold={manualHold}
           channelCount={scanner.channels.filter(c => !c.avoid).length} nameFor={scanner.nameFor}
-          onSkip={skipShown} onHold={holdShown} />
+          onSkip={skipShown} onHold={holdShown} onFocusChannel={app.handleHold} />
         <Box sx={{ ...panel, flex: 1, display: 'flex', flexDirection: 'column', minHeight: { xs: 520, md: 520, lg: 0 } }}>
           <TransmissionLog
             dense
@@ -63,6 +65,8 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
             loaded={scanner.logLoaded}
             toneOutIds={app.toneOutIds}
             nameFor={scanner.nameFor}
+            aiEnabled={app.mapAvailable}
+            incidentSummaries={scanner.incidentSummaries}
           />
         </Box>
       </Box>

@@ -21,6 +21,13 @@ Microsoft.Data.Sqlite (MIT) with SQLite (public domain), and NSwag (MIT).
 The web client bundles its npm dependencies (React, MUI and others) under their
 respective licences; see `client/package.json`.
 
+### rtl-sdr and libusb (desktop app only)
+The desktop app includes `rtl_sdr`, `rtl_fm` and `rtl_test` from
+[rtl-sdr-blog](https://github.com/rtlsdrblog/rtl-sdr-blog) (GPL-2.0-or-later), which
+contain [libusb](https://github.com/libusb/libusb) (LGPL-2.1-or-later). Their licence
+texts and complete sources are in the app's `resources/openscanner/licenses` folder.
+OpenScanner runs them as separate processes.
+
 ## Built on the device by the installer (not distributed by OpenScanner)
 
 ### mbelib
@@ -41,3 +48,6 @@ downloads the source and compiles it on your device.
 [dsd-fme](https://github.com/lwvmobile/dsd-fme) is ISC licensed with several
 GPL-2.0 components. It links against mbelib, so it is likewise compiled on the
 device rather than shipped. OpenScanner runs it as a separate process.
+
+On Windows the desktop app can download the build that dsd-fme's author publishes,
+when the user asks for it. That download comes from dsd-fme's GitHub releases.

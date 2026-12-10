@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import VuMeter from './components/VuMeter';
+import VuMeter from './components/scanner/VuMeter';
 
 describe('Environment Setup', () => {
   it('should pass a basic truthy test', () => {

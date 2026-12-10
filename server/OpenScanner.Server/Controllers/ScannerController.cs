@@ -46,6 +46,14 @@ public class ScannerController : ControllerBase
     {
         if (ChannelKeyValidator.Apply(channel, stored: null) is string keyError) return BadRequest(keyError);
 
+        if (ChooseReceiver(channel, stored: null) is string receiverError) return Failed(receiverError);
+        if (Duplicate(channel, await _db.GetAllChannelsAsync()) is string duplicate) return Failed(duplicate);
+
+        if (channel.IsOnRadio && _radio is IZoneReceiver receiver)
+            return await receiver.SaveChannelAsync(null, channel) is string error
+                ? Failed(error)
+                : CreatedAtAction(nameof(GetAllChannels), new { id = channel.Id }, channel);
+
         var id = await _db.AddChannelAsync(channel);
         channel.Id = id;
         _radio.ReloadChannels();
@@ -65,11 +73,15 @@ public class ScannerController : ControllerBase
         channel.Id = id;
 
         // Clients never see saved keys, so merge them back in before the row is overwritten.
-        var stored = (await _db.GetAllChannelsAsync()).FirstOrDefault(c => c.Id == id);
+        var all = (await _db.GetAllChannelsAsync()).ToList();
+        var stored = all.FirstOrDefault(c => c.Id == id);
         if (ChannelKeyValidator.Apply(channel, stored) is string keyError) return BadRequest(keyError);
-        
-        // If we are avoiding this channel, check if we are currently holding it
-        if (channel.Avoid)
+        if (ChooseReceiver(channel, stored) is string receiverError) return Failed(receiverError);
+        if ((stored == null || !SameFrequency(stored, channel)) && Duplicate(channel, all) is string duplicate) return Failed(duplicate);
+        bool moved = stored != null && stored.IsOnRadio != channel.IsOnRadio;
+
+        // A channel that is avoided, or given to another receiver, can't stay held
+        if (channel.Avoid || moved)
         {
             var state = _radio.GetState();
             if (state.ManualHoldFrequency.HasValue && Math.Abs(state.ManualHoldFrequency.Value - channel.Frequency) < 0.0001)
@@ -78,10 +90,44 @@ public class ScannerController : ControllerBase
             }
         }
 
+        var receiver = _radio as IZoneReceiver;
+        if (stored != null && receiver != null && channel.IsOnRadio)
+        {
+            if (moved) return await receiver.TakeChannelAsync(channel) is string refused ? Failed(refused) : Ok();
+            if (receiver.ChangesRadio(stored, channel))
+                return await receiver.SaveChannelAsync(stored, channel) is string error ? Failed(error) : Ok();
+        }
+
         await _db.UpdateChannelAsync(channel);
         _radio.ReloadChannels();
+        // An SDR's channel that went to another frequency leaves the old one to the radio's zone.
+        if (stored != null && receiver != null && !SameFrequency(stored, channel)) await receiver.RelistAsync(stored.Frequency);
         return Ok();
     }
+
+    /// <summary>
+    /// Settles which receiver the channel belongs to. There is a choice only when a DM-1701 and SDRs run together;
+    /// otherwise it keeps what it has. Returns a message when the request names no such receiver.
+    /// </summary>
+    private string? ChooseReceiver(Channel channel, Channel? stored)
+    {
+        var receiver = _radio as IZoneReceiver;
+        if (receiver?.HasSdr != true)
+            channel.Receiver = stored != null ? stored.Receiver : receiver != null ? Channel.OnDm1701 : Channel.OnSdr;
+        else
+            channel.Receiver ??= stored?.Receiver ?? Channel.OnSdr;
+        return channel.Receiver is null or Channel.OnDm1701 or Channel.OnSdr ? null : "Unknown receiver.";
+    }
+
+    /// <summary>A frequency can be listed once, whichever receiver it is on. Returns a message when another channel has it.</summary>
+    private string? Duplicate(Channel channel, IEnumerable<Channel> all)
+    {
+        if (all.FirstOrDefault(c => c.Id != channel.Id && SameFrequency(c, channel)) is not { } other) return null;
+        var message = $"{other.AlphaTag} is already on that frequency.";
+        return other.IsOnRadio != channel.IsOnRadio ? $"{message} To change what listens to it, edit that channel." : message;
+    }
+
+    private static bool SameFrequency(Channel a, Channel b) => Math.Abs(a.Frequency - b.Frequency) < 0.00005;
 
     /// <summary>
     /// Deletes a channel.
@@ -89,12 +135,23 @@ public class ScannerController : ControllerBase
     /// <param name="id">The ID of the channel to delete.</param>
     [HttpDelete("channels/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DeleteChannel(int id)
     {
+        var receiver = _radio as IZoneReceiver;
+        var stored = receiver == null ? null : (await _db.GetAllChannelsAsync()).FirstOrDefault(c => c.Id == id);
+        if (stored is { IsOnRadio: true })
+            return await receiver!.DeleteChannelAsync(stored) is string error ? Failed(error) : Ok();
+
         await _db.DeleteChannelAsync(id);
         _radio.ReloadChannels();
+        if (stored != null) await receiver!.RelistAsync(stored.Frequency);
         return Ok();
     }
+
+    /// <summary>A plain-text 400, which the client shows to the user.</summary>
+    private static ContentResult Failed(string message) =>
+        new() { StatusCode = StatusCodes.Status400BadRequest, ContentType = "text/plain", Content = message };
 
     /// <summary>
     /// Retrieves the current real-time state of the scanner.

@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'"><title>Radio firmware</title>
+<style>
+body{margin:0;padding:22px 26px;background:#111317;color:#e8edf2;font:14px/1.55 system-ui}
+h1{font-size:19px;margin:0 0 10px}p{margin:0 0 12px}small,summary{color:#9aa4b2}
+ul,ol{margin:0 0 14px;padding-left:20px}li{margin:4px 0}
+progress{width:100%;height:12px;accent-color:#39ff88;margin:4px 0 14px}
+button{font:inherit;padding:8px 16px;border-radius:7px;border:1px solid #2a2f37;background:#1b1f26;color:inherit;margin-right:8px;cursor:pointer}
+button.main{background:#39ff88;border-color:#39ff88;color:#08090b;font-weight:600}
+#message{color:#ffb44d;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#9aa4b2;max-height:180px;overflow:auto}
+button:disabled{opacity:.6;cursor:default}[hidden]{display:none}
+</style></head><body>
+<h1 id="title" role="status"></h1><p id="text"></p><p id="message"></p>
+<div id="about"><ul><li>Clear P25 audio in OpenScanner</li><li>The radio no longer takes over internet addresses on this computer</li><li>Steadier simplex DMR reception</li></ul>
+<p>Your channels, settings and voice codec stay. It takes about two minutes. Use a charged battery, and don't unplug the radio while it is being written.</p></div>
+<ol id="steps"><li>Switch the radio <b>off</b>. Leave the cable in.</li><li>Hold <b>PTT</b> and the <b>side key just above it</b> (SK1).</li><li>Switch the radio <b>on</b> while holding both, then let go.</li></ol>
+<progress id="progress" max="100"></progress>
+<p><button id="install" class="main"></button><button id="check">Check again</button><button id="cancel">Cancel</button><button id="decline">Don't offer this again</button></p>
+<p><small id="radio"></small></p>
+<details id="details"><summary>Details</summary><pre id="log"></pre></details>
+<script src="firmware-page.js"></script></body></html>

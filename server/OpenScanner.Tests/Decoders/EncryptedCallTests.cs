@@ -57,7 +57,7 @@ public class EncryptedCallTests
         var ch = new Channel { Frequency = 155, Mode = "P25", EncryptionKeys = [Key("adp", 0x12, Adp), Key("aes256", 0x13, Aes256)] };
         var cmd = new P25(NullLogger<P25>.Instance).GetCommandLine(ch);
 
-        Assert.Contains("-K <(printenv OPENSCANNER_KEYS)", cmd);
+        Assert.Contains("-K <(IFS=; echo $OPENSCANNER_KEYS)", cmd);
         Assert.DoesNotContain(Adp, cmd);
         Assert.DoesNotContain(Aes256[..16], cmd);
         var env = Assert.Single(DsdKeys.Environment(ch));

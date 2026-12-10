@@ -18,7 +18,7 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
-import NowPlayingBar from '../components/NowPlayingBar';
+import NowPlayingBar from '../components/scanner/NowPlayingBar';
 import EmptyState from '../components/common/EmptyState';
 import SegmentedControl from '../components/common/SegmentedControl';
 import { apiJson } from '../components/common/apiBase';

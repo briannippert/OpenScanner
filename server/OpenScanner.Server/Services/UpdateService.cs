@@ -289,7 +289,8 @@ public class UpdateService : IUpdateService, IHostedService
             // machine. Source checkouts have nothing to compare against but the
             // version, so they still see that a newer release exists.
             var asset = LocalAssetName;
-            var installable = !AppPaths.IsInstalled || (asset != null && release.Assets.ContainsKey(asset));
+            // The desktop app updates itself, server included.
+            var installable = !AppPaths.IsDesktop && (!AppPaths.IsInstalled || (asset != null && release.Assets.ContainsKey(asset)));
             var available = IsNewerRelease(currentVersion, release.Tag) && installable;
 
             lock (_lock)
@@ -345,6 +346,11 @@ public class UpdateService : IUpdateService, IHostedService
         var handedOff = false;
         try
         {
+            if (AppPaths.IsDesktop)
+            {
+                Fail("The desktop app updates itself.");
+                return;
+            }
             if (!AppPaths.IsInstalled)
             {
                 Fail("This server is running from a source checkout, not a release install. Update it with git and rebuild.");

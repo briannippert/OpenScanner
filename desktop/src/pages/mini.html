@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'"><title>OpenScanner mini player</title>
+<style>
+body{margin:0;height:100vh;box-sizing:border-box;padding:12px 14px;background:#111317;color:#e8edf2;font:14px system-ui;border:1px solid #2a2f37;-webkit-app-region:drag;user-select:none;display:flex;flex-direction:column;justify-content:space-between}
+#name{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.active #name{color:#39ff88}
+#row{display:flex;align-items:center;gap:6px}
+#detail{flex:1;color:#9aa4b2;font-family:ui-monospace,monospace;font-size:12px}
+button{-webkit-app-region:no-drag;background:#1b1f26;color:#e8edf2;border:1px solid #2a2f37;border-radius:6px;padding:5px 10px;font:600 12px system-ui;cursor:pointer}
+button:hover{background:#262b34}button:disabled{opacity:.4;cursor:default}button[aria-pressed=true]{border-color:#39ff88;color:#39ff88}
+</style></head><body>
+<div id="name" role="status"></div>
+<div id="row"><span id="detail"></span>
+<button id="hold">Hold</button><button id="skip">Skip</button><button id="mute">Mute</button><button id="mini" aria-label="Close">✕</button></div>
+<script src="mini.js"></script></body></html>

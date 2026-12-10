@@ -146,6 +146,27 @@ public class RadioCoordinatorTests : IDisposable
         Assert.Equal(2, _factory.Live("A").AssignCount);
     }
 
+    /// <summary>A new install has a dongle and no channels. It used to say the SDR was disconnected.</summary>
+    [Fact]
+    public void AttachedSdrWithoutChannels_IsConnectedAndIdle()
+    {
+        _radio.Start();
+        var sdr = Sdr("A");
+        _radio.Apply(Snapshot(Array.Empty<Channel>(), sdr) with
+        {
+            Devices = [new SdrDevice(sdr, new SdrDeviceInfo(0, "Realtek", "RTL2838UHIDIR", "A", "A", true))],
+        });
+
+        var state = _radio.GetState();
+        Assert.Empty(_factory.Created);
+        Assert.Equal("IDLE", state.Status);
+        Assert.True(state.IsHardwareConnected);
+        Assert.True(Assert.Single(state.Devices!).IsHardwareConnected);
+
+        _radio.Apply(SdrSnapshot.Empty);
+        Assert.False(_radio.GetState().IsHardwareConnected);
+    }
+
     [Fact]
     public void SdrLosingAllChannels_IsStopped()
     {

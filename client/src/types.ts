@@ -27,6 +27,8 @@ export interface Channel {
     dmrTalkgroup?: number;
     /** The SDR this channel is pinned to in Manual assignment mode; null/absent lets the planner place it. */
     sdrDeviceId?: string | null;
+    /** What listens to it when a DM-1701 and SDRs run together; absent means an SDR. */
+    receiver?: 'DM1701' | 'SDR' | null;
     /** City/state this channel serves; grounds AI address lookups for its calls. */
     city?: string | null;
     state?: string | null;
@@ -97,7 +99,8 @@ export interface ScannerState {
     devices?: SdrDeviceState[];
 }
 
-export type SdrRole = 'FastScan' | 'Hop' | 'Idle';
+/** `Radio` is a DM-1701 beside the SDRs: it has no tuner settings here. */
+export type SdrRole = 'FastScan' | 'Hop' | 'Idle' | 'Radio';
 export type GainClass = 'Analog' | 'Digital' | 'Mixed';
 
 /** Live state of one SDR, broadcast with the scanner state. */
@@ -159,6 +162,18 @@ export interface SdrPlan {
 }
 
 export type AssignmentMode = 'auto' | 'manual';
+
+/** What the scanner receives with: SDRs, a radio that keeps its own channels in zones, or both. */
+export interface ReceiverInfo {
+  name: string;
+  /** There are only SDRs: no zones, and a channel list edited here. */
+  isSdr: boolean;
+  /** There are SDRs, alone or beside the radio: gain, squelch, monitor and spectrum. */
+  hasSdr: boolean;
+  zones: string[];
+  /** The zone being scanned, as an index into `zones`. */
+  zone: number | null;
+}
 
 export interface RadiosResponse {
     mode: AssignmentMode;

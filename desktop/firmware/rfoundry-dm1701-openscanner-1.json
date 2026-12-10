@@ -1,0 +1,248 @@
+{
+  "format": "rfoundry-release/1",
+  "board": "dm1701",
+  "board_name": "Baofeng DM-1701",
+  "version": "openscanner-1",
+  "git": "a4b7d594",
+  "git_full": "a4b7d594fcb15f3c8d8ff6f99311c251f1bcf783",
+  "image": {
+    "file": "rfoundry-dm1701-openscanner-1.bin",
+    "size": 706968,
+    "sha256": "603bcdacf9d8c9926d5b891598456e02591853611a72bef9d7101e9a057a21b9"
+  },
+  "ranges": [
+    {
+      "addr": "0x0800C000",
+      "size": 706968
+    }
+  ],
+  "sectors": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "codec": {
+    "included": false,
+    "profile": "dm1701-v0206-csv-s11",
+    "sectors": [
+      10,
+      11
+    ],
+    "windows": [
+      {
+        "addr": "0x080E3A74",
+        "size": 66076
+      },
+      {
+        "addr": "0x080D19F0",
+        "size": 73858
+      },
+      {
+        "addr": "0x080FFF80",
+        "size": 128
+      },
+      {
+        "addr": "0x080E3A34",
+        "size": 66076
+      },
+      {
+        "addr": "0x080D19B0",
+        "size": 73858
+      },
+      {
+        "addr": "0x080E6828",
+        "size": 66048
+      },
+      {
+        "addr": "0x080D4794",
+        "size": 73874
+      },
+      {
+        "addr": "0x080E67E8",
+        "size": 66048
+      },
+      {
+        "addr": "0x080D4754",
+        "size": 73874
+      },
+      {
+        "addr": "0x080E2C98",
+        "size": 61972
+      },
+      {
+        "addr": "0x080D02BC",
+        "size": 69686
+      },
+      {
+        "addr": "0x080E2434",
+        "size": 62008
+      },
+      {
+        "addr": "0x080D0A7C",
+        "size": 69814
+      },
+      {
+        "addr": "0x080E2E38",
+        "size": 62004
+      },
+      {
+        "addr": "0x080D0820",
+        "size": 69702
+      },
+      {
+        "addr": "0x080E3630",
+        "size": 61948
+      },
+      {
+        "addr": "0x080D0FE0",
+        "size": 69830
+      },
+      {
+        "addr": "0x080E2B18",
+        "size": 61972
+      },
+      {
+        "addr": "0x080D013C",
+        "size": 69606
+      },
+      {
+        "addr": "0x080E20B8",
+        "size": 62004
+      },
+      {
+        "addr": "0x080D06FC",
+        "size": 69734
+      },
+      {
+        "addr": "0x080E2C9C",
+        "size": 61968
+      },
+      {
+        "addr": "0x080D0660",
+        "size": 69622
+      },
+      {
+        "addr": "0x080E2280",
+        "size": 61996
+      },
+      {
+        "addr": "0x080D0C60",
+        "size": 69750
+      },
+      {
+        "addr": "0x080E2C78",
+        "size": 62002
+      },
+      {
+        "addr": "0x080D02BC",
+        "size": 69606
+      },
+      {
+        "addr": "0x080E23CC",
+        "size": 61982
+      },
+      {
+        "addr": "0x080D09FC",
+        "size": 69734
+      },
+      {
+        "addr": "0x080E2594",
+        "size": 61974
+      },
+      {
+        "addr": "0x080D0F60",
+        "size": 69750
+      },
+      {
+        "addr": "0x080E2DFC",
+        "size": 61998
+      },
+      {
+        "addr": "0x080D07E0",
+        "size": 69622
+      },
+      {
+        "addr": "0x080E2FB0",
+        "size": 62010
+      },
+      {
+        "addr": "0x080D05FC",
+        "size": 69606
+      },
+      {
+        "addr": "0x080E2704",
+        "size": 61990
+      },
+      {
+        "addr": "0x080D0D3C",
+        "size": 69734
+      },
+      {
+        "addr": "0x080E28CC",
+        "size": 61982
+      },
+      {
+        "addr": "0x080D02A0",
+        "size": 69750
+      },
+      {
+        "addr": "0x080E2134",
+        "size": 62006
+      },
+      {
+        "addr": "0x080D0B20",
+        "size": 69622
+      },
+      {
+        "addr": "0x080E2B18",
+        "size": 61970
+      },
+      {
+        "addr": "0x080D013C",
+        "size": 69814
+      },
+      {
+        "addr": "0x080E2D14",
+        "size": 61974
+      },
+      {
+        "addr": "0x080D06E0",
+        "size": 69830
+      },
+      {
+        "addr": "0x080E251C",
+        "size": 61966
+      },
+      {
+        "addr": "0x080D0EE0",
+        "size": 69702
+      },
+      {
+        "addr": "0x080E2C3C",
+        "size": 61934
+      },
+      {
+        "addr": "0x080D05E0",
+        "size": 69682
+      },
+      {
+        "addr": "0x080E237C",
+        "size": 61998
+      },
+      {
+        "addr": "0x080D09BC",
+        "size": 69686
+      }
+    ],
+    "keep_supported": true
+  },
+  "features": "USB_SERIAL_REQUEST,FM,SUBTONE,DMR,DMR_PRIVACY,DMR_AES,DMR_TALKER_ALIAS,DMR_GPS,DMR_SMS,DMR_TMS,DMR_ARS,DMR_LRRP,DMR_SIGNALING,DMR_EMERGENCY,DMR_ROAMING,DMR_TRUNK,DMR_TRUNK_TX,DMR_TRUNK_SUPL,DMR_TRUNK_GW,DMR_IP_GATEWAY,ZONE_SHARE,DMR_UDP_COMPRESS,NET_TCP,NET_KISS,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,MDNS,TFTP,TFTP_IDDB,IDDB_COMPACT,DMR_CONTROL_STATION,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,TASK_STACKS,USB,HOSTLINK,USB_NETWORK,HOTSPOT,HOTSPOT_SPLIT,DEBUGLINK,CPS_OPENFW,CPS_FAST,VFO,VFO_FM,VFO_DMR,DIAG,LANG_ES,UI_COLOR,UI_SETTINGS,SCAN,DUAL_WATCH,BEEP,SIG_TONES,FM_TX_TONES,DTMF,RX_EXT,VOX,REF_TRIM,BATTERY_SAVE,GPS,STUB_ENTRY,CRASH_LOG,CRASH_SCREEN,CRASH_REPORT,WATCHDOG,SUPPORT_INFO,APRS,APRS_AFSK,APRS_DMR,APRS_RX,GPS_SKY,SATELLITE_TLE,KEY_ASSIGN,CHANNEL_LIST,CHANNEL_EDIT,ZONE_EDIT,CONTACT_EDIT,VOLUME_BAR,P25,P25_TRUNK,NXDN,NXDN_SCRAMBLER",
+  "toolchain": "arm-none-eabi-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614",
+  "variant": "full",
+  "off": "VOICE_CAPTURE,NET_PPP,DEBUGLINK_DMRIP,BACKLIGHT_TEST,FONT_AA,LANG_IT,LANG_FR,LANG_ZH,CJK_GLYPHS,LANG_DEFAULT_ES,LANG_DEFAULT_IT,LANG_DEFAULT_FR,LANG_DEFAULT_ZH,AUDIO_PROBE,APRS_IGATE,AIR_RAW,MBE2400",
+  "git_time": 1796534064
+}

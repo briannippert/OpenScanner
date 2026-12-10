@@ -138,7 +138,7 @@ export function createAppTheme() {
       MuiAppBar: {
         defaultProps: { elevation: 0 },
         styleOverrides: {
-          root: { backgroundColor: surface.raised, borderBottom: `1px solid ${surface.border}` },
+          root: { backgroundColor: '#0E121A', borderBottom: `1px solid ${surface.border}` },
         },
       },
       MuiButton: {

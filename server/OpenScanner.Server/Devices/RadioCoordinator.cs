@@ -201,15 +201,25 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         }
 
         var devices = DeviceStates(snapshot);
+        var attached = devices.Where(d => d.Attached).ToList();
+        var name = attached.Count switch
+        {
+            0 => null,
+            1 => attached[0].Product,
+            _ => $"{attached.Count} SDRs",
+        };
+        var port = attached.Count == 0 ? null : string.Join(", ", attached.Select(d => d.Label));
         if (states.Count == 0)
-            return new ScannerState("IDLE", 0, Squelch: _squelch, Gps: _gps, Devices: devices);
+        {
+            return new ScannerState("IDLE", 0, IsHardwareConnected: devices.Any(d => d.IsHardwareConnected), Squelch: _squelch,
+                DeviceName: name, DevicePort: port, Gps: _gps, Devices: devices);
+        }
 
         // The state the single-channel fields (current channel, IDs, signal) describe: a
         // debug sweep, then an SDR receiving or monitoring, then a hopper, then the first.
         var focus = Focus(states);
         var spectrum = states.FirstOrDefault(s => s.Status == "DEBUG") ?? states.FirstOrDefault(s => s.RfSpectrum != null);
         var parallel = states.Where(s => s.ParallelChannels != null).SelectMany(s => s.ParallelChannels!).ToArray();
-        var attached = devices.Where(d => d.Attached).ToList();
 
         return focus with
         {
@@ -220,18 +230,13 @@ public class RadioCoordinator : BackgroundService, IRadioSource
             IsAudioStreaming = states.Any(s => s.IsAudioStreaming),
             Squelch = _squelch ?? focus.Squelch,
             Gps = _gps,
-            DeviceName = attached.Count switch
-            {
-                0 => null,
-                1 => attached[0].Product,
-                _ => $"{attached.Count} SDRs",
-            },
-            DevicePort = attached.Count == 0 ? null : string.Join(", ", attached.Select(d => d.Label)),
+            DeviceName = name,
+            DevicePort = port,
             Devices = devices,
         };
     }
 
-    private static int StatusRank(string status) => status switch
+    internal static int StatusRank(string status) => status switch
     {
         "DEBUG" => 5,
         "RECEIVING" => 4,
@@ -240,7 +245,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         _ => 1,
     };
 
-    private static ScannerState Focus(List<ScannerState> states) =>
+    internal static ScannerState Focus(IReadOnlyList<ScannerState> states) =>
         states.FirstOrDefault(s => s.Status == "DEBUG")
         ?? states.FirstOrDefault(s => s.Status == "RECEIVING")
         ?? states.FirstOrDefault(s => s.Status == "MONITORING")
@@ -260,6 +265,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         SdrDeviceState Row(SdrDeviceConfig config, bool attached, DeviceAssignment? a)
         {
             var state = _workerStates.GetValueOrDefault(config.Id);
+            var role = a?.Role ?? SdrRole.Idle;
             var fast = a?.Role == SdrRole.FastScan ? a.Banks.FirstOrDefault() : null;
             return new SdrDeviceState(
                 Id: config.Id,
@@ -268,9 +274,10 @@ public class RadioCoordinator : BackgroundService, IRadioSource
                 Serial: config.Serial,
                 Attached: attached,
                 Enabled: config.Enabled,
-                Role: (a?.Role ?? SdrRole.Idle).ToString(),
+                Role: role.ToString(),
                 Status: state?.Status ?? "IDLE",
-                IsHardwareConnected: state?.IsHardwareConnected ?? false,
+                // Without channels nothing opens the dongle, so being plugged in is all there is to know.
+                IsHardwareConnected: state?.IsHardwareConnected ?? (attached && role == SdrRole.Idle),
                 GainClass: (a?.GainClass ?? GainClass.Analog).ToString(),
                 Gain: state?.Gain ?? a?.GainFor(),
                 CenterFrequency: fast?.CenterFrequency,

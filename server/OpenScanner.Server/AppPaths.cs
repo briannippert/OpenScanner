@@ -12,6 +12,8 @@ namespace OpenScanner.Server;
 /// <item><b>Source checkout</b> — the variable is unset and the server runs from
 /// <c>server/OpenScanner.Server</c>, so everything resolves relative to the repo root
 /// two levels up (<c>dotnet run</c>, tests, macOS).</item>
+/// <item><b>Desktop app</b>: as installed, with <c>OPENSCANNER_APP</c> naming the read-only release inside the app's
+/// own package. <c>OPENSCANNER_HOME</c> is the user's data folder.</item>
 /// </list>
 /// Properties are evaluated on each access so tests can switch layouts.
 /// </summary>
@@ -19,6 +21,12 @@ public static class AppPaths
 {
     /// <summary>Environment variable naming the install root.</summary>
     public const string HomeEnvVar = "OPENSCANNER_HOME";
+
+    /// <summary>Environment variable naming the release folder, set by the desktop app.</summary>
+    public const string AppEnvVar = "OPENSCANNER_APP";
+
+    /// <summary>True when the desktop app started this server. It updates and restarts the server itself.</summary>
+    public static bool IsDesktop => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AppEnvVar));
 
     /// <summary>The install root, or null when running from a source checkout.</summary>
     public static string? Home
@@ -49,7 +57,11 @@ public static class AppPaths
     public static string SamplesDir => Path.Combine(DataDir, "samples");
 
     /// <summary>The currently installed release (installed layout only).</summary>
-    public static string AppDir => Path.Combine(Root, "app");
+    public static string AppDir => IsDesktop
+        ? Path.GetFullPath(Environment.GetEnvironmentVariable(AppEnvVar)!)
+        : Path.Combine(Root, "app");
+
+    private static readonly string WhisperCliName = OperatingSystem.IsWindows() ? "whisper-cli.exe" : "whisper-cli";
 
     /// <summary>Built React client.</summary>
     public static string ClientDist => IsInstalled
@@ -69,13 +81,13 @@ public static class AppPaths
     private static string InstalledWhisperDir(string home)
     {
         var local = Path.Combine(home, "whisper");
-        return File.Exists(Path.Combine(local, "bin", "whisper-cli")) ? local : Path.Combine(AppDir, "whisper");
+        return File.Exists(Path.Combine(local, "bin", WhisperCliName)) ? local : Path.Combine(AppDir, "whisper");
     }
 
     /// <summary>The whisper-cli binary.</summary>
     public static string WhisperCli => Home is { } home
-        ? Path.Combine(InstalledWhisperDir(home), "bin", "whisper-cli")
-        : Path.Combine(FindWhisperCheckout(), "build", "bin", "whisper-cli");
+        ? Path.Combine(InstalledWhisperDir(home), "bin", WhisperCliName)
+        : Path.Combine(FindWhisperCheckout(), "build", "bin", WhisperCliName);
 
     /// <summary>Directory holding <c>ggml-&lt;model&gt;.bin</c> files; persists across updates.</summary>
     public static string WhisperModelsDir => Home is { } home

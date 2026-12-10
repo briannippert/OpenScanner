@@ -3,7 +3,7 @@ namespace OpenScanner.Server;
 /// <summary>
 /// Resolves paths to external command-line tools (rtl_sdr, rtl_fm, ffmpeg,
 /// dsd-fme, stdbuf) in a cross-platform way so OpenScanner can run on Linux
-/// (Raspberry Pi) and macOS without hardcoded absolute paths.
+/// (Raspberry Pi), macOS and Windows without hardcoded absolute paths.
 ///
 /// Resolution order for each tool: the current PATH, then a list of well-known
 /// install directories (Homebrew on Apple Silicon / Intel, then the standard
@@ -49,7 +49,7 @@ public static class PlatformTools
 
         foreach (var dir in pathDirs.Concat(WellKnownDirs))
         {
-            var candidate = Path.Combine(dir, tool);
+            var candidate = Path.Combine(dir, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
             if (File.Exists(candidate)) return candidate;
         }
         return null;
@@ -62,21 +62,47 @@ public static class PlatformTools
     public static string DsdFme => Resolve("dsd-fme");
 
     /// <summary>
+    /// The shell decoder pipelines run in. On Windows it is the one that comes with dsd-fme's own
+    /// build: a bash.exe found on PATH is usually WSL's, which can't run these tools. Without
+    /// dsd-fme this names dsd-fme, so the error says what is missing.
+    /// </summary>
+    public static string Bash =>
+        !OperatingSystem.IsWindows() ? "bash"
+        : Path.GetDirectoryName(DsdFme) is { Length: > 0 } dir ? Path.Combine(dir, "bash.exe")
+        : DsdFme;
+
+    /// <summary>
+    /// A tool's path as a word in a bash command line. The desktop app's tools can be in a folder
+    /// with spaces, and bash takes a backslash as an escape.
+    /// </summary>
+    public static string ShellWord(string path) => ShellWord(path, OperatingSystem.IsWindows());
+
+    internal static string ShellWord(string path, bool windows)
+    {
+        if (windows) path = path.Replace('\\', '/');
+        return path.All(c => char.IsAsciiLetterOrDigit(c) || "/._-+:".Contains(c))
+            ? path
+            : "'" + path.Replace("'", "'\\''") + "'";
+    }
+
+    /// <summary>
     /// Returns a <c>stdbuf &lt;args&gt; </c> command prefix (with trailing
     /// space) for tuning pipe buffering, or an empty string when stdbuf is not
     /// available. macOS has no stdbuf by default; <c>gstdbuf</c> (Homebrew
-    /// coreutils) is used when present.
+    /// coreutils) is used when present. Windows never uses one: Git's stdbuf may
+    /// be on PATH, but it only works on Git's own programs.
     /// </summary>
     public static string Stdbuf(string args)
     {
         var bin = StdbufBin;
-        return bin == null ? string.Empty : $"{bin} {args} ";
+        return bin == null ? string.Empty : $"{ShellWord(bin)} {args} ";
     }
 
     private static string? StdbufBin
     {
         get
         {
+            if (OperatingSystem.IsWindows()) return null;
             foreach (var name in new[] { "stdbuf", "gstdbuf" })
             {
                 var path = FindOnDisk(name);

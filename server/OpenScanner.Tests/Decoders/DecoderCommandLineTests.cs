@@ -150,6 +150,25 @@ public class DecoderCommandLineTests
         Assert.Contains("cat -", cmd);
     }
 
+    /// <summary>The desktop app's tools can be in a folder with spaces, and bash eats backslashes.</summary>
+    [Theory]
+    [InlineData("/usr/bin/rtl_fm", false, "/usr/bin/rtl_fm")]
+    [InlineData("/Volumes/My Apps/rtl_fm", false, "'/Volumes/My Apps/rtl_fm'")]
+    [InlineData("/home/o'neil/rtl_fm", false, @"'/home/o'\''neil/rtl_fm'")]
+    [InlineData(@"C:\tools\rtl_fm.exe", true, "C:/tools/rtl_fm.exe")]
+    [InlineData(@"C:\Users\Ann Lee\rtl_fm.exe", true, "'C:/Users/Ann Lee/rtl_fm.exe'")]
+    public void ToolPaths_AreOneWordInTheShell(string path, bool windows, string expected) =>
+        Assert.Equal(expected, OpenScanner.Server.PlatformTools.ShellWord(path, windows));
+
+    /// <summary>dsd-fme's Windows build comes with a bash but no cat, so there it reads stdin itself.</summary>
+    [Fact]
+    public void OnWindows_DsdFmeReadsStdinItself()
+    {
+        Assert.Equal("", DSDBase.SourceStage(DSDBase.StdinSource, windows: true));
+        Assert.EndsWith("rtl_fm -f 155M - | ", DSDBase.SourceStage("rtl_fm -f 155M -", windows: true));
+        Assert.EndsWith("cat - | ", DSDBase.SourceStage(DSDBase.StdinSource, windows: false));
+    }
+
     /// <summary>Default tuning is AUTO gain and no correction, matching rtl_fm's own defaults.</summary>
     [Fact]
     public void DefaultTuning_SelectsAutoGainAndNoCorrection()

@@ -9,7 +9,8 @@ This page is for building OpenScanner from source. To just use it, see [Install]
 | `server/OpenScanner.Server` | ASP.NET Core backend: SDR control, decoding, recording, transcription, API. |
 | `server/OpenScanner.Tests` | Server tests. |
 | `server/OpenScanner.Bench` | Benchmarks. |
-| `client/` | React + TypeScript web client (Vite, MUI). |
+| `client/` | React + TypeScript web client (Vite, MUI). `src/components` has a folder for each part of the page. |
+| `desktop/` | The [desktop app](guide/desktop.md) (Electron): it runs the server and shows the client. |
 | `scripts/` | Installer, updater and release packaging. |
 | `docs/` | This site. |
 

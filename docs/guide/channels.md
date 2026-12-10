@@ -9,6 +9,7 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Name** | Shown on the scanner display and in the history. |
 | **Frequency (MHz)** | The channel frequency, e.g. `154.4300`. |
 | **Description** | Optional note shown under the name in lists. |
+| **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
 | **Mode** | How to decode the channel. See below. |
 | **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. It doesn't affect squelch: the channel opens for any signal, whatever its tone. |
 | **Bandwidth** | NFM only. See [Analog options](#analog-options). |

@@ -1,6 +1,6 @@
-/** Ops layout: one dense row per channel, with live state, last heard, 24h calls, Hold and Avoid. */
-import { memo } from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+/** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
+import { memo, useMemo, useState } from 'react';
+import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
 import PanTool from '@mui/icons-material/PanTool';
@@ -9,11 +9,12 @@ import RadioIcon from '@mui/icons-material/Radio';
 import HearingIcon from '@mui/icons-material/Hearing';
 import { canMonitor, MONITOR_SECONDS } from '../../hooks/useMonitor';
 import type { Channel } from '../../types';
+import { isOnRadio, receiverLabeler } from '../../lib/receivers';
 import { srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
 import { accent, status, surface, text, typography } from '../../theme/tokens';
 import EmptyState from '../common/EmptyState';
 import PanelSkeleton from '../common/PanelSkeleton';
-import { ago, type ChannelActivity } from './opsData';
+import { ago, channelService, SERVICE_COLOR, type ChannelActivity, type ChannelService } from './opsData';
 import { Label, Led, ModeChip, Panel, SignalBar } from './OpsParts';
 
 interface Props {
@@ -29,9 +30,37 @@ interface Props {
 }
 
 const MONO = typography.mono;
+type ServiceFilter = 'all' | ChannelService;
+
+const SERVICE_FILTERS: { id: ServiceFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'pd', label: 'PD' },
+  { id: 'fire', label: 'Fire' },
+  { id: 'ems', label: 'EMS' },
+  { id: 'ops', label: 'Ops' },
+];
+
+const LiveBars = () => (
+  <Box aria-hidden sx={{ display: 'flex', alignItems: 'flex-end', gap: '1.5px', height: 11 }}>
+    {[45, 90, 60, 100, 70, 50].map((h, i) => (
+      <Box
+        key={i}
+        sx={{
+          width: 2.5,
+          height: `${h}%`,
+          borderRadius: '1px',
+          bgcolor: accent.main,
+          animation: `pulse ${0.45 + (i % 3) * 0.15}s ${i * 0.08}s infinite alternate`,
+        }}
+      />
+    ))}
+  </Box>
+);
 
 interface RowProps {
   r: ChannelActivity;
+  /** What listens to the channel, when that differs within the list. */
+  receiver?: string;
   nameFor?: NameFor;
   onHold: (c: Channel) => void;
   onToggleAvoid: (c: Channel) => void;
@@ -39,63 +68,86 @@ interface RowProps {
   onMonitor?: (c: Channel) => void;
 }
 
-function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid, monitoring, onMonitor }: RowProps) {
+function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitoring, onMonitor }: RowProps) {
   const c = r.channel;
+  const svc = channelService(c);
+  const svcColor = SERVICE_COLOR[svc];
+  const pinnedActions = r.active || r.held || c.avoid || monitoring;
+
   return (
-      <Box data-testid="ops-channel" sx={{
-        display: 'grid', gridTemplateColumns: '10px minmax(0, 1fr) auto auto', gap: 1, alignItems: 'center',
-        px: 0.75, py: 0.6, borderRadius: '6px', opacity: c.avoid ? 0.5 : 1,
-        bgcolor: r.held ? alpha(status.warn, 0.08) : r.active ? alpha(accent.main, 0.06) : 'transparent',
-        borderLeft: `2px solid ${r.held ? status.warn : r.active ? accent.main : 'transparent'}`,
-        '&:hover': { bgcolor: surface.raised },
-      }}>
-        <Led on={r.active} />
-        <Box sx={{ minWidth: 0 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-            <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: r.held ? status.warn : text.primary, minWidth: 0 }} noWrap title={c.description || c.alphaTag}>
-              {c.alphaTag}
-            </Typography>
-            <ModeChip mode={c.mode} />
-          </Box>
-          <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: text.secondary }} noWrap>
-            {c.frequency.toFixed(4)}
-            {r.active && r.live?.sourceID != null ? (
-              <> · <span style={{ color: status.warn }}>{srcLabel(nameFor, r.live.sourceID, c.alphaTag, c.frequency)}</span>
-                {' → '}<span style={{ color: status.info }}>{tgLabel(nameFor, r.live.targetID, c.alphaTag, c.frequency)}</span></>
-            ) : r.held ? ' · held' : c.avoid ? ' · avoided' : null}
+    <Box data-testid="ops-channel" sx={{
+      display: 'grid', gridTemplateColumns: '3px minmax(0, 1fr) auto', gap: 1, alignItems: 'center',
+      px: 1, py: 0.75, borderRadius: '8px', opacity: c.avoid ? 0.5 : 1,
+      border: '1px solid',
+      borderColor: r.held ? alpha(status.warn, 0.35) : r.active ? alpha(accent.main, 0.28) : 'transparent',
+      background: r.held
+        ? `linear-gradient(90deg, ${alpha(status.warn, 0.1)}, ${alpha(status.warn, 0.02)})`
+        : r.active
+          ? `linear-gradient(90deg, ${alpha(accent.main, 0.1)}, ${alpha(accent.main, 0.02)})`
+          : 'transparent',
+      position: 'relative',
+      '&:hover': { bgcolor: surface.raised, borderColor: r.active ? alpha(accent.main, 0.35) : surface.border },
+      '&:hover .ch-actions, &:focus-within .ch-actions': { opacity: 1 },
+    }}>
+      <Box sx={{ width: 3, height: 26, borderRadius: '3px', bgcolor: c.avoid ? surface.borderStrong : svcColor }} />
+
+      <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: r.held ? status.warn : text.primary, minWidth: 0 }} noWrap title={c.description || c.alphaTag}>
+            {c.alphaTag}
           </Typography>
+          <ModeChip mode={c.mode} />
         </Box>
+        <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: text.secondary }} noWrap>
+          {c.frequency.toFixed(4)}{receiver && ` · ${receiver}`}
+          {r.active && r.live?.sourceID != null ? (
+            <> · <span style={{ color: status.warn }}>{srcLabel(nameFor, r.live.sourceID, c.alphaTag, c.frequency)}</span>
+              {' → '}<span style={{ color: status.info }}>{tgLabel(nameFor, r.live.targetID, c.alphaTag, c.frequency)}</span></>
+          ) : r.held ? ' · held' : c.avoid ? ' · avoided' : r.count > 0 ? ` · ${r.count} calls / 24h` : null}
+        </Typography>
+      </Box>
+
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
           <Tooltip title={r.active ? 'Receiving now' : `Last heard ${ago(r.lastHeard)} ago · ${r.count} calls in 24h`}>
-            <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: r.active ? accent.main : text.secondary, lineHeight: 1, whiteSpace: 'nowrap' }}>
-              {r.active ? 'LIVE' : ago(r.lastHeard)}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              {r.active && <Led on color={accent.main} />}
+              <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', fontWeight: r.active ? 700 : 500, color: r.active ? accent.main : text.secondary, lineHeight: 1, whiteSpace: 'nowrap' }}>
+                {r.active ? 'LIVE' : ago(r.lastHeard)}
+              </Typography>
+            </Box>
           </Tooltip>
-          <SignalBar value={r.signal} />
+          {r.active ? <LiveBars /> : <SignalBar value={r.signal} width={44} />}
         </Box>
-        <Box sx={{ display: 'flex' }}>
-          {onMonitor && canMonitor(c.mode) && (
+
+        <Box className="ch-actions" sx={{
+          display: 'flex',
+          opacity: pinnedActions ? 1 : 0.35,
+          transition: 'opacity 120ms ease',
+        }}>
+          {onMonitor && !isOnRadio(c) && canMonitor(c.mode) && (
             <Tooltip title={monitoring ? 'Stop monitoring' : `Monitor: open the squelch for ${MONITOR_SECONDS}s (not recorded)`}>
-              <IconButton size="small" onClick={() => onMonitor(c)} sx={{ p: 0.4 }} aria-pressed={monitoring}
+              <IconButton size="small" onClick={() => onMonitor(c)} sx={{ p: 0.35 }} aria-pressed={monitoring}
                 aria-label={`${monitoring ? 'Stop monitoring' : 'Monitor'} ${c.alphaTag}`}>
                 <HearingIcon sx={{ fontSize: 15, color: monitoring ? status.info : text.disabled }} />
               </IconButton>
             </Tooltip>
           )}
           <Tooltip title={r.held ? 'Resume scanning' : 'Hold'}>
-            <IconButton size="small" onClick={() => onHold(c)} sx={{ p: 0.4 }} aria-pressed={r.held}
+            <IconButton size="small" onClick={() => onHold(c)} sx={{ p: 0.35 }} aria-pressed={r.held}
               aria-label={`${r.held ? 'Resume scanning from' : 'Hold'} ${c.alphaTag}`}>
               <PanTool sx={{ fontSize: 14, color: r.held ? status.warn : text.disabled }} />
             </IconButton>
           </Tooltip>
           <Tooltip title={c.avoid ? 'Stop avoiding' : 'Avoid'}>
-            <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.4 }} aria-pressed={c.avoid}
+            <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.35 }} aria-pressed={c.avoid}
               aria-label={`${c.avoid ? 'Stop avoiding' : 'Avoid'} ${c.alphaTag}`}>
               <Block sx={{ fontSize: 15, color: c.avoid ? status.error : text.disabled }} />
             </IconButton>
           </Tooltip>
         </Box>
       </Box>
+    </Box>
   );
 }
 
@@ -104,17 +156,31 @@ function ChannelRowInner({ r, nameFor, onHold, onToggleAvoid, monitoring, onMoni
  * only when something it shows changed, so idle channels stay put.
  */
 const ChannelRow = memo(ChannelRowInner, (a, b) =>
-  a.r.channel === b.r.channel && a.r.active === b.r.active && a.r.held === b.r.held &&
+  a.r.channel === b.r.channel && a.receiver === b.receiver && a.r.active === b.r.active && a.r.held === b.r.held &&
   Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
   a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
   a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
 function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
+  const [svcFilter, setSvcFilter] = useState<ServiceFilter>('all');
   const live = rows.filter(r => r.active).length;
+  const receiverOf = receiverLabeler(rows.map(r => r.channel));
+
+  const presentServices = useMemo(() => {
+    const s = new Set<ChannelService>();
+    for (const r of rows) s.add(channelService(r.channel));
+    return s;
+  }, [rows]);
+
+  const visibleRows = useMemo(
+    () => (svcFilter === 'all' ? rows : rows.filter(r => channelService(r.channel) === svcFilter)),
+    [rows, svcFilter],
+  );
+
   return (
-    <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0 }}>
-      <Box sx={{ px: 1.25, pt: 1 }}>
+    <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0, overflow: 'hidden' }}>
+      <Box sx={{ px: 1.25, pt: 1, pb: presentServices.size > 1 ? 0.5 : 0.25, borderBottom: `1px solid ${surface.border}` }}>
         <Label right={
           <Tooltip title="Manage channels">
             <IconButton size="small" onClick={onEdit} aria-label="Manage channels" sx={{ p: 0.4 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
@@ -122,14 +188,44 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
         }>
           Channels <span style={{ color: text.disabled, letterSpacing: 0 }}>· {rows.length}{live > 0 && <> · <span style={{ color: accent.main }}>{live} live</span></>}</span>
         </Label>
+
+        {presentServices.size > 1 && (
+          <Box role="group" aria-label="Filter channels by service" sx={{ display: 'flex', gap: 0.5, pb: 0.5, flexWrap: 'wrap' }}>
+            {SERVICE_FILTERS.filter(f => f.id === 'all' || presentServices.has(f.id)).map(f => {
+              const selected = svcFilter === f.id;
+              return (
+                <ButtonBase
+                  key={f.id}
+                  onClick={() => setSvcFilter(f.id)}
+                  aria-pressed={selected}
+                  sx={{
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                    px: 1,
+                    py: 0.3,
+                    borderRadius: '6px',
+                    color: selected ? text.primary : text.secondary,
+                    bgcolor: selected ? surface.raised : 'transparent',
+                    border: '1px solid',
+                    borderColor: selected ? surface.borderStrong : 'transparent',
+                    '&:hover': { color: text.primary, bgcolor: alpha(surface.raised, 0.6) },
+                  }}
+                >
+                  {f.label}
+                </ButtonBase>
+              );
+            })}
+          </Box>
+        )}
       </Box>
-      <Box sx={{ overflowY: 'auto', flex: 1, px: 0.75, pb: 0.75 }}>
+      <Box sx={{ overflowY: 'auto', flex: 1, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.35 }}>
         {!loaded ? (
           <PanelSkeleton rows={6} rowHeight={40} />
-        ) : rows.length === 0 ? (
-          <EmptyState icon={<RadioIcon />} title="No channels configured" hint="Use the edit button above to add frequencies." />
-        ) : rows.map(r => (
-          <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid}
+        ) : visibleRows.length === 0 ? (
+          <EmptyState icon={<RadioIcon />} title={rows.length === 0 ? 'No channels configured' : 'No matching channels'}
+            hint={rows.length === 0 ? 'Use the edit button above to add frequencies.' : 'Switch the service filter above to see all channels.'} />
+        ) : visibleRows.map(r => (
+          <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid}
             monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />
         ))}
       </Box>

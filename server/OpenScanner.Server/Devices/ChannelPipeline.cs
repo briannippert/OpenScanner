@@ -1,3 +1,4 @@
+using OpenScanner.Server.Decoders;
 using OpenScanner.Server.DSP;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Models;
@@ -474,9 +475,9 @@ public class ChannelPipeline : IDisposable
         _decoder = (_decoderFactory ?? throw new InvalidOperationException(
             $"A digital channel ({_channel.Mode}) needs a decoder factory")).GetDecoder(_channel.Mode);
 
-        // Set InputSource to "cat -" so the decoder reads from stdin instead of rtl_fm.
+        // Set InputSource so the decoder reads from stdin instead of rtl_fm.
         // This enables us to feed channelized audio via FeedInput().
-        _decoder.InputSource = "cat -";
+        _decoder.InputSource = DSDBase.StdinSource;
 
         _decoder.OnAudio += (chunk) =>
         {

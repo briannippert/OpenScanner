@@ -13,7 +13,7 @@ import StopIcon from '@mui/icons-material/Stop';
 import CloseIcon from '@mui/icons-material/Close';
 import EventIcon from '@mui/icons-material/Event';
 import CallMap, { type LayerMode } from '../components/map/CallMap';
-import NowPlayingBar from '../components/NowPlayingBar';
+import NowPlayingBar from '../components/scanner/NowPlayingBar';
 import SegmentedControl from '../components/common/SegmentedControl';
 import EmptyState from '../components/common/EmptyState';
 import { apiJson } from '../components/common/apiBase';

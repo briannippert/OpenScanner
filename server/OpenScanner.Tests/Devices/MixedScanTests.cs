@@ -32,6 +32,22 @@ public class MixedScanTests
             decoderFactory.Object, recording.Object, channelService.Object, new OpenScanner.Server.Audio.AudioMixer());
     }
 
+    /// <summary>Starts that outlived a later change left several captures fighting over one dongle.</summary>
+    [Fact]
+    public async Task StoppingCancelsTheStartsOfRecentChannelChanges()
+    {
+        using var device = CreateRtlDevice();
+        device.Start();
+        for (int i = 1; i <= 3; i++)
+        {
+            var channels = Enumerable.Range(0, i).Select(n => new Channel { Frequency = 155 + n * 0.1, AlphaTag = $"Ch{n}", Mode = "NFM" }).ToList();
+            device.Assign(new DeviceAssignment(new SdrDeviceConfig { Id = "sn:1" }, SdrRole.FastScan, channels, new List<ScanBank>()), 0);
+        }
+        device.Stop();
+        await Task.Delay(600);
+        Assert.Equal("IDLE", device.GetState().Status);
+    }
+
     [Fact]
     public void CalculateScanBanks_TightCluster2MHz_ReturnsSingleFastScanBank()
     {

@@ -5,8 +5,8 @@
   font-weight: 400;
 
   color-scheme: dark;
-  color: #e7ecf2;
-  background-color: #08090b;
+  color: #EDF2F7;
+  background-color: #0B0E14;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -20,7 +20,7 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden; /* App will handle scrolling */
-  background-color: #08090b;
+  background-color: #0B0E14;
   overscroll-behavior-y: none; /* Disable pull-to-refresh */
   -webkit-tap-highlight-color: transparent;
 }

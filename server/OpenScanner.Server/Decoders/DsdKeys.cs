@@ -24,7 +24,9 @@ internal static class DsdKeys
         if (keys.Count == 0) return "";
         return keys.Any(k => k.Type == ChannelKeyTypes.Basic)
             ? $" -b ${BasicKeyVariable}"
-            : $" -K <(printenv {KeyListVariable})";
+            // bash's own echo, so the keys are in no process's arguments. An empty IFS keeps the line breaks without
+            // double quotes, which Windows programs disagree about how to pass on.
+            : $" -K <(IFS=; echo ${KeyListVariable})";
     }
 
     /// <summary>The environment variables <see cref="Arguments"/> refers to.</summary>
