@@ -10,6 +10,20 @@ export type NameFor = (
   frequency: number,
 ) => string | undefined;
 
+/** Whether every numeric radio in a conversation has a channel-scoped alias. */
+export const allRadiosAliased = (
+  nameFor: NameFor | null | undefined,
+  chain: string | null | undefined,
+  sourceID: number | null | undefined,
+  alphaTag: string,
+  frequency: number,
+): boolean => {
+  const ids = chain
+    ? chain.split(/\s*(?:→|->)\s*/).filter(tok => /^\d+$/.test(tok)).map(Number)
+    : sourceID == null ? [] : [sourceID];
+  return ids.every(id => !!nameFor?.('SRC', id, alphaTag, frequency));
+};
+
 /** Display a source ID: mapped name, else the raw number, else '?'. */
 export const srcLabel = (
   nameFor: NameFor | null | undefined,

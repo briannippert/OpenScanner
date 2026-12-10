@@ -24,6 +24,7 @@ import ViewQuiltIcon from '@mui/icons-material/ViewQuilt';
 import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
 import SegmentedControl from '../common/SegmentedControl';
 import { useDashboardLayout, type DashboardLayout } from '../../hooks/useDashboardLayout';
+import { useHideIncompleteRadioIds } from '../../hooks/useRadioIdVisibility';
 import FormDialog from '../common/FormDialog';
 import { apiBase, apiFetch, apiJson } from '../common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../../types';
@@ -200,6 +201,7 @@ const SettingsManager: React.FC<Props> = ({
     const theme = useTheme();
     const narrow = useMediaQuery(theme.breakpoints.down('sm'));
     const [dashboardLayout, setDashboardLayout] = useDashboardLayout();
+    const [hideIncompleteRadioIds, setHideIncompleteRadioIds] = useHideIncompleteRadioIds();
     const [ownSection, setOwnSection] = useState<SettingsSection>('transcription');
     const requested = sectionProp ?? ownSection;
     // While an update runs Settings stays open and on the Software Update page.
@@ -532,6 +534,11 @@ const SettingsManager: React.FC<Props> = ({
                                     onChange={setDashboardLayout}
                                 />
                             }
+                        />
+                        <Row
+                            label="Hide incomplete radio ID trails"
+                            description="In call conversations, show the participant trail only when every radio has an alias. Saved for this browser only."
+                            control={<Switch checked={hideIncompleteRadioIds} onChange={(_, checked) => setHideIncompleteRadioIds(checked)} inputProps={{ 'aria-label': 'Hide incomplete radio ID trails' }} />}
                         />
                     </Section>
                 );
