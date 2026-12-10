@@ -4,6 +4,8 @@ The call map puts dispatched calls on a map, live as they come in and from histo
 
 Open it from **Call Map** in the navigation rail, or search for "map" in the command palette (Ctrl+K / ⌘K). It replaces the dashboard in the pane beside the rail; select **Live Ops** to return. The same view is available directly at `/map`.
 
+![Call map in the main pane with the navigation menu expanded](../assets/call-map.png){ .screenshot }
+
 ## Turning on AI call analysis
 
 AI call analysis runs on an [OpenScanner AI server](ai-server.md). Set one up first.

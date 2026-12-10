@@ -36,6 +36,8 @@ Each dongle has a card:
 
 The card also says what the dongle is doing: fast-scanning a range, hopping through some channels, or idle.
 
+![An unplugged SDR with its Remove control in Radio settings](../assets/settings-radios.png){ .screenshot }
+
 ## SDR Tuning
 
 Shown instead of **Radios** when no dongle can be listed (none is plugged in yet, or `rtl_test` is missing). These single settings then apply to the default dongle.

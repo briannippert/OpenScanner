@@ -7,7 +7,7 @@ The dashboard is a single page with two layouts:
 
 To switch between them, open **Settings → Display → Dashboard layout**. The choice is saved per browser, so a wall display and a phone can each use their own.
 
-![The OpenScanner dashboard (Ops layout)](../assets/screenshot.png){ .screenshot }
+![The OpenScanner dashboard (Ops layout) with the navigation menu expanded](../assets/screenshot.png){ .screenshot }
 
 ## Header
 
@@ -20,7 +20,7 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 | Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 
-The left navigation rail opens these views and tools. On phones, use the header's menu:
+The left navigation rail opens these views and tools. Select **Expand menu** at the bottom of the rail to show labels; your choice is saved in this browser. On phones, use the header's menu:
 
 - **Search transcripts, channels, and commands** — the [command palette](#command-palette).
 - **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md) open in the pane beside the navigation rail. Select **Live Ops** to return to the dashboard. Shown only when AI call analysis is on.
@@ -106,6 +106,8 @@ Press ++ctrl+k++ (++cmd+k++ on a Mac), or click the search icon in the header, a
 - Open channel management, statistics, fire tone-outs, radio aliases, settings, software update, System Debug or the RF debug view.
 - Open the call map or daily report, when AI call analysis is on.
 - Toggle fullscreen.
+
+![Transcript results in the header search](../assets/transcript-search.png){ .screenshot }
 
 ## History
 

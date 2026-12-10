@@ -4,6 +4,8 @@ The daily report lists one day's incidents on one page, with AI summaries, the u
 
 Open it from **Daily Report** in the navigation rail, or search for "report" in the command palette. It opens in the pane beside the rail; select **Live Ops** to return. The same view is available directly at `/report`.
 
+![Daily report in the main pane with the navigation menu expanded](../assets/daily-report.png){ .screenshot }
+
 !!! warning "Experimental"
     The report is built from AI summaries, which can be wrong. Check the original message or the recording before relying on it.
 
