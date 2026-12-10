@@ -7,11 +7,11 @@ import {
 } from '@mui/icons-material';
 import type { CallLog } from '../../types';
 import { CALL_GROUPS, callTypeLabel, groupOf } from '../../lib/callTypes';
-import { chainLabel, srcLabel, tgLabel } from '../../lib/aliasLabels';
+import { allRadiosAliased, chainLabel, srcLabel, tgLabel } from '../../lib/aliasLabels';
 import { accent, status, surface, text } from '../../theme/tokens';
 import { channelColor } from '../ops/opsData';
 import {
-    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HighlightContext,
+    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext,
     type LogNodeProps, denseGrid, formatLogTime, indent, monoFont,
 } from './logShared';
 
@@ -21,6 +21,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
     const [isFavorite, setIsFavorite] = useState(log.isFavorite ?? false);
     const highlight = useContext(HighlightContext);
     const nameFor = useContext(AliasContext);
+    const hideIncompleteRadioIds = useContext(HideIncompleteRadioIdsContext);
     const requestDelete = useContext(DeleteContext);
     const dense = useContext(DenseContext);
     const itemRef = useRef<HTMLLIElement>(null);
@@ -29,6 +30,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
 
     // Per-channel SRC/TG display names (fall back to the raw number; raw kept on hover).
     const at = log.alphaTag, fq = log.frequency;
+    const showRadioTrail = !hideIncompleteRadioIds || allRadiosAliased(nameFor, log.speakerChain, log.sourceID, at, fq);
 
     // Scroll into view and briefly flash when this log is the highlight target.
     // The flash is driven imperatively via the Web Animations API so the effect
@@ -155,7 +157,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 {log.transcription}
             </Box>
         );
-        const inlineUnit = (who || log.targetID != null) && (
+        const inlineUnit = showRadioTrail && (who || log.targetID != null) && (
             <Box
                 component="span"
                 title={[log.speakerChain || (log.sourceID != null ? `SRC ${log.sourceID}` : ''), log.targetID != null ? `TG ${log.targetID}` : ''].filter(Boolean).join(' → ')}
@@ -345,7 +347,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                 <Typography variant="caption" sx={{ ...monoFont, color: 'text.disabled', fontSize: '0.68rem' }}>
                                     {log.frequency.toFixed(3)} MHz
                                 </Typography>
-                                {(log.speakerChain || log.sourceID || log.targetID) && (
+                                {showRadioTrail && (log.speakerChain || log.sourceID || log.targetID) && (
                                     <>
                                         <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.65rem' }}>·</Typography>
                                         <Box display="flex" alignItems="center" gap={0.4}>

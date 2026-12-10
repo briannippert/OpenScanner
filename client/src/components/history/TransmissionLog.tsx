@@ -10,6 +10,7 @@ import {
 } from '@mui/icons-material';
 import type { CallLog, IncidentSummary, MapCall } from '../../types';
 import { type NameFor } from '../../lib/aliasLabels';
+import { useHideIncompleteRadioIds } from '../../hooks/useRadioIdVisibility';
 import { apiJson } from '../common/apiBase';
 import EmptyState from '../common/EmptyState';
 import PanelSkeleton from '../common/PanelSkeleton';
@@ -17,7 +18,7 @@ import SegmentedControl from '../common/SegmentedControl';
 import ConfirmDialog from '../common/ConfirmDialog';
 import { transmissionQuery, useTransmissionPages, type PageStatus } from '../../hooks/useTransmissionPages';
 import {
-    AliasContext, DeleteContext, DenseContext, type DenseMode, HIGHLIGHT, HighlightContext,
+    AliasContext, DeleteContext, DenseContext, HideIncompleteRadioIdsContext, type DenseMode, HIGHLIGHT, HighlightContext,
     type HighlightRequest, type LogFilter, type LogNodeProps, type LogTab, type RequestDelete, denseGrid,
     filterParams, formatLogTime, matchesFilter, monoFont, rowBorder,
 } from './logShared';
@@ -55,6 +56,7 @@ const TransmissionLog: React.FC<Props> = ({
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
     // reports hover, but a tap there could hit the hidden row buttons).
     const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
+    const [hideIncompleteRadioIds] = useHideIncompleteRadioIds();
     const denseMode: DenseMode = dense ? (noHover ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -215,6 +217,7 @@ const TransmissionLog: React.FC<Props> = ({
 
 
     return (
+        <HideIncompleteRadioIdsContext.Provider value={hideIncompleteRadioIds}>
         <AliasContext.Provider value={nameFor ?? null}>
         <HighlightContext.Provider value={highlight ?? null}>
         <DeleteContext.Provider value={requestDelete}>
@@ -406,6 +409,7 @@ const TransmissionLog: React.FC<Props> = ({
         </DeleteContext.Provider>
         </HighlightContext.Provider>
         </AliasContext.Provider>
+        </HideIncompleteRadioIdsContext.Provider>
     );
 };
 

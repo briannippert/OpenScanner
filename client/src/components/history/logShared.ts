@@ -46,6 +46,7 @@ export interface HighlightRequest {
 export const HighlightContext = createContext<HighlightRequest | null>(null);
 /** Per-channel SRC/TG display-name resolver, provided to the deeply-nested rows. */
 export const AliasContext = createContext<NameFor | null>(null);
+export const HideIncompleteRadioIdsContext = createContext(false);
 /**
  * Asks the panel to confirm deleting a recording, then runs `proceed`. One dialog for the
  * whole panel, reached through context, so each row stays as light as it was.
