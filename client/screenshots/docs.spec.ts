@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { test } from './demo';
+import { radios, test } from './demo';
 
 /** Where the images go, relative to client/. */
 const ASSETS = '../docs/assets';
@@ -30,6 +30,7 @@ test.describe('desktop', () => {
   test('dashboard', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/screenshot.png` });
   });
@@ -38,8 +39,19 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.addInitScript(() => localStorage.setItem('dashboardLayout', 'classic'));
     await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/dashboard-classic.png` });
+  });
+
+  test('transcript search', async ({ page }) => {
+    await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
+    await page.getByRole('button', { name: /Search commands/ }).click();
+    await page.getByPlaceholder('Search transcripts, channels, or commands…').fill('Orchard');
+    await expect(page.getByRole('button', { name: /County Fire Disp.*Orchard Lane/ }).first()).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/transcript-search.png` });
   });
 
   test('display settings', async ({ page }) => {
@@ -74,10 +86,48 @@ test.describe('desktop', () => {
   test('statistics', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 1900 });
     await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
     await page.getByRole('button', { name: 'Statistics', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page).toHaveURL(/\/stats$/);
+    await expect(page.getByRole('heading', { name: 'Statistics' })).toBeVisible();
     await settle(page);
-    await page.getByRole('dialog').screenshot({ path: `${ASSETS}/statistics.png` });
+    await page.screenshot({ path: `${ASSETS}/statistics.png` });
+  });
+
+  test('call map', async ({ page }) => {
+    await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
+    await page.getByRole('button', { name: 'Call Map' }).click();
+    await expect(page).toHaveURL(/\/map$/);
+    await expect(page.getByText('42 Orchard Ln').first()).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/call-map.png` });
+  });
+
+  test('daily report', async ({ page }) => {
+    await load(page);
+    await page.getByRole('button', { name: 'Expand menu' }).click();
+    await page.getByRole('button', { name: /Daily Report/ }).click();
+    await expect(page).toHaveURL(/\/report$/);
+    await expect(page.getByText('42 Orchard Ln').first()).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/daily-report.png` });
+  });
+
+  test('unplugged radio', async ({ page }) => {
+    await page.route(/\/api\/radios(\?.*)?$/, (route) => route.fulfill({ json: {
+      ...radios,
+      devices: [radios.devices[0], { ...radios.devices[1], label: 'Spare', attached: false, index: null, role: 'Unplugged' }],
+      plan: {
+        ...radios.plan, scanned: 6, unscannedChannelIds: [5, 7], devices: radios.plan.devices.slice(0, 1),
+      },
+    } }));
+    await load(page);
+    await openSettings(page);
+    await goTo(page, 'Radios');
+    await expect(page.getByRole('button', { name: 'Remove Spare' })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/settings-radios.png` });
   });
 });
 

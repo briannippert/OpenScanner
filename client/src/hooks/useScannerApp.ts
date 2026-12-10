@@ -10,12 +10,14 @@ import type { SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
 import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
+import { useAppView } from './useAppView';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
  * pipeline, dialog state, and the commands built on them.
  */
 export function useScannerApp() {
+  const { view, openLiveOps, openMap, openReport, openStats } = useAppView();
   const [volume, setVolume] = useState<number>(() => {
     const saved = localStorage.getItem('scannerVolume');
     return saved !== null ? parseFloat(saved) : 1.0;
@@ -78,9 +80,6 @@ export function useScannerApp() {
     });
     return () => { cancelled = true; };
   }, [settingsOpen]);
-  const openMap = useCallback(() => { window.open('/map', '_blank', 'noopener'); }, []);
-  const openReport = useCallback(() => { window.open('/report', '_blank', 'noopener'); }, []);
-
   // Poll update availability for the ribbon indicator.
   useEffect(() => {
     let cancelled = false;
@@ -226,6 +225,11 @@ export function useScannerApp() {
     if (id) setHighlightLog(h => ({ id, seq: (h?.seq ?? 0) + 1 }));
   }, []);
 
+  const openTransmission = useCallback((id: string) => {
+    openLiveOps();
+    setHighlightLog(h => ({ id, seq: (h?.seq ?? 0) + 1 }));
+  }, [openLiveOps]);
+
   const clearCallLog = useCallback(() => setCallLog([]), [setCallLog]);
   const loadAliasCandidates = useCallback(() => refreshAliasCandidates(7), [refreshAliasCandidates]);
   const dismissError = useCallback(() => setErrorMsg(null), [setErrorMsg]);
@@ -256,7 +260,7 @@ export function useScannerApp() {
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,
     audio, scanner, scannerState, manualHold,
-    mapAvailable, openMap, openReport,
+    mapAvailable, view, openLiveOps, openMap, openReport, openStats, openTransmission,
     updateAvailable,
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug: receiver.hasSdr ? openDebug : undefined, closeDebug,

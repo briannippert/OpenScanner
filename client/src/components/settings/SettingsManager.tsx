@@ -743,6 +743,7 @@ const SettingsManager: React.FC<Props> = ({
                                     scannerState={scannerState}
                                     onSetMode={sdrs.setMode}
                                     onUpdate={sdrs.updateRadio}
+                                    onForget={sdrs.forgetRadio}
                                     onRescan={sdrs.rescan}
                                 />
                             </Section>

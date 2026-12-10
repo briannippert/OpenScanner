@@ -2,7 +2,9 @@
 
 The call map puts dispatched calls on a map, live as they come in and from history. It needs **AI call analysis** (see below), which reads each transcript to find the call type, a one-line summary, and where the call is.
 
-Open it from the **Call Map** button in the header, or search for "map" in the command palette (Ctrl+K / ⌘K). It opens in its own browser tab, so you can keep it on a second screen next to the dashboard.
+Open it from **Call Map** in the navigation rail, or search for "map" in the command palette (Ctrl+K / ⌘K). It replaces the dashboard in the pane beside the rail; select **Live Ops** to return. The same view is available directly at `/map`.
+
+![Call map in the main pane with the navigation menu expanded](../assets/call-map.png){ .screenshot }
 
 ## Turning on AI call analysis
 
@@ -29,7 +31,7 @@ Calls transcribed before you turned the feature on are not on the map yet. Under
 | **Markers · Heat · Both** | Show each call as a marker, as a heat map of where calls cluster, or both. Heat runs from purple-blue (a single call) through pink and orange to yellow (many calls in one spot). |
 | **Category chips** | Show or hide a group of call types. **Call types** lets you pick individual types. |
 | **Follow new calls** | Jump to each new call as it arrives. |
-| **Live audio** | Listen to the live scanner in this tab. Off by default, so the map doesn't double up with the dashboard. |
+| **Live audio** | The app header keeps the scanner's live audio and volume controls available while viewing the map. |
 
 Markers are colored and shaped by category:
 

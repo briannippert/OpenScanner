@@ -1,23 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Typography, Tooltip, Alert } from '@mui/material';
 import InsightsIcon from '@mui/icons-material/Insights';
-import FormDialog from '../common/FormDialog';
-import SectionCard from '../common/SectionCard';
-import SegmentedControl from '../common/SegmentedControl';
-import EmptyState from '../common/EmptyState';
-import ActivityHeatmap from './ActivityHeatmap';
-import { apiJson } from '../common/apiBase';
-import { accent, surface } from '../../theme/tokens';
-import type { ActivityBucket } from '../../lib/activityGrid';
-import type { NameFor } from '../../lib/aliasLabels';
+import SectionCard from '../components/common/SectionCard';
+import SegmentedControl from '../components/common/SegmentedControl';
+import EmptyState from '../components/common/EmptyState';
+import ActivityHeatmap from '../components/history/ActivityHeatmap';
+import { apiJson } from '../components/common/apiBase';
+import { accent, surface } from '../theme/tokens';
+import type { ActivityBucket } from '../lib/activityGrid';
+import type { NameFor } from '../lib/aliasLabels';
 import {
   formatCount, formatDuration, niceMax, toTimeSeries,
   type SeriesPoint, type TransmissionStats,
-} from '../../lib/stats';
+} from '../lib/stats';
 
 interface Props {
-  open: boolean;
-  onClose: () => void;
   /** Resolves per-channel display names for talkgroups and source radios. */
   nameFor?: NameFor;
 }
@@ -187,17 +184,17 @@ const RankedBars: React.FC<{ rows: RankedRow[]; empty: string }> = ({ rows, empt
 
 const channelName = (alphaTag: string, frequency: number) => alphaTag || `${frequency} MHz`;
 
-const StatsDialog: React.FC<Props> = ({ open, onClose, nameFor }) => {
+const StatsPage: React.FC<Props> = ({ nameFor }) => {
+  useEffect(() => { document.title = 'Statistics · OpenScanner'; }, []);
   const [windowKey, setWindowKey] = useState<WindowKey>('7');
   const [stats, setStats] = useState<TransmissionStats | null>(null);
   const [buckets, setBuckets] = useState<ActivityBucket[] | null>(null);
   const [failed, setFailed] = useState(false);
   const days = Number(windowKey);
 
-  // Load when opened and whenever the window changes. Previous figures stay on
+  // Load on mount and whenever the window changes. Previous figures stay on
   // screen while the new ones load, so switching windows does not flash empty.
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     void Promise.all([
       apiJson<TransmissionStats>(`/api/history/stats?days=${days}`),
@@ -209,7 +206,7 @@ const StatsDialog: React.FC<Props> = ({ open, onClose, nameFor }) => {
       setBuckets(b ?? []);
     });
     return () => { cancelled = true; };
-  }, [open, days]);
+  }, [days]);
 
   // Only show figures that belong to the selected window.
   const current = stats && stats.days === days ? stats : null;
@@ -226,8 +223,12 @@ const StatsDialog: React.FC<Props> = ({ open, onClose, nameFor }) => {
   }));
 
   return (
-    <FormDialog open={open} onClose={onClose} title="Statistics" icon={<InsightsIcon />} maxWidth="lg">
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
+      <Box sx={{ maxWidth: 1200, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <InsightsIcon color="primary" />
+          <Typography variant="h5" component="h1">Statistics</Typography>
+        </Box>
         {/* Filters: one row, above everything they scope. */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           <SegmentedControl<WindowKey>
@@ -296,8 +297,8 @@ const StatsDialog: React.FC<Props> = ({ open, onClose, nameFor }) => {
           <ActivityHeatmap />
         </SectionCard>
       </Box>
-    </FormDialog>
+    </Box>
   );
 };
 
-export default StatsDialog;
+export default StatsPage;
