@@ -9,6 +9,8 @@
   "author": "OpenScanner",
   "main": "src/main.js",
   "scripts": {
+    "predev": "node prepare-dev.mjs",
+    "dev": "npm run bundle && electron .",
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "bundle": "node bundle.mjs",

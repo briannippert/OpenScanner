@@ -74,6 +74,8 @@ On **Windows** the radio's update mode needs the WinUSB driver once, set with [Z
 
 ## Building it
 
+For development in Rider, open `server/OpenScanner.slnx`, select the shared **Desktop** run configuration. It installs desktop dependencies if needed and builds the client and server bundle before starting Electron.
+
 ```bash
 cd desktop
 npm ci
