@@ -44,6 +44,14 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
         _heard.AddOrUpdate(key, (channel, duration), (_, existing) => (existing.Channel, existing.Seconds + duration));
     }
 
+    // Land-mobile ranges that include US public-safety allocations, including
+    // shared bands and regional T-band allocations. Some licenses are non-public-safety.
+    internal static bool IsPublicSafetyBand(double mhz) => mhz is
+        >= 25 and < 50 or >= 150 and < 174 or >= 220 and < 222 or
+        >= 421 and < 430 or >= 450 and < 512 or
+        >= 769 and < 775 or >= 799 and < 805 or
+        >= 806 and < 824 or >= 851 and < 869;
+
     internal static List<List<Channel[]>> BuildWindows(IEnumerable<Channel> candidates)
     {
         var windows = new List<List<Channel[]>>();
@@ -98,13 +106,13 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             else location = await stations.ZipLocationAsync(zip ?? "", ct);
             var results = await stations.FindAsync(location.Lat, location.Lon, ct, radiusMiles: 10);
             var saved = (await db.GetAllChannelsAsync()).ToList();
-            var candidates = results.Where(s => saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
+            var candidates = results.Where(s => IsPublicSafetyBand(s.Frequency) && saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
                 .GroupBy(s => Math.Round(s.Frequency, 4)).Select(g => {
                     var first = g.First();
                     return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions), requireVoice: true).Select(mode =>
                         new Channel(first.Frequency, first.Licensee, _marker, mode) { Id = -(int)Math.Round(first.Frequency * 10000), License = first.CallSign, City = first.City, State = first.State });
                 }).Where(group => group.Any()).Take(200).SelectMany(group => group).ToList();
-            if (candidates.Count == 0) throw new InvalidOperationException("No nearby frequencies with supported voice emissions were found.");
+            if (candidates.Count == 0) throw new InvalidOperationException("No nearby frequencies in public-safety bands with supported voice emissions were found.");
             if (manager != null)
             {
                 if (!manager.ReserveForAutoConfigure(receiverId!)) throw new InvalidOperationException("The selected SDR is not available.");

@@ -12,6 +12,20 @@ namespace OpenScanner.Tests.Services.LocalStations;
 
 public class AutoConfigureTests
 {
+    [Theory]
+    [InlineData(155.25, true)]
+    [InlineData(483.5, true)]
+    [InlineData(773.5, true)]
+    [InlineData(853.5, true)]
+    [InlineData(118.5, false)]
+    [InlineData(440, false)]
+    [InlineData(778, false)]
+    [InlineData(915, false)]
+    public void FiltersToBandsUsedByPublicSafety(double frequency, bool included)
+    {
+        Assert.Equal(included, AutoConfigureService.IsPublicSafetyBand(frequency));
+    }
+
     [Fact]
     public void PacksFrequenciesIntoWidebandWindowsAndKeepsModeAlternativesTogether()
     {
