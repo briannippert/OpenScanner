@@ -364,6 +364,34 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         catch (Exception ex) { _logger.LogError(ex, "Failed to {What}", what); }
     }
 
+    internal async Task<SpectrumPoint[][]> SurveyAutoConfigureWindowAsync(
+        string deviceId, double centerMHz, CancellationToken token)
+    {
+        ISdrWorker worker;
+        lock (_lock)
+        {
+            if (!_workers.TryGetValue(deviceId, out var entry))
+                throw new InvalidOperationException("The selected SDR is no longer available.");
+            worker = entry.Worker;
+            worker.StartDebugSpectrum(centerMHz, worker.Assignment?.GainFor());
+        }
+
+        var samples = new List<SpectrumPoint[]>();
+        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        SpectrumPoint[]? previous = null;
+        while (timeout.Elapsed < TimeSpan.FromSeconds(2))
+        {
+            await Task.Delay(100, token);
+            var state = worker.GetState();
+            if (state.Status != "DEBUG" || state.CurrentFrequency != centerMHz) break;
+            if (state.RfSpectrum is not { Length: > 0 } spectrum || ReferenceEquals(previous, spectrum)) continue;
+            samples.Add(spectrum);
+            previous = spectrum;
+            if (samples.Count == 5) break;
+        }
+        return samples.ToArray();
+    }
+
     public bool StartAutoConfigureReceiver(string deviceId)
     {
         lock (_lock)

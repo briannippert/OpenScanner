@@ -421,6 +421,7 @@ public partial class RtlDevice : ISdrWorker
             {
                 await RunDebugSpectrumLoop(freq, targetGain, token);
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in Debug Spectrum Loop");
@@ -449,9 +450,11 @@ public partial class RtlDevice : ISdrWorker
             CreateNoWindow = true
         };
 
-        try 
+        Process? process;
+        try
         {
-            _scannerProcess = Process.Start(psi);
+            process = Process.Start(psi);
+            _scannerProcess = process;
             UpdateState(_state with { IsHardwareConnected = true });
         }
         catch (Exception ex)
@@ -461,15 +464,15 @@ public partial class RtlDevice : ISdrWorker
              return;
         }
 
-        if (_scannerProcess == null) return;
+        if (process == null) return;
 
         // Monitor Stderr
         _ = Task.Run(async () => {
             try 
             {
-                while (!token.IsCancellationRequested && !_scannerProcess.HasExited)
+                while (!token.IsCancellationRequested && !process.HasExited)
                 {
-                    var line = await _scannerProcess.StandardError.ReadLineAsync(token);
+                    var line = await process.StandardError.ReadLineAsync(token);
                     if (string.IsNullOrEmpty(line)) continue;
                     _logger.LogInformation($"Debug HW: {line}");
                 }
@@ -479,7 +482,7 @@ public partial class RtlDevice : ISdrWorker
 
         var bufferSize = 16384 * 4;
         var buffer = new byte[bufferSize];
-        var baseStream = _scannerProcess.StandardOutput.BaseStream;
+        var baseStream = process.StandardOutput.BaseStream;
         var lastUpdate = DateTime.MinValue;
 
         try
@@ -498,8 +501,8 @@ public partial class RtlDevice : ISdrWorker
         catch (OperationCanceledException) { }
         finally
         {
-            try { _scannerProcess?.Kill(true); } catch { }
-            _scannerProcess = null;
+            try { process.Kill(true); } catch { }
+            Interlocked.CompareExchange(ref _scannerProcess, null, process);
         }
     }
 

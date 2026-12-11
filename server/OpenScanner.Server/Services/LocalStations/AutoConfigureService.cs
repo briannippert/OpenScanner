@@ -68,6 +68,51 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
         return windows;
     }
 
+    internal static bool HasSurveySignal(IReadOnlyList<SpectrumPoint> spectrum, double frequency)
+    {
+        var nearby = spectrum.Where(p => Math.Abs(p.Frequency - frequency) is >= 0.025 and <= 0.10)
+            .Select(p => p.Db).Where(double.IsFinite).Order().ToArray();
+        if (nearby.Length < 4) return false;
+        var floor = nearby[nearby.Length / 2];
+        return spectrum.Any(p => Math.Abs(p.Frequency - frequency) <= 0.00625 && p.Db >= floor + 8);
+    }
+
+    private async Task<List<List<Channel[]>>> SurveyAsync(
+        string deviceId, List<List<Channel[]>> windows, DateTimeOffset runEnd, CancellationToken ct)
+    {
+        if (manager == null || coordinator == null) return windows;
+
+        // Give the reserved worker an assignment so it exists for the survey.
+        manager.SetAutoConfigureChannels(deviceId, windows[0].Select(group => group[0]).ToList());
+        var active = new List<List<Channel[]>>();
+        var quiet = new List<List<Channel[]>>();
+        var budget = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
+        var latest = runEnd - TimeSpan.FromMinutes(1);
+        if (latest < budget) budget = latest;
+        try
+        {
+            foreach (var window in windows)
+            {
+                ct.ThrowIfCancellationRequested();
+                var candidates = window.Select(group => group[0]).ToArray();
+                if (DateTimeOffset.UtcNow >= budget) { quiet.Add(window); continue; }
+                var center = ScanBanks.Build(candidates)[0].CenterFrequency;
+                var samples = await coordinator.SurveyAutoConfigureWindowAsync(deviceId, center, ct);
+                var destination = samples.Any(sample => candidates.Any(c => HasSurveySignal(sample, c.Frequency))) ? active : quiet;
+                destination.Add(window);
+            }
+        }
+        finally
+        {
+            // Drop the survey worker before assigning audio decoders.
+            manager.SetAutoConfigureChannels(deviceId, []);
+        }
+
+        // Give activity windows an extra visit per pass. Keep every quiet window
+        // eligible because brief transmissions can fall between survey samples.
+        return [.. active, .. quiet, .. active];
+    }
+
     private async Task ListenAsync(IReadOnlyList<Channel> batch, DateTimeOffset runEnd, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -120,8 +165,10 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             }
             recording.OnVerifiedAudio += Record;
             if (manager == null && radio.GetState().Status == "IDLE") { radio.Start(); startedRadio = true; }
-            EndsAt = DateTimeOffset.UtcNow.Add(RunDuration); Status = "Scanning nearby frequencies";
-            var windows = BuildWindows(candidates);
+            EndsAt = DateTimeOffset.UtcNow.Add(RunDuration);
+            Status = "Surveying nearby frequencies for signal activity";
+            var windows = await SurveyAsync(receiverId!, BuildWindows(candidates), EndsAt.Value, ct);
+            Status = "Scanning nearby frequencies";
             int windowIndex = 0, cycle = 0;
             while (DateTimeOffset.UtcNow < EndsAt.Value)
             {

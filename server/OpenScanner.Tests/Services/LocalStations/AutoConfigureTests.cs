@@ -12,6 +12,14 @@ namespace OpenScanner.Tests.Services.LocalStations;
 
 public class AutoConfigureTests
 {
+    [Fact]
+    public void SurveyDetectsEnergyOnTheCandidateAboveTheLocalFloor()
+    {
+        var background = Enumerable.Range(0, 30).Select(i => new SpectrumPoint(155.02 + i * .002, -50)).ToArray();
+        Assert.False(AutoConfigureService.HasSurveySignal([.. background, new(155, -47), new(155.015, -20)], 155));
+        Assert.True(AutoConfigureService.HasSurveySignal([.. background, new(155.003, -39)], 155));
+    }
+
     [Theory]
     [InlineData(155.25, true)]
     [InlineData(483.5, true)]
