@@ -101,11 +101,6 @@ export function useScannerSocket() {
       .catch(err => console.error('Failed to fetch channels:', err));
   }, []);
 
-  useEffect(() => {
-    window.addEventListener('scan-groups-changed', refreshChannels);
-    return () => window.removeEventListener('scan-groups-changed', refreshChannels);
-  }, [refreshChannels]);
-
   const refreshFireTones = useCallback(() => {
     fetch('/api/firetones')
       .then(res => res.json())
