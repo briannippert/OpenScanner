@@ -23,6 +23,7 @@ namespace OpenScanner.Server.Devices.Dm1701;
 public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver, IGpsZoneReceiver
 {
     internal const string ZoneSetting = "Dm1701Zone";
+    private const string PreviousGpsZoneSetting = "Dm1701PreviousGpsZone";
 
     /// <summary>A recording ends this long after its last audio, so a reply lands in the same one.</summary>
     internal static readonly TimeSpan CallHang = TimeSpan.FromSeconds(2);
@@ -411,6 +412,23 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver,
         return true;
     }
 
+    public async Task RestoreGpsZoneAsync()
+    {
+        if (_session is not { Client.RadioIdentity: { } identity }) return;
+        var key = PreviousGpsZoneSetting + ":" + identity;
+        var previous = await _db.GetSettingAsync(key);
+        if (string.IsNullOrEmpty(previous)) return;
+
+        var zones = Zones;
+        if (CurrentZone is int current && current < zones.Count &&
+            zones[current].Equals("GPS", StringComparison.OrdinalIgnoreCase))
+        {
+            var index = zones.ToList().IndexOf(previous);
+            if (index >= 0 && !await SetZoneAsync(index)) return;
+        }
+        await _db.SetSettingAsync(key, "");
+    }
+
     /// <summary>Updates the GPS zone, preserving radio records not created by OpenScanner.</summary>
     public async Task<(int Count, int Capacity)> UpdateGpsZoneAsync(IReadOnlyList<Channel> channels)
     {
@@ -430,6 +448,9 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver,
                 await _db.SetSettingAsync(key, JsonSerializer.Serialize(result.Owned));
                 if (result.Changed || _zone < 0 || _zone >= _zones.Count || _zones[_zone] != result.ZoneName)
                 {
+                    if (CurrentZone is int current && current < _zones.Count &&
+                        !_zones[current].Equals("GPS", StringComparison.OrdinalIgnoreCase))
+                        await _db.SetSettingAsync(PreviousGpsZoneSetting + ":" + identity, _zones[current]);
                     await _db.SetSettingAsync(ZoneSetting, result.ZoneName);
                     await Task.Delay(ReloadDelay, _time, s.Token);
                     await ReadZonesAsync(s);

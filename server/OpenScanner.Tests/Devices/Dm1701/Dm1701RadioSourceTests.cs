@@ -94,6 +94,9 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         Assert.Contains(gps.Channels, c => c.Name == "USER ENTRY");
         Assert.Contains(gps.Channels, c => c.Name == "GPS NEXT");
         Assert.DoesNotContain(gps.Channels, c => c.Name == "GPS FIRST");
+        await _source.RestoreGpsZoneAsync();
+        Assert.Equal("HOME", _source.Zones[_source.CurrentZone!.Value]);
+        Assert.Contains(_radio.Zones, z => z.Name == "GPS");
     }
 
     [Fact]

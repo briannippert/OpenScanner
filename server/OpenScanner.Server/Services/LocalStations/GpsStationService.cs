@@ -38,7 +38,22 @@ public sealed class GpsStationService(LocalStationService stations, GpsService g
                 if (autoConfigure.Running) { if (_hadTemporary) channels.SetTemporaryChannels([]); _hadTemporary = false; _lastPosition = null; Count = 0; TemporaryChannels = []; Status = "Paused during auto-configuration"; await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); continue; }
                 bool enabled = await db.GetSettingAsync("GpsLocalStations") == "true";
                 var fix = gps.GetLastLocation();
-                if (!enabled) _radioFault = false;
+                if (!enabled)
+                {
+                    _radioFault = false;
+                    if (RadioZone && radio is IGpsZoneReceiver zoneReceiver)
+                        await zoneReceiver.RestoreGpsZoneAsync();
+                }
+                if (RadioZone && !radio.GetState().IsHardwareConnected)
+                {
+                    _radioFault = false;
+                    _lastPosition = null;
+                    Count = 0;
+                    Error = null;
+                    Status = enabled ? "Waiting for DM-1701 connection" : "Disabled";
+                    await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                    continue;
+                }
                 if (enabled && _radioFault) { await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken); continue; }
                 var limit = int.TryParse(await db.GetSettingAsync("GpsLocalStationLimit"), out var configured) ? Math.Clamp(configured, 1, 500) : 10;
                 if (!enabled || fix == null || fix.Fix < 2)
@@ -74,7 +89,7 @@ public sealed class GpsStationService(LocalStationService stations, GpsService g
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
-                if (RadioZone) { _radioFault = true; Error = $"{ex.Message} Turn GPS discovery off and on to retry."; }
+                if (RadioZone) { _radioFault = ex is IOException && ex.Message.Contains("rollback was incomplete", StringComparison.Ordinal); Error = $"{ex.Message} {(_radioFault ? "Turn GPS discovery off and on to retry." : "Retrying.")}"; }
                 else Error = "Unable to load FCC station data. Retrying.";
                 Status = "Lookup failed"; logger.LogWarning(ex, "GPS station lookup failed");
             }

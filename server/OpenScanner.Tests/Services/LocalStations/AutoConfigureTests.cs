@@ -56,6 +56,7 @@ public class AutoConfigureTests
             Assert.Contains("NFM", seen); Assert.Contains("P25", seen);
             Assert.Equal("P25", Assert.Single(saved).Mode);
             Assert.Equal(1, service.Added);
+            channelService.Verify(c => c.ReloadChannels(), Times.Once);
             recording.Verify(r => r.StopParallelRecording(155.25, null), Times.AtLeastOnce);
             radio.Verify(r => r.AvoidFrequency(155.25, 2), Times.AtLeastOnce);
             service.RunDuration = TimeSpan.FromSeconds(10);

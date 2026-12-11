@@ -119,6 +119,7 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
         finally
         {
             recording.OnVerifiedAudio -= Record;
+            if (Added > 0) channels.ReloadChannels();
             if (startedWorker) coordinator!.StopAutoConfigureReceiver(receiverId!);
             if (reserved) manager!.ReleaseAutoConfigure(receiverId!);
             else if (manager == null) channels.SetTemporaryChannels([]);
