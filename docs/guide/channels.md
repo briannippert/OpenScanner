@@ -115,3 +115,11 @@ The button is next to **Hold** on each analog channel: an ear icon in the Ops la
 ## Deleting a channel
 
 Deleting a channel removes it from the scan. If you only want to stop hearing it for a while, use **Avoid** instead.
+
+## Importing and exporting SDR channels
+
+Under **Manage Channels**, export the saved SDR channel list as JSON or CSV, or choose a previously exported file to import. CSV uses a header row with the same field names as the JSON channel objects; frequencies are in MHz. The `encryptionKeys` CSV column, when present, contains a JSON array. Export a CSV first to get the full set of supported column names.
+
+**Merge** adds new frequencies and skips existing SDR frequencies. **Replace SDR channels** removes the existing SDR list and imports the file after confirmation. The entire file must be valid before any changes are made. A frequency already assigned to the DM-1701 must be resolved before importing. Radio channels and the radio's codeplug are never exported or changed by these operations.
+
+Encryption keys are excluded by default. Select **Include encryption keys** to include them in either format; the resulting file contains the secret keys, so store and share it carefully. SDR device assignments are included and may need adjustment on another computer.

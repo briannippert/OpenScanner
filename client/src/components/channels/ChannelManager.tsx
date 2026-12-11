@@ -15,6 +15,7 @@ import { useRadios } from '../../hooks/useRadios';
 import { isOnRadio, receiverLabeler } from '../../lib/receivers';
 import { keyListError, keysForMode, keyTypesForMode } from '../../lib/channelKeys';
 import ChannelKeysEditor from './ChannelKeysEditor';
+import ChannelTransfer from './ChannelTransfer';
 import StatusChip from '../common/StatusChip';
 import FormDialog from '../common/FormDialog';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -26,6 +27,7 @@ interface Props {
     channels: Channel[];
     onSave: (channel: Channel) => void;
     onDelete: (id: number) => void;
+    onImported?: () => void;
     /** The radio that keeps its own channels, when there is one. */
     fromRadio?: string;
     /** Whether there are SDRs. With a radio as well, each channel is listened to by one or the other. */
@@ -97,7 +99,7 @@ const SdrPlacement: React.FC<{
     );
 };
 
-const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDelete, fromRadio, hasSdr = !fromRadio }) => {
+const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDelete, onImported, fromRadio, hasSdr = !fromRadio }) => {
     const bothReceivers = !!fromRadio && hasSdr;
     const radioOf = (ch: Channel | null) => (bothReceivers && ch && !isOnRadio(ch) ? undefined : fromRadio);
     const receiverOf = receiverLabeler(channels);
@@ -339,6 +341,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 </>
             }
         >
+            {hasSdr && <ChannelTransfer onImported={() => onImported?.()} />}
             {showSdrs && sdrError && <Typography color="error" variant="body2" sx={{ mb: 1 }}>{sdrError}</Typography>}
             {channels.length === 0 ? (
                 <EmptyState icon={<RadioIcon />} title="No channels yet" hint="Add a frequency to start scanning." />
