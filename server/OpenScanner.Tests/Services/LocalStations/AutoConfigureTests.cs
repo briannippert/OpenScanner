@@ -13,6 +13,23 @@ namespace OpenScanner.Tests.Services.LocalStations;
 public class AutoConfigureTests
 {
     [Fact]
+    public void PacksFrequenciesIntoWidebandWindowsAndKeepsModeAlternativesTogether()
+    {
+        var windows = AutoConfigureService.BuildWindows([
+            new Channel(460, "UHF", "", "NFM"),
+            new Channel(155, "VHF", "", "P25"),
+            new Channel(156.5, "VHF 2", "", "NFM"),
+            new Channel(155, "VHF", "", "NFM"),
+            new Channel(461, "UHF 2", "", "NFM")
+        ]);
+
+        Assert.Equal(2, windows.Count);
+        Assert.Equal(new[] { 155, 156.5 }, windows[0].Select(group => group[0].Frequency));
+        Assert.Equal(2, windows[0][0].Length);
+        Assert.Equal(new[] { 460.0, 461.0 }, windows[1].Select(group => group[0].Frequency));
+    }
+
+    [Fact]
     public async Task CyclesModesAndSavesOnlyTheModeWithVerifiedAudio()
     {
         var dir = Path.Combine(Path.GetTempPath(), "fcc-auto-" + Guid.NewGuid().ToString("N"));

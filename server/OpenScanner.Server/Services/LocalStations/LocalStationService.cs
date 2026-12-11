@@ -23,7 +23,7 @@ public sealed class LocalStationService(IHttpClientFactory clients, IConfigurati
                 double.Parse(place.GetProperty("longitude").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    public async Task<List<FccArchive.Station>> FindAsync(double lat, double lon, CancellationToken ct)
+    public async Task<List<FccArchive.Station>> FindAsync(double lat, double lon, CancellationToken ct, double radiusMiles = 25)
     {
         await _archiveLock.WaitAsync(ct);
         try
@@ -47,7 +47,7 @@ public sealed class LocalStationService(IHttpClientFactory clients, IConfigurati
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { File.Delete(temporary); throw; }
                 catch { File.Delete(temporary); if (!File.Exists(path)) throw; }
             }
-            return await Task.Run(() => { using var stream = File.OpenRead(path); return FccArchive.Find(stream, lat, lon, 25, ct); }, ct);
+            return await Task.Run(() => { using var stream = File.OpenRead(path); return FccArchive.Find(stream, lat, lon, radiusMiles, ct); }, ct);
         }
         finally { _archiveLock.Release(); }
     }

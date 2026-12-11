@@ -43,6 +43,22 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
         _heard.AddOrUpdate(key, (channel, duration), (_, existing) => (existing.Channel, existing.Seconds + duration));
     }
 
+    internal static List<List<Channel[]>> BuildWindows(IEnumerable<Channel> candidates)
+    {
+        var windows = new List<List<Channel[]>>();
+        // Pack from the lowest remaining frequency to cover the largest contiguous
+        // set that fits. Keep the existing limit on simultaneous decoder workload.
+        foreach (var group in candidates.GroupBy(c => Math.Round(c.Frequency, 4)).OrderBy(g => g.Key))
+        {
+            var modes = group.ToArray();
+            if (windows.Count == 0 || windows[^1].Count == 25 ||
+                !ScanBanks.Fits(windows[^1][0][0].Frequency, modes[0].Frequency))
+                windows.Add([]);
+            windows[^1].Add(modes);
+        }
+        return windows;
+    }
+
     private async Task RunAsync(string? zip, bool useGps, string? receiverId, CancellationToken ct)
     {
         bool startedRadio = false, reserved = false, startedWorker = false;
@@ -56,14 +72,14 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
                 location = (fix.Lat, fix.Lon);
             }
             else location = await stations.ZipLocationAsync(zip ?? "", ct);
-            var results = await stations.FindAsync(location.Lat, location.Lon, ct);
+            var results = await stations.FindAsync(location.Lat, location.Lon, ct, radiusMiles: 10);
             var saved = (await db.GetAllChannelsAsync()).ToList();
             var candidates = results.Where(s => saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
-                .GroupBy(s => Math.Round(s.Frequency, 4)).Take(200).SelectMany(g => {
+                .GroupBy(s => Math.Round(s.Frequency, 4)).Select(g => {
                     var first = g.First();
                     return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions)).Select(mode =>
                         new Channel(first.Frequency, first.Licensee, _marker, mode) { Id = -(int)Math.Round(first.Frequency * 10000), License = first.CallSign, City = first.City, State = first.State });
-                }).ToList();
+                }).Where(group => group.Any()).Take(200).SelectMany(group => group).ToList();
             if (candidates.Count == 0) throw new InvalidOperationException("No supported nearby frequencies were found.");
             if (manager != null)
             {
@@ -73,21 +89,20 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             recording.OnVerifiedAudio += Record;
             if (manager == null && radio.GetState().Status == "IDLE") { radio.Start(); startedRadio = true; }
             EndsAt = DateTimeOffset.UtcNow.Add(RunDuration); Status = "Scanning nearby frequencies";
-            var frequencyGroups = candidates.GroupBy(c => Math.Round(c.Frequency, 4)).Select(g => g.ToArray()).ToArray();
-            int offset = 0, cycle = 0;
+            var windows = BuildWindows(candidates);
+            int windowIndex = 0, cycle = 0;
             while (DateTimeOffset.UtcNow < EndsAt.Value)
             {
                 ct.ThrowIfCancellationRequested();
                 // One mode per frequency in each batch, avoiding duplicate tuning of a frequency.
-                var batch = frequencyGroups.Skip(offset).Take(25).Select(g => g[cycle % g.Length]).ToList();
+                var batch = windows[windowIndex].Select(modes => modes[cycle % modes.Length]).ToList();
                 if (manager != null)
                 {
                     manager.SetAutoConfigureChannels(receiverId!, batch);
                     if (!startedWorker && coordinator != null) startedWorker = coordinator.StartAutoConfigureReceiver(receiverId!);
                 }
                 else channels.SetTemporaryChannels(batch);
-                offset += batch.Count;
-                if (offset >= frequencyGroups.Length) { offset = 0; cycle++; }
+                if (++windowIndex == windows.Count) { windowIndex = 0; cycle++; }
                 var remaining = EndsAt.Value - DateTimeOffset.UtcNow;
                 if (remaining > TimeSpan.Zero) await Task.Delay(remaining < BatchDuration ? remaining : BatchDuration, ct);
                 // End any candidate still held by continuous carrier before advancing. The
