@@ -52,6 +52,17 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
         >= 769 and < 775 or >= 799 and < 805 or
         >= 806 and < 824 or >= 851 and < 869;
 
+    internal static bool IsPublicSafetyLicense(FccArchive.Station station) =>
+        station.ServiceCode is "PW" or "YW" or "GE" or "YE" or "GP" or "YP" or "GF" or "YF" or "QM" or "SG" or "SL" or "SY";
+
+    internal static IEnumerable<string> TrialModes(IEnumerable<FccArchive.Station> stations)
+    {
+        var rows = stations.ToArray();
+        var modes = FccArchive.SupportedModes(rows.SelectMany(s => s.Emissions), requireVoice: true);
+        // Some conventional public-safety records still list analog after a move to P25.
+        return modes is ["NFM"] && rows.Any(IsPublicSafetyLicense) ? ["P25", "NFM"] : modes;
+    }
+
     internal static List<List<Channel[]>> BuildWindows(IEnumerable<Channel> candidates)
     {
         var windows = new List<List<Channel[]>>();
@@ -152,9 +163,11 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             var results = await stations.FindAsync(location.Lat, location.Lon, ct, radiusMiles: 10);
             var saved = (await db.GetAllChannelsAsync()).ToList();
             var candidates = results.Where(s => IsPublicSafetyBand(s.Frequency) && saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
-                .GroupBy(s => Math.Round(s.Frequency, 4)).Select(g => {
-                    var first = g.First();
-                    return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions), requireVoice: true).Select(mode =>
+                .GroupBy(s => Math.Round(s.Frequency, 4))
+                .OrderByDescending(g => g.Any(IsPublicSafetyLicense))
+                .Select(g => {
+                    var first = g.FirstOrDefault(IsPublicSafetyLicense) ?? g.First();
+                    return TrialModes(g).Select(mode =>
                         new Channel(first.Frequency, first.Licensee, _marker, mode) { Id = -(int)Math.Round(first.Frequency * 10000), License = first.CallSign, City = first.City, State = first.State });
                 }).Where(group => group.Any()).Take(200).SelectMany(group => group).ToList();
             if (candidates.Count == 0) throw new InvalidOperationException("No nearby frequencies in public-safety bands with supported voice emissions were found.");
@@ -196,7 +209,8 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             else channels.SetTemporaryChannels([]);
             await recording.WhenFinalized().WaitAsync(ct);
             Status = "Saving heard channels";
-            foreach (var winner in _heard.Values.GroupBy(x => Math.Round(x.Channel.Frequency, 4)).Select(g => g.MaxBy(x => x.Seconds)))
+            foreach (var winner in _heard.Values.GroupBy(x => Math.Round(x.Channel.Frequency, 4)).Select(g => g.OrderByDescending(x => x.Channel.Mode is "P25" or "DMR")
+                .ThenByDescending(x => x.Seconds).First()))
             {
                 ct.ThrowIfCancellationRequested();
                 var current = await db.GetAllChannelsAsync();

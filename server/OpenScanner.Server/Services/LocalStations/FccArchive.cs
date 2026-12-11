@@ -6,7 +6,7 @@ namespace OpenScanner.Server.Services.LocalStations;
 /// <summary>Reads nearby fixed stations from the FCC ULS land-mobile public access archive.</summary>
 public static class FccArchive
 {
-    public record Station(string CallSign, string Licensee, string City, string State, double Frequency, double Latitude, double Longitude, string[] Emissions, string? Mode);
+    public record Station(string CallSign, string Licensee, string City, string State, double Frequency, double Latitude, double Longitude, string[] Emissions, string? Mode, string ServiceCode = "");
     private record Site(string Id, string Number, string CallSign, string City, string State, double Lat, double Lon);
 
     /// <summary>Returns active license frequencies at fixed sites within the requested radius, in miles.</summary>
@@ -31,14 +31,15 @@ public static class FccArchive
             sites[(f[1], f[8])] = new Site(f[1], f[8], f[4], f[12].Trim(), f[14].Trim(), lat, lon);
         }
         var ids = sites.Values.Select(s => s.Id).ToHashSet();
-        var active = Rows("HD.dat").Where(f => f.Length > 5 && f[5] == "A" && ids.Contains(f[1])).Select(f => f[1]).ToHashSet();
+        var active = Rows("HD.dat").Where(f => f.Length > 5 && f[5] == "A" && ids.Contains(f[1]))
+            .DistinctBy(f => f[1]).ToDictionary(f => f[1], f => f.Length > 6 ? f[6] : "");
         var names = new Dictionary<string, string>();
         foreach (var f in Rows("EN.dat"))
-            if (f.Length > 7 && f[5] == "L" && active.Contains(f[1])) names[f[1]] = f[7].Trim();
+            if (f.Length > 7 && f[5] == "L" && active.ContainsKey(f[1])) names[f[1]] = f[7].Trim();
         var frequencies = new List<(Site Site, double Frequency)>();
         foreach (var f in Rows("FR.dat"))
         {
-            if (f.Length <= 10 || !active.Contains(f[1]) || !sites.TryGetValue((f[1], f[6]), out var site) ||
+            if (f.Length <= 10 || !active.ContainsKey(f[1]) || !sites.TryGetValue((f[1], f[6]), out var site) ||
                 !double.TryParse(f[10], NumberStyles.Float, CultureInfo.InvariantCulture, out var frequency) || frequency < 24 || frequency > 1766) continue;
             frequencies.Add((site, frequency));
         }
@@ -46,7 +47,7 @@ public static class FccArchive
         var emissions = new Dictionary<(string, string, double), HashSet<string>>();
         foreach (var f in Rows("EM.dat"))
         {
-            if (f.Length <= 9 || !active.Contains(f[1]) || !double.TryParse(f[7], NumberStyles.Float, CultureInfo.InvariantCulture, out var frequency)) continue;
+            if (f.Length <= 9 || !active.ContainsKey(f[1]) || !double.TryParse(f[7], NumberStyles.Float, CultureInfo.InvariantCulture, out var frequency)) continue;
             var key = (f[1], f[5], frequency);
             if (!keys.Contains(key) || string.IsNullOrWhiteSpace(f[9])) continue;
             if (!emissions.TryGetValue(key, out var values)) emissions[key] = values = new(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +55,7 @@ public static class FccArchive
         }
         return frequencies.DistinctBy(f => (f.Site.Id, f.Site.Number, f.Frequency)).Select(f => {
             var codes = emissions.GetValueOrDefault((f.Site.Id, f.Site.Number, f.Frequency))?.Order().ToArray() ?? [];
-            return new Station(f.Site.CallSign, names.GetValueOrDefault(f.Site.Id, f.Site.CallSign), f.Site.City, f.Site.State, f.Frequency, f.Site.Lat, f.Site.Lon, codes, InferMode(codes));
+            return new Station(f.Site.CallSign, names.GetValueOrDefault(f.Site.Id, f.Site.CallSign), f.Site.City, f.Site.State, f.Frequency, f.Site.Lat, f.Site.Lon, codes, InferMode(codes), active[f.Site.Id]);
         }).OrderBy(s => Distance(latitude, longitude, s.Latitude, s.Longitude)).ToList();
     }
 

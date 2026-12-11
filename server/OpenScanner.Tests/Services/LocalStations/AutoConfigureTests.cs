@@ -13,6 +13,16 @@ namespace OpenScanner.Tests.Services.LocalStations;
 public class AutoConfigureTests
 {
     [Fact]
+    public void TriesP25ForAnalogOnlyPublicSafetyLicenses()
+    {
+        var station = new FccArchive.Station("TEST", "Dispatch", "", "", 155, 0, 0,
+            ["11K2F3E", "11K2F1D"], "NFM", "PW");
+
+        Assert.Equal(new[] { "P25", "NFM" }, AutoConfigureService.TrialModes([station]));
+        Assert.Equal(new[] { "NFM" }, AutoConfigureService.TrialModes([station with { ServiceCode = "IG" }]));
+    }
+
+    [Fact]
     public void SurveyDetectsEnergyOnTheCandidateAboveTheLocalFloor()
     {
         var background = Enumerable.Range(0, 30).Select(i => new SpectrumPoint(155.02 + i * .002, -50)).ToArray();
