@@ -101,10 +101,10 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             var candidates = results.Where(s => saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
                 .GroupBy(s => Math.Round(s.Frequency, 4)).Select(g => {
                     var first = g.First();
-                    return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions)).Select(mode =>
+                    return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions), requireVoice: true).Select(mode =>
                         new Channel(first.Frequency, first.Licensee, _marker, mode) { Id = -(int)Math.Round(first.Frequency * 10000), License = first.CallSign, City = first.City, State = first.State });
                 }).Where(group => group.Any()).Take(200).SelectMany(group => group).ToList();
-            if (candidates.Count == 0) throw new InvalidOperationException("No supported nearby frequencies were found.");
+            if (candidates.Count == 0) throw new InvalidOperationException("No nearby frequencies with supported voice emissions were found.");
             if (manager != null)
             {
                 if (!manager.ReserveForAutoConfigure(receiverId!)) throw new InvalidOperationException("The selected SDR is not available.");

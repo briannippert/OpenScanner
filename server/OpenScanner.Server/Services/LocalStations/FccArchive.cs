@@ -58,13 +58,13 @@ public static class FccArchive
         }).OrderBy(s => Distance(latitude, longitude, s.Latitude, s.Longitude)).ToList();
     }
 
-    internal static string[] SupportedModes(IEnumerable<string> emissions)
+    internal static string[] SupportedModes(IEnumerable<string> emissions, bool requireVoice = false)
     {
         var modes = new HashSet<string>();
         foreach (var raw in emissions)
         {
             var code = raw.Trim().ToUpperInvariant();
-            if (code.Length < 7) continue;
+            if (code.Length < 7 || (requireVoice && code[6] is not ('E' or 'W'))) continue;
             if (code.EndsWith("F3E") || code.EndsWith("G3E")) modes.Add("NFM");
             else if (code is "8K10F1E" or "8K10F1D" or "8K10F1W") modes.Add("P25");
             else if (code is "7K60FXE" or "7K60FXD" or "7K60F7E" or "7K60F7D" or "7K60F7W") modes.Add("DMR");

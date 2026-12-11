@@ -6,6 +6,14 @@ namespace OpenScanner.Tests.Services.LocalStations;
 public class FccArchiveTests
 {
     [Fact]
+    public void VoiceScanIgnoresUnsupportedAndDataOnlyEmissions()
+    {
+        Assert.Empty(FccArchive.SupportedModes(["8K10F1D", "7K60FXD", "4K00F1E"], requireVoice: true));
+        Assert.Equal(new[] { "DMR", "P25" },
+            FccArchive.SupportedModes(["7K60FXE", "8K10F1E", "4K00F1E"], requireVoice: true));
+    }
+
+    [Fact]
     public void FindsActiveNearbyFixedSitesAndJoinsTheirFrequencies()
     {
         using var file = new MemoryStream();
