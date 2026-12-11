@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, CircularProgress, FormControlLabel, Switch, MenuItem, List, ListItem, ListItemText, TextField, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { describeEmission } from '../../lib/emissionDesignators';
 import type { Channel, RadiosResponse } from '../../types';
 
 type Station = { callSign: string; licensee: string; city: string; state: string; frequency: number; latitude: number; longitude: number; emissions: string[]; mode: string | null };
@@ -85,7 +86,10 @@ export default function LocalStations({ onSelect, onConfigured, hasSdr = true, r
         {auto && auto.status !== 'Idle' && <Alert severity={auto.error ? 'error' : 'info'} sx={{ mt: 1 }}>{auto.error ?? auto.status}{auto.running && ` · ${auto.heard} frequency/mode matches heard`}{auto.running && auto.endsAt && ` · ends ${new Date(auto.endsAt).toLocaleTimeString()}`}</Alert>}
       </Box>}
       {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
-      {stations && <><Typography variant="body2" sx={{ mt: 2 }}>{stations.length === 500 ? "Showing the 500 nearest licensed frequencies" : `${stations.length} licensed frequencies`} within 25 miles</Typography><List sx={{ maxHeight: 320, overflow: 'auto' }}>{stations.map((s, i) => <ListItem key={`${s.callSign}-${s.frequency}-${i}`} divider secondaryAction={<Button size="small" onClick={() => onSelect({ frequency: s.frequency, alphaTag: s.licensee, description: '', mode: s.mode ?? 'NFM', type: 'RM', tone: '', tag: '', license: s.callSign, avoid: false, lat: s.latitude, lon: s.longitude, range: 25, city: s.city, state: s.state })}>Add</Button>}><ListItemText primary={s.licensee} secondary={`${s.frequency.toFixed(4)} MHz · ${s.callSign} · ${s.city}, ${s.state} · ${s.mode ?? "Mode uncertain"} · ${s.emissions.join(", ") || "No emission code"}`} /></ListItem>)}</List></>}
+      {stations && <><Typography variant="body2" sx={{ mt: 2 }}>{stations.length === 500 ? "Showing the 500 nearest licensed frequencies" : `${stations.length} licensed frequencies`} within 25 miles</Typography><List sx={{ maxHeight: 320, overflow: 'auto' }}>{stations.map((s, i) => <ListItem key={`${s.callSign}-${s.frequency}-${i}`} divider secondaryAction={<Button size="small" onClick={() => onSelect({ frequency: s.frequency, alphaTag: s.licensee, description: '', mode: s.mode ?? 'NFM', type: 'RM', tone: '', tag: '', license: s.callSign, avoid: false, lat: s.latitude, lon: s.longitude, range: 25, city: s.city, state: s.state })}>Add</Button>}><ListItemText primary={s.licensee} secondary={<>
+        {`${s.frequency.toFixed(4)} MHz · ${s.callSign} · ${s.city}, ${s.state} · ${s.mode ?? "Mode uncertain"}`}
+        <Box component="span" sx={{ display: 'block' }}>{s.emissions.length ? s.emissions.map(describeEmission).join(' / ') : 'No emission designator listed'}</Box>
+      </>} /></ListItem>)}</List></>}
     </AccordionDetails>
   </Accordion>;
 }
