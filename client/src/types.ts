@@ -22,6 +22,8 @@ export interface Channel {
     mode: string;
     tag: string;
     avoid: boolean;
+    groupId?: number | null;
+    groupAvoid?: boolean;
     dmrSlot?: number;
     dmrColorCode?: number;
     dmrTalkgroup?: number;

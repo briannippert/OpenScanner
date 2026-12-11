@@ -263,7 +263,7 @@ public partial class RtlDevice
         // bandwidth, and locking on to it here would steal it from the SDR that carries it.
         foreach (var channel in ScanChannels)
         {
-            if (channel.Avoid) continue;
+            if (channel.EffectiveAvoid) continue;
 
             // Check for channel lockout
             if (_channelLockouts.TryGetValue(channel.Frequency, out var lockoutUntil) && DateTime.UtcNow < lockoutUntil)

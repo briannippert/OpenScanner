@@ -72,6 +72,11 @@ public class Channel
     /// </summary>
     public bool Avoid { get; set; }
 
+    public int? GroupId { get; set; }
+    [JsonPropertyName("groupName")] public string? TransferGroupName { get; set; }
+    public bool GroupAvoid { get; set; }
+    [JsonIgnore] public bool EffectiveAvoid => Avoid || GroupAvoid;
+
     /// <summary>
     /// DMR time slot (1 or 2). Only applicable when Mode is "DMR".
     /// </summary>

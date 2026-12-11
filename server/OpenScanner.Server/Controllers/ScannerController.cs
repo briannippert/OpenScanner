@@ -45,6 +45,14 @@ public class ScannerController : ControllerBase
     public async Task<IActionResult> AddChannel(Channel channel)
     {
         if (ChannelKeyValidator.Apply(channel, stored: null) is string keyError) return BadRequest(keyError);
+        if (channel.GroupId.HasValue)
+        {
+            using var conn = _db.GetConnection();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM scan_groups WHERE id = @id";
+            cmd.Parameters.AddWithValue("@id", channel.GroupId.Value);
+            if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 0) return BadRequest("Unknown scan group.");
+        }
 
         if (ChooseReceiver(channel, stored: null) is string receiverError) return Failed(receiverError);
         if (Duplicate(channel, await _db.GetAllChannelsAsync()) is string duplicate) return Failed(duplicate);
@@ -80,8 +88,20 @@ public class ScannerController : ControllerBase
         if ((stored == null || !SameFrequency(stored, channel)) && Duplicate(channel, all) is string duplicate) return Failed(duplicate);
         bool moved = stored != null && stored.IsOnRadio != channel.IsOnRadio;
 
+        if (channel.GroupId.HasValue)
+        {
+            using var conn = _db.GetConnection();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT avoid FROM scan_groups WHERE id = @id";
+            cmd.Parameters.AddWithValue("@id", channel.GroupId.Value);
+            var groupAvoid = await cmd.ExecuteScalarAsync();
+            if (groupAvoid == null) return BadRequest("Unknown scan group.");
+            channel.GroupAvoid = Convert.ToInt32(groupAvoid) != 0;
+        }
+        else channel.GroupAvoid = false;
+
         // A channel that is avoided, or given to another receiver, can't stay held
-        if (channel.Avoid || moved)
+        if (channel.Avoid || channel.GroupAvoid || moved)
         {
             var state = _radio.GetState();
             if (state.ManualHoldFrequency.HasValue && Math.Abs(state.ManualHoldFrequency.Value - channel.Frequency) < 0.0001)

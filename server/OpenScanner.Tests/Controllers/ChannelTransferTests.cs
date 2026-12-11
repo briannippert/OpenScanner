@@ -47,5 +47,23 @@ public class ChannelTransferTests : IDisposable
         var with = (JsonObject)Assert.IsType<OkObjectResult>(await api.Export(true)).Value!;
         Assert.Contains("1234567890", with.ToJsonString());
     }
+    [Fact]
+    public async Task GroupsRoundTripWithoutUsingSourceIds()
+    {
+        var groups = new ScanGroupsController(db, radio.Object);
+        await groups.Create(new ScanGroupInput("Dispatch", true));
+        var group = Assert.Single(await groups.List());
+        var channel = Ch(155, "Fire"); channel.GroupId = group.Id;
+        await db.AddChannelAsync(channel);
+        var exported = (JsonObject)Assert.IsType<OkObjectResult>(await api.Export()).Value!;
+        Assert.Equal("Dispatch", (string?)exported["channels"]![0]!["groupName"]);
+        Assert.Null(exported["channels"]![0]!["groupId"]);
+        var imported = System.Text.Json.JsonSerializer.Deserialize<ChannelImport>(exported.ToJsonString(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))! with { Mode = "replace" };
+        Assert.IsType<OkObjectResult>(await api.Import(imported));
+        var restored = Assert.Single(await db.GetAllChannelsAsync());
+        Assert.Equal(group.Id, restored.GroupId);
+        Assert.True(restored.GroupAvoid);
+        Assert.False(restored.Avoid);
+    }
     public void Dispose() { foreach (var suffix in new[] { "", "-wal", "-shm" }) try { File.Delete(path + suffix); } catch (IOException) { } }
 }

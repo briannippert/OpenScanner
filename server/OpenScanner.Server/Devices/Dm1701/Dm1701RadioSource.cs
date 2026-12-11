@@ -611,7 +611,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         var now = _time.GetUtcNow();
         if (_avoidUntil.Any(a => Dm1701ChannelSync.SameFrequency(a.Key, channel.Frequency) && a.Value > now)) return true;
         // Channels that an SDR beside the radio listens to are left out of the radio's scan.
-        return Stored(channel.Frequency) is { } stored && (stored.Avoid || (_shared && !stored.IsOnRadio));
+        return Stored(channel.Frequency) is { } stored && (stored.EffectiveAvoid || (_shared && !stored.IsOnRadio));
     }
 
     private Channel? Stored(double frequency) =>

@@ -4,7 +4,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 
-const fields = ['frequency','alphaTag','description','mode','type','tone','tag','license','lat','lon','range','avoid','dmrSlot','dmrColorCode','dmrTalkgroup','sdrDeviceId','city','state','bandwidth','encryptionKeys'];
+const fields = ['frequency','alphaTag','description','mode','type','tone','tag','license','lat','lon','range','avoid','dmrSlot','dmrColorCode','dmrTalkgroup','sdrDeviceId','city','state','bandwidth','encryptionKeys','groupName','groupAvoid'];
 const numbers = new Set(['frequency','lat','lon','range','dmrSlot','dmrColorCode','dmrTalkgroup']);
 type Row = Record<string, unknown>;
 function writeCsv(rows: Row[]) {
@@ -30,7 +30,7 @@ function readCsv(text: string): Row[] {
         const result: Row = {};
         header.forEach((f, n) => { const v = line[n]; if (!v) return;
             if (numbers.has(f)) { const num = Number(v); if (!Number.isFinite(num)) throw new Error(`CSV row ${i + 2}: invalid ${f}.`); result[f] = num; }
-            else if (f === 'avoid') { if (!['true','false'].includes(v.toLowerCase())) throw new Error(`CSV row ${i + 2}: avoid must be true or false.`); result[f] = v.toLowerCase() === 'true'; }
+            else if (f === 'avoid' || f === 'groupAvoid') { if (!['true','false'].includes(v.toLowerCase())) throw new Error(`CSV row ${i + 2}: ${f} must be true or false.`); result[f] = v.toLowerCase() === 'true'; }
             else result[f] = f === 'encryptionKeys' ? JSON.parse(v) : v;
         }); return result;
     });
@@ -48,7 +48,7 @@ export default function ChannelTransfer({ onImported }: { onImported: () => void
         setBusy(true); setMessage(''); try { const text = await file.text(); const data = file.name.toLowerCase().endsWith('.csv') ? { version: 1, channels: readCsv(text) } : JSON.parse(text);
             if (!data || data.version !== 1 || !Array.isArray(data.channels)) throw new Error('This is not a version 1 OpenScanner channel file.');
             const res = await fetch('/api/channels/transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, mode }) }); if (!res.ok) throw new Error(await res.text());
-            const result = await res.json(); setError(false); setMessage(`Imported ${result.added} channels; skipped ${result.skipped} existing channels.`); onImported();
+            const result = await res.json(); setError(false); setMessage(`Imported ${result.added} channels; skipped ${result.skipped} existing channels.`); onImported(); window.dispatchEvent(new Event('scan-groups-changed'));
         } catch (e) { fail(e); } finally { setBusy(false); } };
     const panel = { border: 1, borderColor: 'divider', borderRadius: 1, p: 2, minWidth: 0 };
     return <Accordion disableGutters elevation={0} sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: '8px !important', bgcolor: 'background.default', '&:before': { display: 'none' } }}>
