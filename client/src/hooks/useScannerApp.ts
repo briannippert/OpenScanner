@@ -9,7 +9,7 @@ import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types
 import type { SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
 import { useReceiver } from './useReceiver';
-import { radioConnected } from '../lib/receivers';
+import { radioConnected, visibleChannels } from '../lib/receivers';
 import { useAppView } from './useAppView';
 
 /**
@@ -45,7 +45,7 @@ export function useScannerApp() {
   const openSystemDebug = useCallback(() => openSettingsAt('diagnostics'), [openSettingsAt]);
 
   const audio = useAudioPipeline(volume);
-  const scanner = useScannerSocket();
+  const rawScanner = useScannerSocket();
   // `scanner` is a new object every render, but these members are stable. Callbacks
   // below depend on them individually so that they stay stable too: the page
   // re-renders on every scanner state update, and an unstable callback would drag every
@@ -53,10 +53,12 @@ export function useScannerApp() {
   const {
     scannerState, sendCommand, handleSaveChannel, handleSkip, setCallLog, setErrorMsg,
     refreshAliasCandidates, refreshChannels,
-  } = scanner;
+  } = rawScanner;
   const manualHold = scannerState.manualHoldFrequency;
   const { monitoring, toggleMonitor } = useMonitor(setErrorMsg);
   const { receiver, changingZone, setZone } = useReceiver(radioConnected(scannerState), refreshChannels, setErrorMsg);
+  const visible = useMemo(() => visibleChannels(rawScanner.channels, receiver, scannerState), [rawScanner.channels, receiver, scannerState]);
+  const scanner = { ...rawScanner, channels: visible };
 
   // Fetch the dialog code once the page itself is up and idle.
   useEffect(() => {

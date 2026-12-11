@@ -58,7 +58,8 @@ public sealed class FakeCodeplug
         return members;
     }
 
-    public List<(string Name, FakeDm1701.RadioChannel[] Channels)> Zones() => Enumerable.Range(0, 2)
+    public List<(string Name, FakeDm1701.RadioChannel[] Channels)> Zones() => Enumerable.Range(0, 68)
+        .Where(z => (Image[0x8010 + z / 8] & (1 << (z % 8))) != 0)
         .Select(z => (Text(Image.AsSpan(ZoneData + z * ZoneSize)), Members(z).Select(Channel).ToArray())).ToList();
 
     private static string Text(ReadOnlySpan<byte> data) => Encoding.ASCII.GetString(data[..16]).TrimEnd('?');

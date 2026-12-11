@@ -84,6 +84,7 @@ public sealed class FakeDm1701 : IDm1701ClientFactory
         public Action<Dm1701Status>? OnStatus;
         public Action<byte[]>? OnAudio;
 
+        public string? RadioIdentity => "FAKE1701";
         public Client(FakeDm1701 radio) => _radio = radio;
 
         public Task ConnectAsync(CancellationToken token)

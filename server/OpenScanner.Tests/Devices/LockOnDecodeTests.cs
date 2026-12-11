@@ -267,6 +267,8 @@ public class LockOnDecodeTests
 
         // Legacy single-recording API and speaker chain: unused by this path.
         public event Action<CallLog>? OnNewLog { add { } remove { } }
+        public event Action<Channel, double>? OnVerifiedAudio { add { } remove { } }
+        public Task WhenFinalized() => Task.CompletedTask;
         public bool IsRecording => false;
         public string? CurrentRecordingId => null;
         public int ActiveRecordingCount { get { lock (_gate) return _active.Count; } }

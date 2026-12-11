@@ -78,6 +78,19 @@ public class SdrManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task AutoConfigurationReservesOnlySelectedReceiver()
+    {
+        Attach("A", "B"); _channelList = [Ch(1, 155)];
+        await _manager.RefreshDevicesAsync();
+        Assert.True(_manager.ReserveForAutoConfigure("sn:B"));
+        _manager.SetAutoConfigureChannels("sn:B", [Ch(-1, 460)]);
+        Assert.Contains(_manager.Current.Plan.Devices, d => d.Device.Id == "sn:A" && d.Channels.Any(c => c.Frequency == 155));
+        Assert.Contains(_manager.Current.Plan.Devices, d => d.Device.Id == "sn:B" && d.Channels.Any(c => c.Frequency == 460));
+        _manager.ReleaseAutoConfigure("sn:B");
+        Assert.DoesNotContain(_manager.Current.Plan.Devices.SelectMany(d => d.Channels), c => c.Frequency == 460);
+    }
+
+    [Fact]
     public async Task UnchangedHardware_DoesNotReplanOnPoll()
     {
         Attach("A");

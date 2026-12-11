@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
+import AddIcon from '@mui/icons-material/Add';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PanTool from '@mui/icons-material/PanTool';
@@ -25,6 +26,7 @@ interface Props {
   nameFor?: NameFor;
   onHold: (c: Channel) => void;
   onToggleAvoid: (c: Channel) => void;
+  onSaveTemporary?: (c: Channel) => void;
   onEdit: () => void;
   /** Frequency whose squelch is held open, if any. */
   monitoring?: number | null;
@@ -66,11 +68,12 @@ interface RowProps {
   nameFor?: NameFor;
   onHold: (c: Channel) => void;
   onToggleAvoid: (c: Channel) => void;
+  onSaveTemporary?: (c: Channel) => void;
   monitoring: boolean;
   onMonitor?: (c: Channel) => void;
 }
 
-function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitoring, onMonitor }: RowProps) {
+function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, onSaveTemporary, monitoring, onMonitor }: RowProps) {
   const c = r.channel;
   const svc = channelService(c);
   const svcColor = SERVICE_COLOR[svc];
@@ -102,6 +105,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
         </Box>
         <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: text.secondary }} noWrap>
           {c.frequency.toFixed(4)}{receiver && ` · ${receiver}`}
+          {c.id != null && c.id < 0 && ' · GPS'}
           {r.active && r.live?.sourceID != null ? (
             <> · <span style={{ color: status.warn }}>{srcLabel(nameFor, r.live.sourceID, c.alphaTag, c.frequency)}</span>
               {' → '}<span style={{ color: status.info }}>{tgLabel(nameFor, r.live.targetID, c.alphaTag, c.frequency)}</span></>
@@ -122,7 +126,8 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
           {r.active ? <LiveBars /> : <SignalBar value={r.signal} width={44} />}
         </Box>
 
-        <Box className="ch-actions" sx={{
+        {c.id != null && c.id < 0 && onSaveTemporary && <Tooltip title="Add to saved channels"><IconButton size="small" aria-label={`Add ${c.alphaTag} to saved channels`} onClick={() => onSaveTemporary(c)}><AddIcon fontSize="small" /></IconButton></Tooltip>}
+        {!(c.id != null && c.id < 0) && <Box className="ch-actions" sx={{
           display: 'flex',
           opacity: pinnedActions ? 1 : 0.35,
           transition: 'opacity 120ms ease',
@@ -147,7 +152,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
               <Block sx={{ fontSize: 15, color: c.avoid ? status.error : text.disabled }} />
             </IconButton>
           </Tooltip>
-        </Box>
+        </Box>}
       </Box>
     </Box>
   );
@@ -161,10 +166,10 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.r.channel === b.r.channel && a.receiver === b.receiver && a.r.active === b.r.active && a.r.held === b.r.held &&
   Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
   a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
-  a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
+  a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid && a.onSaveTemporary === b.onSaveTemporary &&
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
-function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
+function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onSaveTemporary, onEdit, monitoring, onMonitor }: Props) {
   const [groups, setGroups] = useState<{ id: number; name: string; avoid: boolean }[]>([]);
   const [groupError, setGroupError] = useState('');
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -254,10 +259,10 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
                 </ButtonBase>
                 <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void toggleGroupAvoid(g)}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
               </Box>
-              {open && <Box sx={{ p: 0.5 }}>{members.map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}</Box>}
+              {open && <Box sx={{ p: 0.5 }}>{members.map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} onSaveTemporary={onSaveTemporary} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}</Box>}
             </Box>;
           })}
-          {visibleRows.filter(r => !groups.some(g => g.id === r.channel.groupId)).map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}
+          {visibleRows.filter(r => !groups.some(g => g.id === r.channel.groupId)).map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} onSaveTemporary={onSaveTemporary} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}
         </>}
       </Box>
     </Panel>

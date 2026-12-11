@@ -14,4 +14,5 @@ public interface IChannelService
     /// </summary>
     event Action? ChannelsChanged;
     void CheckGeoRefresh(double lat, double lon);
+    void SetTemporaryChannels(IReadOnlyList<OpenScanner.Server.Models.Channel> channels);
 }

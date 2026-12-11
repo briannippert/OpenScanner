@@ -5,6 +5,14 @@ export const hasBoth = (r: ReceiverInfo) => !r.isSdr && r.hasSdr;
 
 export const isOnRadio = (c: Channel) => c.receiver === 'DM1701';
 
+/** Radio-backed channels are visible only while that radio is connected. */
+export function visibleChannels(channels: Channel[], receiver: ReceiverInfo, state: ScannerState): Channel[] {
+  const connected = !receiver.isSdr && (receiver.hasSdr
+    ? !!state.devices?.find(d => d.role === 'Radio')?.isHardwareConnected
+    : !!state.isHardwareConnected);
+  return connected ? channels : channels.filter(c => !isOnRadio(c));
+}
+
 /** What listens to each channel, as a short label; null while the list has only one receiver's channels. */
 export function receiverLabeler(channels: Channel[]): ((c: Channel) => string) | null {
   const onRadio = channels.filter(isOnRadio).length;

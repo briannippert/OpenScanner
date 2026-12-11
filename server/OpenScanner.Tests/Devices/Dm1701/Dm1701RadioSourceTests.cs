@@ -79,6 +79,24 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
     private int Count(string command) => _radio.Commands.Count(c => c == command);
 
     [Fact]
+    public async Task GpsZoneIsCreatedAndRefreshedWithoutDeletingUserEntries()
+    {
+        await StartScanning();
+        var first = await _source.UpdateGpsZoneAsync([new Channel(151.1, "GPS FIRST", "", "NFM")]);
+        Assert.Equal(1, first.Count); Assert.Equal(80, first.Capacity);
+        Assert.Contains(_radio.Zones, z => z.Name == "GPS");
+        Assert.True(_radio.Codeplug!.ReceiveOnly(_radio.Codeplug.Members(2)[0]));
+        Assert.Equal("GPS", _source.Zones[_source.CurrentZone!.Value]);
+        Assert.Null(await _source.SaveChannelAsync(null, new Channel(152.2, "USER ENTRY", "", "NFM")));
+        var updated = await _source.UpdateGpsZoneAsync([new Channel(153.3, "GPS NEXT", "", "NFM")]);
+        Assert.Equal(2, updated.Count);
+        var gps = _radio.Zones.Single(z => z.Name == "GPS");
+        Assert.Contains(gps.Channels, c => c.Name == "USER ENTRY");
+        Assert.Contains(gps.Channels, c => c.Name == "GPS NEXT");
+        Assert.DoesNotContain(gps.Channels, c => c.Name == "GPS FIRST");
+    }
+
+    [Fact]
     public async Task BlocksTransmitBeforeAnythingElse_AndReleasesItWhenStopped()
     {
         await StartScanning();

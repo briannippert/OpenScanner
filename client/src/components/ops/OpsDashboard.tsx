@@ -3,8 +3,8 @@
  * in the middle; tone-outs, today's numbers and radio health on the right. The default layout;
  * Settings → Display switches back to the classic one.
  */
-import { useCallback } from 'react';
-import { Box, useMediaQuery } from '@mui/material';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, useMediaQuery } from '@mui/material';
 import type { Channel } from '../../types';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 import { surface } from '../../theme/tokens';
@@ -23,7 +23,16 @@ const panel = {
 export default function OpsDashboard({ app }: { app: ScannerApp }) {
   const { scanner, scannerState, audio, dialog, manualHold } = app;
   const { stats, activity, sys } = useInsights();
-  const rows = useChannelActivity(scanner.channels, scannerState, scanner.callLog, manualHold, stats);
+  const [saving, setSaving] = useState<Channel | null>(null);
+  const [temporary, setTemporary] = useState<Channel[]>([]);
+  const gpsRevision = useRef(0);
+  const refreshChannels = scanner.refreshChannels;
+  useEffect(() => {
+    const update = () => fetch('/api/local-stations/gps-status').then(r => r.json()).then(data => { setTemporary(Array.isArray(data.temporaryChannels) ? data.temporaryChannels : []); if (data.radioZone && data.revision > gpsRevision.current) { gpsRevision.current = data.revision; refreshChannels(); } }).catch(() => {});
+    update(); const timer = setInterval(update, 5000); return () => clearInterval(timer);
+  }, [refreshChannels]);
+  const allChannels = useMemo(() => [...scanner.channels, ...temporary.filter(t => !scanner.channels.some(c => Math.abs(c.frequency - t.frequency) < 0.00005))], [scanner.channels, temporary]);
+  const rows = useChannelActivity(allChannels, scannerState, scanner.callLog, manualHold, stats);
   const narrow = useMediaQuery('(max-width: 899.95px)');
 
   // Act on the channel the band shows: with a wideband bank the scanner's own current
@@ -42,11 +51,20 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
       height: { lg: '100%' }, display: 'grid', gap: 1.25,
       gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '280px minmax(0, 1fr)', lg: '270px minmax(0, 1fr) 260px', xl: '300px minmax(0, 1fr) 300px' },
     }}>
+      <Dialog open={!!saving} onClose={() => setSaving(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Add GPS channel</DialogTitle>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '12px !important' }}>
+          <TextField label="Name" value={saving?.alphaTag ?? ''} onChange={e => setSaving(c => c ? { ...c, alphaTag: e.target.value } : c)} />
+          <TextField label="Frequency (MHz)" value={saving?.frequency ?? ''} disabled />
+          <TextField select label="Mode" value={saving?.mode ?? 'NFM'} onChange={e => setSaving(c => c ? { ...c, mode: e.target.value } : c)}><MenuItem value="NFM">NFM</MenuItem><MenuItem value="P25">P25</MenuItem><MenuItem value="DMR">DMR</MenuItem></TextField>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setSaving(null)}>Cancel</Button><Button disabled={!saving?.alphaTag.trim()} onClick={() => { if (saving) { void scanner.handleSaveChannel({ ...saving, id: undefined }); setSaving(null); } }}>Add channel</Button></DialogActions>
+      </Dialog>
       {/* Channels: left rail on desktop, after the log on a phone. */}
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: { xs: 360, md: 640, lg: 0 }, maxHeight: { md: 640, lg: 'none' }, order: { xs: 2, md: 0 } }}>
         <ZonePicker receiver={app.receiver} busy={app.changingZone} onChange={app.setZone} />
         <OpsChannelList rows={rows} loaded={scanner.channelsLoaded} nameFor={scanner.nameFor}
-          onHold={app.handleHold} onToggleAvoid={app.handleToggleAvoid} onEdit={dialog.channels.open}
+          onHold={app.handleHold} onToggleAvoid={app.handleToggleAvoid} onSaveTemporary={setSaving} onEdit={dialog.channels.open}
           monitoring={app.monitoring} onMonitor={app.toggleMonitor} />
       </Box>
 

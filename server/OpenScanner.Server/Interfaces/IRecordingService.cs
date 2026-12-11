@@ -5,6 +5,8 @@ namespace OpenScanner.Server.Interfaces;
 public interface IRecordingService
 {
     event Action<CallLog>? OnNewLog;
+    event Action<Channel, double>? OnVerifiedAudio;
+    Task WhenFinalized();
 
     /// <summary>
     /// Whether any recording is active (legacy single-channel check).

@@ -56,6 +56,23 @@ public class SdrManager : BackgroundService
 
     private IReadOnlyList<SdrDevice> _deviceList = Array.Empty<SdrDevice>();
     private SdrAssignmentMode _mode = SdrAssignmentMode.Auto;
+    private string? _autoDeviceId;
+    private IReadOnlyList<Channel> _autoChannels = [];
+    public bool ReserveForAutoConfigure(string id)
+    {
+        lock (_lock) { if (_autoDeviceId != null || !_deviceList.Any(d => d.Usable && d.Config.Id == id)) return false; _autoDeviceId = id; _autoChannels = []; }
+        Replan(); return true;
+    }
+    public void SetAutoConfigureChannels(string id, IReadOnlyList<Channel> channels)
+    {
+        lock (_lock) { if (_autoDeviceId != id || !_deviceList.Any(d => d.Usable && d.Config.Id == id)) throw new InvalidOperationException("The selected SDR is no longer available."); _autoChannels = channels; }
+        Replan();
+    }
+    public void ReleaseAutoConfigure(string id)
+    {
+        lock (_lock) { if (_autoDeviceId != id) return; _autoDeviceId = null; _autoChannels = []; }
+        Replan();
+    }
     private SdrSnapshot _current = SdrSnapshot.Empty;
     private string _attachedSignature = string.Empty;
 
@@ -166,7 +183,15 @@ public class SdrManager : BackgroundService
         {
             var (configs, indexes) = PlannedDevices(_deviceList);
             var channels = ScanList().ToList();
-            var plan = SdrPlanner.Plan(channels, configs, _mode, _current.Plan);
+            SdrPlan plan;
+            var reserved = _autoDeviceId == null ? null : configs.FirstOrDefault(c => c.Id == _autoDeviceId);
+            if (reserved == null) plan = SdrPlanner.Plan(channels, configs, _mode, _current.Plan);
+            else
+            {
+                var normal = SdrPlanner.Plan(channels, configs.Where(c => c.Id != reserved.Id).ToList(), _mode, _current.Plan);
+                var discovery = SdrPlanner.Plan(_autoChannels, [reserved], SdrAssignmentMode.Auto);
+                plan = new SdrPlan(normal.Devices.Concat(discovery.Devices).ToList(), normal.AutoPlaced, normal.Unscanned.Concat(discovery.Unscanned).ToList());
+            }
             snapshot = new SdrSnapshot(_deviceList, _mode, plan, indexes);
             _current = snapshot;
         }

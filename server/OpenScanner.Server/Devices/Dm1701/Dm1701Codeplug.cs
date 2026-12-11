@@ -132,6 +132,98 @@ public class Dm1701Codeplug
         await SaveAsync(number, tag, used ? tag : null);
     }
 
+    /// <summary>Entries previously created by OpenScanner, including their exact radio contents.</summary>
+    public record GpsOwned(int Number, byte[] Record, byte[]? Tag);
+    public record GpsZoneResult(IReadOnlyList<GpsOwned> Owned, int Count, int Capacity, string ZoneName, bool Changed);
+
+    /// <summary>Reconciles a GPS zone without modifying channels that the user owns.</summary>
+    public async Task<GpsZoneResult> SyncGpsZoneAsync(IReadOnlyList<Channel> desired, IReadOnlyList<GpsOwned> previous)
+    {
+        var zones = await ZonesAsync();
+        var matches = zones.Where(z => z.Name.Equals("GPS", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count > 1) throw new Dm1701EditException("More than one GPS zone exists; rename one before using GPS discovery.");
+        var bitmap = await ReadAsync(ZoneBitmap, (ZoneSlots + 7) / 8);
+        var (capacity, size) = (await ReadAsync(ZoneLayout, 1))[0] <= 4 ? (80, 0xB0) : (16, 0x30);
+        ZoneSlot slot;
+        if (matches.Count == 0)
+        {
+            if (desired.Count == 0) throw new Dm1701EditException("No supported nearby channels to add to a GPS zone.");
+            var index = Enumerable.Range(0, ZoneSlots).FirstOrDefault(i => (bitmap[i / 8] & (1 << (i % 8))) == 0, -1);
+            if (index < 0) throw new Dm1701EditException("The radio has no room for another zone.");
+            int address = ZoneData + index * size;
+            var empty = new byte[size]; SetName(empty, "GPS");
+            await WriteAsync(address, empty);
+            bitmap[index / 8] |= (byte)(1 << (index % 8));
+            await WriteAsync(ZoneBitmap, bitmap);
+            slot = new ZoneSlot(address, capacity, "GPS", []);
+        }
+        else slot = matches[0];
+        var members = slot.Members.ToList();
+        var tags = new Dictionary<int, (byte[]? Before, byte[]? After)>();
+        var verifiedTags = new Dictionary<int, byte[]?>();
+        foreach (var owned in previous)
+        {
+            if (owned.Number is < 1 or > ChannelCount || !members.Contains(owned.Number) || owned.Record.Length != RecordSize || !await IsUsedAsync(owned.Number)) continue;
+            var record = await ReadAsync(RecordAddress(owned.Number), RecordSize);
+            var tag = await TagAsync(owned.Number);
+            if (!record.AsSpan().SequenceEqual(owned.Record) || !SameBytes(tag, owned.Tag)) continue;
+            verifiedTags[owned.Number] = tag;
+            members.Remove(owned.Number);
+            if (!zones.Any(z => z.Address != slot.Address && z.Members.Contains(owned.Number)))
+                await SetUsedAsync(owned.Number, false);
+        }
+        var existing = new HashSet<long>();
+        foreach (var number in members)
+        {
+            var record = await ReadAsync(RecordAddress(number), RecordSize);
+            existing.Add(BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(Rx, 4)));
+        }
+        var added = new List<GpsOwned>();
+        foreach (var candidate in desired)
+        {
+            if (members.Count >= capacity) break;
+            Validate(candidate);
+            var record = new byte[RecordSize]; record.AsSpan(RxTone, 4).Fill(0xFF); record[0x28] = 0x16;
+            SetName(record, candidate.AlphaTag); Apply(record, null, candidate);
+            var freq = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(Rx, 4));
+            if (!existing.Add(freq)) continue;
+            var number = await FreeChannelAsync();
+            var before = await TagAsync(number);
+            verifiedTags[number] = before;
+            var after = candidate.Mode == "P25" ? NewP25Tag(candidate) : null;
+            await WriteAsync(RecordAddress(number), record); await SetUsedAsync(number, true);
+            members.Add(number); added.Add(new GpsOwned(number, record, after));
+            if (!SameBytes(before, after)) tags[number] = (before, after);
+        }
+        if (members.Count == 0) throw new Dm1701EditException("No supported nearby channels fit the GPS zone.");
+        await SetMembersAsync(slot, members);
+        var changed = _blocks.Where(b => !b.Value.AsSpan().SequenceEqual(_original[b.Key])).ToDictionary(b => b.Key, b => b.Value);
+        var writtenTags = new List<int>();
+        foreach (var address in changed.Keys)
+            if (!(await _client.ReadBlockAsync(address, _token)).AsSpan().SequenceEqual(_original[address])) throw Changed();
+        foreach (var (number, originalTag) in verifiedTags)
+            if (!SameBytes(await TagAsync(number), originalTag)) throw Changed();
+        try
+        {
+            if (changed.Count > 0) await _client.WriteBlocksAsync(changed, _token);
+            foreach (var (number, pair) in tags) { writtenTags.Add(number); await _client.SetChannelTagAsync(number, pair.After, _token); }
+        }
+        catch (Exception original)
+        {
+            var rollbackFailed = false;
+            try { if (changed.Count > 0) await _client.WriteBlocksAsync(changed.Keys.ToDictionary(a => a, a => _original[a]), CancellationToken.None); }
+            catch { rollbackFailed = true; }
+            foreach (var number in writtenTags)
+                try { await _client.SetChannelTagAsync(number, tags[number].Before, CancellationToken.None); }
+                catch { rollbackFailed = true; }
+            if (rollbackFailed) throw new IOException("GPS zone update failed and rollback was incomplete; inspect the radio's codeplug.", original);
+            throw;
+        }
+        return new GpsZoneResult(added, members.Count, capacity, slot.Name, changed.Count > 0 || tags.Count > 0);
+    }
+
+    private static bool SameBytes(byte[]? a, byte[]? b) => a == null ? b == null : b != null && a.AsSpan().SequenceEqual(b);
+
     // ---------------------------------------------------------------- records
 
     private static void Validate(Channel c)

@@ -22,6 +22,9 @@ export interface Channel {
     mode: string;
     tag: string;
     avoid: boolean;
+    lat?: number | null;
+    lon?: number | null;
+    range?: number | null;
     groupId?: number | null;
     groupAvoid?: boolean;
     dmrSlot?: number;

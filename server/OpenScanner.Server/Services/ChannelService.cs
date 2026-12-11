@@ -8,6 +8,15 @@ public class ChannelService : IChannelService
     private readonly IDatabase _db;
     private readonly ILogger<ChannelService> _logger;
     private (double Lat, double Lon)? _lastGeoPosition;
+    private IReadOnlyList<Channel> _temporary = Array.Empty<Channel>();
+    private bool _temporaryEnabled;
+
+    public void SetTemporaryChannels(IReadOnlyList<Channel> channels)
+    {
+        _temporary = channels;
+        _temporaryEnabled = channels.Count > 0;
+        ReloadChannels();
+    }
 
     public List<Channel> Channels { get; private set; } = new();
 
@@ -24,7 +33,9 @@ public class ChannelService : IChannelService
     public void ReloadChannels()
     {
         Task.Run(async () => {
-            Channels = (await _db.GetAllChannelsAsync()).ToList();
+            var saved = (await _db.GetAllChannelsAsync()).ToList();
+            var extra = _temporaryEnabled ? _temporary.Where(c => saved.All(s => Math.Abs(s.Frequency - c.Frequency) >= 0.00005)) : [];
+            Channels = saved.Concat(extra).ToList();
             _logger.LogInformation($"Loaded {Channels.Count} channels.");
             ChannelsChanged?.Invoke();
         });
@@ -32,6 +43,7 @@ public class ChannelService : IChannelService
 
     public void CheckGeoRefresh(double lat, double lon)
     {
+        if (_temporaryEnabled) return;
         if (!_lastGeoPosition.HasValue)
         {
             _lastGeoPosition = (lat, lon);

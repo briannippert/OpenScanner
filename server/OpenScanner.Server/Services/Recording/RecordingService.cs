@@ -37,6 +37,7 @@ public class RecordingService : IRecordingService
     private long _lastStartTime;
 
     public event Action<CallLog>? OnNewLog;
+    public event Action<Channel, double>? OnVerifiedAudio;
 
     /// <summary>Now, in Unix ms, but never the same twice: a recording's id is its start time, and several can start at once.</summary>
     internal long NextStartTime()
@@ -423,7 +424,7 @@ public class RecordingService : IRecordingService
     /// <summary>
     /// Completes once every recording stopped so far has been finalized. For tests and shutdown.
     /// </summary>
-    internal Task WhenFinalized()
+    public Task WhenFinalized()
     {
         lock (_finalizeLock) return _finalizeTail;
     }
@@ -493,6 +494,7 @@ public class RecordingService : IRecordingService
             // duration from the byte count matches the actual MP3 length.
             const double RawBytesPerSecond = 48000.0 * 2.0;
             var duration = fileInfo.Length / RawBytesPerSecond;
+            OnVerifiedAudio?.Invoke(channel, duration);
 
             // Convert RAW to compressed MP3 (mono, 32 kbps, 16 kHz) to save disk space. The audio
             // is voice band (analog is filtered to 3.4 kHz, digital vocoders stop at 4 kHz), so

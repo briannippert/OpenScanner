@@ -40,6 +40,12 @@ public sealed class Dm1701Client : IDm1701Client
     private byte _sequence;
 
     /// <summary>Initializes a new instance of the <see cref="Dm1701Client"/> class.</summary>
+    /// <inheritdoc />
+    public string? RadioIdentity => System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+        .Where(n => Dm1701ClientFactory.IsRadioMac(n.GetPhysicalAddress()))
+        .Where(n => n.GetIPProperties().UnicastAddresses.Any(a => Dm1701ClientFactory.RadioAddressFor(a.Address)?.Equals(_address) == true))
+        .Select(n => n.GetPhysicalAddress().ToString()).FirstOrDefault();
+
     public Dm1701Client(IPAddress address, int httpPort = 80, int debugPort = 3334)
     {
         _address = address;

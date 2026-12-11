@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectedName, hasBoth, radioConnected, receiverLabeler } from './receivers';
+import { connectedName, hasBoth, radioConnected, receiverLabeler, visibleChannels } from './receivers';
 import type { Channel, ReceiverInfo, ScannerState } from '../types';
 
 const both: ReceiverInfo = { name: 'DM-1701', isSdr: false, hasSdr: true, zones: [], zone: null };
@@ -15,6 +15,15 @@ describe('receivers', () => {
     expect(receiverLabeler([ch(), ch('SDR')])).toBeNull();
     const label = receiverLabeler([ch('DM1701'), ch()])!;
     expect([label(ch('DM1701')), label(ch())]).toEqual(['DM-1701', 'SDR']);
+  });
+
+  it('hides only radio channels while the radio is disconnected and restores them on reconnect', () => {
+    const channels = [ch('DM1701'), ch('SDR'), ch()];
+    expect(visibleChannels(channels, both, state(false, true))).toEqual(channels.slice(1));
+    expect(visibleChannels(channels, both, state(true, true))).toEqual(channels);
+    expect(visibleChannels(channels, { ...both, isSdr: true }, state(true, true))).toEqual(channels.slice(1));
+    expect(visibleChannels(channels, { ...both, hasSdr: false }, state(false, false))).toEqual(channels.slice(1));
+    expect(visibleChannels(channels, both, { isHardwareConnected: true } as ScannerState)).toEqual(channels.slice(1));
   });
 
   it('names what is connected', () => {

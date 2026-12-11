@@ -31,6 +31,9 @@ public record Dm1701Status(bool Receiving, int Zone, int Position, string Channe
 /// </summary>
 public interface IDm1701Client : IAsyncDisposable
 {
+    /// <summary>Stable radio-specific USB adapter identity, when available.</summary>
+    string? RadioIdentity => null;
+
     /// <summary>Connects to the radio.</summary>
     Task ConnectAsync(CancellationToken token);
 

@@ -1,0 +1,129 @@
+using System.Collections.Concurrent;
+using OpenScanner.Server.Interfaces;
+using OpenScanner.Server.Models;
+using OpenScanner.Server.Services;
+using OpenScanner.Server.Devices;
+
+namespace OpenScanner.Server.Services.LocalStations;
+
+/// <summary>Tests nearby FCC frequencies and saves channels on which decoded audio was heard.</summary>
+public sealed class AutoConfigureService(LocalStationService stations, GpsService gps, IChannelService channels, IDatabase db, IRecordingService recording, IRadioSource radio, ILogger<AutoConfigureService> logger, SdrManager? manager = null, RadioCoordinator? coordinator = null)
+{
+    private string _marker = "";
+    private readonly object _lock = new();
+    private CancellationTokenSource? _cancel;
+    private readonly ConcurrentDictionary<(double Frequency, string Mode), (Channel Channel, double Seconds)> _heard = new();
+    public bool SupportsSdr => radio is not IZoneReceiver zone || zone.HasSdr;
+    public bool Running { get { lock (_lock) return _cancel != null; } }
+    internal TimeSpan RunDuration { get; set; } = TimeSpan.FromMinutes(30);
+    internal TimeSpan BatchDuration { get; set; } = TimeSpan.FromSeconds(30);
+    public string Status { get; private set; } = "Idle";
+    public DateTimeOffset? EndsAt { get; private set; }
+    public int Heard => _heard.Count;
+    public int Added { get; private set; }
+    public string? Error { get; private set; }
+
+    public bool Start(string? zip, bool useGps, string? receiverId = null)
+    {
+        lock (_lock)
+        {
+            if (_cancel != null || !SupportsSdr || (manager != null && string.IsNullOrWhiteSpace(receiverId))) return false;
+            _cancel = new CancellationTokenSource();
+            _heard.Clear(); _marker = $"Auto-configure {Guid.NewGuid():N}"; Added = 0; Error = null; Status = "Loading nearby frequencies"; EndsAt = null;
+            _ = RunAsync(zip, useGps, receiverId, _cancel.Token);
+            return true;
+        }
+    }
+    public void Cancel() { lock (_lock) _cancel?.Cancel(); }
+
+    private void Record(Channel channel, double duration)
+    {
+        if (channel.Description != _marker || duration < 0.5) return;
+        var key = (Math.Round(channel.Frequency, 4), channel.Mode);
+        _heard.AddOrUpdate(key, (channel, duration), (_, existing) => (existing.Channel, existing.Seconds + duration));
+    }
+
+    private async Task RunAsync(string? zip, bool useGps, string? receiverId, CancellationToken ct)
+    {
+        bool startedRadio = false, reserved = false, startedWorker = false;
+        try
+        {
+            (double Lat, double Lon) location;
+            if (useGps)
+            {
+                var fix = gps.GetLastLocation();
+                if (fix == null || fix.Fix < 2) throw new InvalidOperationException("A current GPS fix is required.");
+                location = (fix.Lat, fix.Lon);
+            }
+            else location = await stations.ZipLocationAsync(zip ?? "", ct);
+            var results = await stations.FindAsync(location.Lat, location.Lon, ct);
+            var saved = (await db.GetAllChannelsAsync()).ToList();
+            var candidates = results.Where(s => saved.All(c => Math.Abs(c.Frequency - s.Frequency) >= 0.00005))
+                .GroupBy(s => Math.Round(s.Frequency, 4)).Take(200).SelectMany(g => {
+                    var first = g.First();
+                    return FccArchive.SupportedModes(g.SelectMany(s => s.Emissions)).Select(mode =>
+                        new Channel(first.Frequency, first.Licensee, _marker, mode) { Id = -(int)Math.Round(first.Frequency * 10000), License = first.CallSign, City = first.City, State = first.State });
+                }).ToList();
+            if (candidates.Count == 0) throw new InvalidOperationException("No supported nearby frequencies were found.");
+            if (manager != null)
+            {
+                if (!manager.ReserveForAutoConfigure(receiverId!)) throw new InvalidOperationException("The selected SDR is not available.");
+                reserved = true;
+            }
+            recording.OnVerifiedAudio += Record;
+            if (manager == null && radio.GetState().Status == "IDLE") { radio.Start(); startedRadio = true; }
+            EndsAt = DateTimeOffset.UtcNow.Add(RunDuration); Status = "Scanning nearby frequencies";
+            var frequencyGroups = candidates.GroupBy(c => Math.Round(c.Frequency, 4)).Select(g => g.ToArray()).ToArray();
+            int offset = 0, cycle = 0;
+            while (DateTimeOffset.UtcNow < EndsAt.Value)
+            {
+                ct.ThrowIfCancellationRequested();
+                // One mode per frequency in each batch, avoiding duplicate tuning of a frequency.
+                var batch = frequencyGroups.Skip(offset).Take(25).Select(g => g[cycle % g.Length]).ToList();
+                if (manager != null)
+                {
+                    manager.SetAutoConfigureChannels(receiverId!, batch);
+                    if (!startedWorker && coordinator != null) startedWorker = coordinator.StartAutoConfigureReceiver(receiverId!);
+                }
+                else channels.SetTemporaryChannels(batch);
+                offset += batch.Count;
+                if (offset >= frequencyGroups.Length) { offset = 0; cycle++; }
+                var remaining = EndsAt.Value - DateTimeOffset.UtcNow;
+                if (remaining > TimeSpan.Zero) await Task.Delay(remaining < BatchDuration ? remaining : BatchDuration, ct);
+                // End any candidate still held by continuous carrier before advancing. The
+                // short lockout lets the hopping receiver leave even if the next batch is identical.
+                foreach (var candidate in batch.Where(c => recording.IsChannelRecording(c.Frequency)))
+                {
+                    recording.StopParallelRecording(candidate.Frequency, null);
+                    radio.AvoidFrequency(candidate.Frequency, 2);
+                }
+            }
+            Status = "Finishing recordings";
+            if (manager != null) manager.SetAutoConfigureChannels(receiverId!, []);
+            else channels.SetTemporaryChannels([]);
+            await recording.WhenFinalized().WaitAsync(ct);
+            Status = "Saving heard channels";
+            foreach (var winner in _heard.Values.GroupBy(x => Math.Round(x.Channel.Frequency, 4)).Select(g => g.MaxBy(x => x.Seconds)))
+            {
+                ct.ThrowIfCancellationRequested();
+                var current = await db.GetAllChannelsAsync();
+                if (current.Any(c => Math.Abs(c.Frequency - winner.Channel.Frequency) < 0.00005)) continue;
+                var channel = winner.Channel;
+                channel.Id = null; channel.Description = "";
+                await db.AddChannelAsync(channel); Added++;
+            }
+            Status = $"Complete: added {Added} channels";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Status = "Cancelled"; }
+        catch (Exception e) { logger.LogWarning(e, "Auto-configuration failed"); Error = e.Message; Status = "Failed"; }
+        finally
+        {
+            recording.OnVerifiedAudio -= Record;
+            if (startedWorker) coordinator!.StopAutoConfigureReceiver(receiverId!);
+            if (reserved) manager!.ReleaseAutoConfigure(receiverId!);
+            else if (manager == null) channels.SetTemporaryChannels([]);
+            if (startedRadio) radio.Stop();
+            lock (_lock) { _cancel?.Dispose(); _cancel = null; }
+        }
+    }
+}

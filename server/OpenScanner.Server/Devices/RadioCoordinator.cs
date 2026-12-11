@@ -66,7 +66,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         gps.OnGpsUpdate += data =>
         {
             _gps = data;
-            _channelService.CheckGeoRefresh(data.Lat, data.Lon);
+            if (data.Fix >= 2) _channelService.CheckGeoRefresh(data.Lat, data.Lon);
             PublishState();
         };
         _manager.PlanChanged += Apply;
@@ -362,6 +362,21 @@ public class RadioCoordinator : BackgroundService, IRadioSource
     {
         try { await task; }
         catch (Exception ex) { _logger.LogError(ex, "Failed to {What}", what); }
+    }
+
+    public bool StartAutoConfigureReceiver(string deviceId)
+    {
+        lock (_lock)
+        {
+            if (_started) return false;
+            if (!_workers.TryGetValue(deviceId, out var entry)) throw new InvalidOperationException("The selected SDR did not start.");
+            entry.Worker.Start(); return true;
+        }
+    }
+
+    public void StopAutoConfigureReceiver(string deviceId)
+    {
+        lock (_lock) if (!_started && _workers.TryGetValue(deviceId, out var entry)) entry.Worker.Stop();
     }
 
     /// <inheritdoc />

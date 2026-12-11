@@ -20,7 +20,7 @@ namespace OpenScanner.Server.Devices.Dm1701;
 /// <para>The radio is never allowed to transmit while connected: transmitting is blocked before anything else is sent,
 /// and scanning doesn't start until the radio confirms it.</para>
 /// </summary>
-public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
+public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver, IGpsZoneReceiver
 {
     internal const string ZoneSetting = "Dm1701Zone";
 
@@ -409,6 +409,40 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         await Task.WhenAny(done.Task, Task.Delay(Timeout.Infinite, session.Token)).ConfigureAwait(false);
         if (done.Task.IsCompleted) await done.Task;
         return true;
+    }
+
+    /// <summary>Updates the GPS zone, preserving radio records not created by OpenScanner.</summary>
+    public async Task<(int Count, int Capacity)> UpdateGpsZoneAsync(IReadOnlyList<Channel> channels)
+    {
+        if (_session is not { } session) throw new InvalidOperationException("The radio isn't connected.");
+        var done = new TaskCompletionSource<(int, int)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!session.Queue.Writer.TryWrite(async s =>
+        {
+            try
+            {
+                var identity = s.Client.RadioIdentity;
+                if (string.IsNullOrWhiteSpace(identity)) throw new InvalidOperationException("The radio's stable USB identity is unavailable; its GPS zone was not changed.");
+                var key = "Dm1701GpsOwned:" + identity;
+                var json = await _db.GetSettingAsync(key);
+                var previous = json == null ? new List<Dm1701Codeplug.GpsOwned>() : JsonSerializer.Deserialize<List<Dm1701Codeplug.GpsOwned>>(json)
+                    ?? throw new InvalidOperationException("GPS ownership data is invalid; the radio was not changed.");
+                var result = await new Dm1701Codeplug(s.Client, s.Token).SyncGpsZoneAsync(channels, previous);
+                await _db.SetSettingAsync(key, JsonSerializer.Serialize(result.Owned));
+                if (result.Changed || _zone < 0 || _zone >= _zones.Count || _zones[_zone] != result.ZoneName)
+                {
+                    await _db.SetSettingAsync(ZoneSetting, result.ZoneName);
+                    await Task.Delay(ReloadDelay, _time, s.Token);
+                    await ReadZonesAsync(s);
+                    await StartListeningAsync(s);
+                }
+                done.TrySetResult((result.Count, result.Capacity));
+            }
+            catch (Dm1701EditException ex) { done.TrySetException(ex); }
+            catch (Exception ex) { done.TrySetException(ex); throw; }
+        })) throw new InvalidOperationException("The radio isn't connected.");
+        await Task.WhenAny(done.Task, Task.Delay(Timeout.Infinite, session.Token));
+        if (!done.Task.IsCompleted) throw new InvalidOperationException("The radio disconnected while updating the GPS zone.");
+        return await done.Task;
     }
 
     // ---------------------------------------------------------------- editing the radio's channels

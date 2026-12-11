@@ -16,6 +16,7 @@ import { isOnRadio, receiverLabeler } from '../../lib/receivers';
 import { keyListError, keysForMode, keyTypesForMode } from '../../lib/channelKeys';
 import ChannelKeysEditor from './ChannelKeysEditor';
 import ChannelTransfer from './ChannelTransfer';
+import LocalStations from './LocalStations';
 import StatusChip from '../common/StatusChip';
 import FormDialog from '../common/FormDialog';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -381,6 +382,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                     <IconButton aria-label={`Delete group ${g.name}`} onClick={() => { if (window.confirm(`Delete group ${g.name}? Channels will become ungrouped.`)) void changeGroup('DELETE', g); }}><DeleteIcon /></IconButton>
                 </Box>)}
             </Box>
+            {(hasSdr || fromRadio) && <LocalStations onSelect={channel => { setEditing(channel); setIsFormOpen(true); }} onConfigured={onImported} hasSdr={hasSdr} radios={radios} />}
             {hasSdr && <ChannelTransfer onImported={() => onImported?.()} />}
             {showSdrs && sdrError && <Typography color="error" variant="body2" sx={{ mb: 1 }}>{sdrError}</Typography>}
             {channels.length === 0 ? (
