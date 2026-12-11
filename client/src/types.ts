@@ -22,6 +22,7 @@ export interface Channel {
     mode: string;
     tag: string;
     avoid: boolean;
+    highPriority?: boolean;
     groupId?: number | null;
     groupAvoid?: boolean;
     dmrSlot?: number;

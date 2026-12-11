@@ -99,14 +99,15 @@ public static class SdrPlanner
     {
         var groups = AutoGroups(sorted, devices.Count);
         var assignments = MapGroupsToDevices(groups, devices, previous);
-        return new SdrPlan(assignments, Array.Empty<Channel>(), Array.Empty<Channel>());
+        var assigned = groups.SelectMany(group => group).ToHashSet();
+        return new SdrPlan(assignments, Array.Empty<Channel>(), sorted.Where(c => !assigned.Contains(c)).ToList());
     }
 
     /// <summary>
     /// Divides channels into at most <paramref name="sdrCount"/> groups, one per SDR: capture
     /// windows plus, if not everything fits, one group of leftovers to hop through.
     /// </summary>
-    private static List<List<Channel>> AutoGroups(List<Channel> sorted, int sdrCount)
+    private static List<List<Channel>> AutoGroups(List<Channel> sorted, int sdrCount, bool honorPriority = true)
     {
         var groups = new List<List<Channel>>();
         if (sorted.Count == 0 || sdrCount == 0) return groups;
@@ -119,6 +120,12 @@ public static class SdrPlanner
             return groups;
         }
 
+        // Give priority channels a continuous capture even if doing so takes
+        // the last SDR that would otherwise hop through the remaining channels.
+        var partial = BestWindows(sorted, sdrCount - 1);
+        if (honorPriority && full.PriorityCovered > partial.PriorityCovered)
+            return full.Windows;
+
         // Not everything fits in windows. One SDR on its own can't do both, so it hops
         // through everything, exactly as before multi-SDR support.
         if (sdrCount == 1)
@@ -128,7 +135,6 @@ public static class SdrPlanner
         }
 
         // Keep one SDR back to hop through whatever the windows don't cover.
-        var partial = BestWindows(sorted, sdrCount - 1);
         groups.AddRange(partial.Windows);
         var covered = partial.Windows.SelectMany(w => w).ToHashSet();
         groups.Add(sorted.Where(c => !covered.Contains(c)).ToList());
@@ -137,6 +143,7 @@ public static class SdrPlanner
 
     private record Layout(List<List<Channel>> Windows, int Covered)
     {
+        public int PriorityCovered => Windows.Sum(w => w.Count(c => c.HighPriority));
         public int MixedCount => Windows.Count(w => GainClasses.ForChannels(w) == GainClass.Mixed);
     }
 
@@ -164,6 +171,7 @@ public static class SdrPlanner
 
     private static bool IsBetter(Layout x, Layout y)
     {
+        if (x.PriorityCovered != y.PriorityCovered) return x.PriorityCovered > y.PriorityCovered;
         if (x.Covered != y.Covered) return x.Covered > y.Covered;
         if (x.MixedCount != y.MixedCount) return x.MixedCount < y.MixedCount;
         return x.Windows.Count < y.Windows.Count;
@@ -192,15 +200,18 @@ public static class SdrPlanner
             start[i] = s;
         }
 
-        var best = new int[windowCount + 1, n + 1];
+        var prefix = new long[n + 1];
+        for (int i = 0; i < n; i++)
+            prefix[i + 1] = prefix[i] + 1L + (sorted[i].HighPriority ? n : 0);
+        var best = new long[windowCount + 1, n + 1];
         var endsWindow = new bool[windowCount + 1, n + 1];
         for (int k = 1; k <= windowCount; k++)
         {
             for (int i = 1; i <= n; i++)
             {
-                int skip = best[k, i - 1];
+                long skip = best[k, i - 1];
                 int s = start[i - 1];
-                int take = best[k - 1, s] + (i - s);
+                long take = best[k - 1, s] + prefix[i] - prefix[s];
                 // Prefer ending a window on ties: it uses the window budget no less well and
                 // reconstructs to fewer, fuller windows.
                 if (take >= skip)
@@ -231,7 +242,7 @@ public static class SdrPlanner
             }
         }
         windows.Reverse();
-        return new Layout(windows, best[windowCount, n]);
+        return new Layout(windows, windows.Sum(w => w.Count));
     }
 
     /// <summary>
@@ -350,7 +361,7 @@ public static class SdrPlanner
         {
             var hopped = free.Count == 0
                 ? remaining
-                : AutoGroups(remaining, free.Count).Where(g => !FitsInWindow(g)).SelectMany(g => g).ToList();
+                : AutoGroups(remaining, free.Count, honorPriority: false).Where(g => !FitsInWindow(g)).SelectMany(g => g).ToList();
             var moved = hopped.Where(ch => TryJoinWindow(ch, sameClassOnly: false)).ToHashSet();
             if (moved.Count == 0) break;
             remaining.RemoveAll(moved.Contains);

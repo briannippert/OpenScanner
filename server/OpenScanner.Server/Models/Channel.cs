@@ -72,6 +72,8 @@ public class Channel
     /// </summary>
     public bool Avoid { get; set; }
 
+    public bool HighPriority { get; set; }
+
     public int? GroupId { get; set; }
     [JsonPropertyName("groupName")] public string? TransferGroupName { get; set; }
     public bool GroupAvoid { get; set; }

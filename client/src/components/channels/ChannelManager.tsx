@@ -341,6 +341,10 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                         {groups.map(g => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
                     </TextField>
                     <FormGroup>
+                        {!onRadio && <FormControlLabel
+                            control={<Switch checked={!!editing.highPriority} onChange={e => handleChange('highPriority', e.target.checked)} />}
+                            label="High priority (prefer continuous wideband scanning)"
+                        />}
                         <FormControlLabel
                             control={<Switch checked={editing.avoid} onChange={e => handleChange('avoid', e.target.checked)} />}
                             label="Avoid Channel"
