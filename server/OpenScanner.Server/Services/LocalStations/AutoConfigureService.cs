@@ -16,6 +16,7 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
     public bool SupportsSdr => radio is not IZoneReceiver zone || zone.HasSdr;
     public bool Running { get { lock (_lock) return _cancel != null; } }
     internal TimeSpan RunDuration { get; set; } = TimeSpan.FromMinutes(30);
+    internal TimeSpan QuietDwell { get; set; } = TimeSpan.FromSeconds(5);
     internal TimeSpan BatchDuration { get; set; } = TimeSpan.FromSeconds(30);
     public string Status { get; private set; } = "Idle";
     public DateTimeOffset? EndsAt { get; private set; }
@@ -57,6 +58,29 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
             windows[^1].Add(modes);
         }
         return windows;
+    }
+
+    private async Task ListenAsync(IReadOnlyList<Channel> batch, DateTimeOffset runEnd, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var deadline = now + BatchDuration;
+        if (runEnd < deadline) deadline = runEnd;
+        var quietUntil = now + QuietDwell;
+
+        while (now < deadline)
+        {
+            // Use per-frequency recording activity so audio on another receiver
+            // does not keep this window open.
+            if (batch.Any(c => recording.IsChannelRecording(c.Frequency)))
+                quietUntil = now + QuietDwell;
+            if (now >= quietUntil) break;
+
+            var delay = TimeSpan.FromMilliseconds(250);
+            if (deadline - now < delay) delay = deadline - now;
+            if (quietUntil - now < delay) delay = quietUntil - now;
+            await Task.Delay(delay, ct);
+            now = DateTimeOffset.UtcNow;
+        }
     }
 
     private async Task RunAsync(string? zip, bool useGps, string? receiverId, CancellationToken ct)
@@ -103,8 +127,7 @@ public sealed class AutoConfigureService(LocalStationService stations, GpsServic
                 }
                 else channels.SetTemporaryChannels(batch);
                 if (++windowIndex == windows.Count) { windowIndex = 0; cycle++; }
-                var remaining = EndsAt.Value - DateTimeOffset.UtcNow;
-                if (remaining > TimeSpan.Zero) await Task.Delay(remaining < BatchDuration ? remaining : BatchDuration, ct);
+                await ListenAsync(batch, EndsAt.Value, ct);
                 // End any candidate still held by continuous carrier before advancing. The
                 // short lockout lets the hopping receiver leave even if the next batch is identical.
                 foreach (var candidate in batch.Where(c => recording.IsChannelRecording(c.Frequency)))
