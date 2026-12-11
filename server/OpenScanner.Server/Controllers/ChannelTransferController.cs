@@ -23,18 +23,25 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
     {
         if (!Available) return BadRequest("SDR channels are not available.");
         Response.Headers.CacheControl = "no-store";
+        using var conn = db.GetConnection();
+        var groups = (await conn.QueryAsync<ScanGroup>("SELECT id, name, avoid FROM scan_groups ORDER BY id")).ToList();
         var rows = new JsonArray();
         foreach (var channel in (await db.GetAllChannelsAsync()).Where(c => !c.IsOnRadio))
         {
             var row = JsonSerializer.SerializeToNode(channel, JsonOptions)!.AsObject();
             row.Remove("id");
             row.Remove("receiver");
+            row.Remove("groupId");
+            row.Remove("groupAvoid");
+            var group = groups.FirstOrDefault(g => g.Id == channel.GroupId);
+            if (group != null) { row["groupName"] = group.Name; row["groupAvoid"] = group.Avoid; }
             row.Remove("encryptionKeys");
             if (includeKeys && channel.EncryptionKeys is { Count: > 0 })
                 row["encryptionKeys"] = JsonSerializer.SerializeToNode(channel.EncryptionKeys.Select(k => new { k.Type, k.KeyId, Key = k.Secret }), JsonOptions);
             rows.Add(row);
         }
-        return Ok(new JsonObject { ["version"] = 1, ["channels"] = rows });
+        return Ok(new JsonObject { ["version"] = 1, ["channels"] = rows,
+            ["groups"] = JsonSerializer.SerializeToNode(groups.Select(g => new { g.Name, g.Avoid }), JsonOptions) });
     }
 
     /// <summary>Imports SDR channels in one transaction.</summary>
@@ -63,6 +70,21 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
             return BadRequest("A frequency belongs to a DM-1701 channel. The import was not applied.");
         var skipped = request.Mode == "merge" ? incoming.Count(c => existing.Any(e => !e.IsOnRadio && Same(c, e))) : 0;
         var add = request.Mode == "merge" ? incoming.Where(c => !existing.Any(e => !e.IsOnRadio && Same(c, e))).ToList() : incoming;
+        var definitions = (request.Groups ?? []).Concat(incoming.Where(c => !string.IsNullOrWhiteSpace(c.TransferGroupName))
+            .Select(c => new TransferGroup(c.TransferGroupName!, c.GroupAvoid))).ToList();
+        if (definitions.Any(g => string.IsNullOrWhiteSpace(g.Name))) return BadRequest("Group names cannot be empty.");
+        foreach (var definition in definitions.DistinctBy(g => g.Name.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            var name = definition.Name.Trim();
+            var existingGroup = await conn.QueryFirstOrDefaultAsync<ScanGroup>("SELECT id, name, avoid FROM scan_groups WHERE name = @Name COLLATE NOCASE ORDER BY id LIMIT 1", new { Name = name }, tx);
+            if (existingGroup == null)
+                await conn.ExecuteAsync("INSERT INTO scan_groups (name, avoid) VALUES (@Name, @Avoid)", new { Name = name, definition.Avoid }, tx);
+        }
+        foreach (var c in add)
+        {
+            c.GroupId = string.IsNullOrWhiteSpace(c.TransferGroupName) ? null : await conn.ExecuteScalarAsync<int?>(
+                "SELECT id FROM scan_groups WHERE name = @Name COLLATE NOCASE ORDER BY id LIMIT 1", new { Name = c.TransferGroupName.Trim() }, tx);
+        }
         if (request.Mode == "replace") await conn.ExecuteAsync("DELETE FROM channels WHERE receiver IS NULL OR receiver <> 'DM1701'", transaction: tx);
         foreach (var c in add) await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Channels/Insert.sql"), c, tx);
         tx.Commit();
@@ -72,4 +94,5 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
 }
 
 /// <summary>A versioned SDR channel import.</summary>
-public record ChannelImport(int Version, string Mode, List<Channel> Channels);
+public record TransferGroup(string Name, bool Avoid);
+public record ChannelImport(int Version, string Mode, List<Channel> Channels, List<TransferGroup>? Groups = null);

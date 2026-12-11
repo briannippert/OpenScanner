@@ -1,8 +1,10 @@
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PanTool from '@mui/icons-material/PanTool';
 import Block from '@mui/icons-material/Block';
 import RadioIcon from '@mui/icons-material/Radio';
@@ -163,6 +165,18 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
 function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
+  const [groups, setGroups] = useState<{ id: number; name: string; avoid: boolean }[]>([]);
+  const [groupError, setGroupError] = useState('');
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const refreshGroups = () => fetch('/api/scan-groups').then(r => r.ok ? r.json() : []).then(data => { if (Array.isArray(data)) setGroups(data); }).catch(() => {});
+  useEffect(() => { void refreshGroups(); const refresh = () => void refreshGroups(); window.addEventListener('scan-groups-changed', refresh); return () => window.removeEventListener('scan-groups-changed', refresh); }, []);
+  const toggleGroupAvoid = async (g: { id: number; name: string; avoid: boolean }) => {
+    try {
+      const r = await fetch(`/api/scan-groups/${g.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...g, avoid: !g.avoid }) });
+      if (!r.ok) throw new Error();
+      setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed'));
+    } catch { setGroupError('Could not update group avoidance.'); }
+  };
   const [svcFilter, setSvcFilter] = useState<ServiceFilter>('all');
   const live = rows.filter(r => r.active).length;
   const receiverOf = receiverLabeler(rows.map(r => r.channel));
@@ -219,15 +233,32 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
         )}
       </Box>
       <Box sx={{ overflowY: 'auto', flex: 1, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.35 }}>
+        {groupError && <Typography role="alert" color="error" variant="caption">{groupError}</Typography>}
         {!loaded ? (
           <PanelSkeleton rows={6} rowHeight={40} />
         ) : visibleRows.length === 0 ? (
           <EmptyState icon={<RadioIcon />} title={rows.length === 0 ? 'No channels configured' : 'No matching channels'}
             hint={rows.length === 0 ? 'Use the edit button above to add frequencies.' : 'Switch the service filter above to see all channels.'} />
-        ) : visibleRows.map(r => (
-          <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid}
-            monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />
-        ))}
+        ) : <>
+          {groups.map(g => {
+            const members = visibleRows.filter(r => r.channel.groupId === g.id);
+            if (!members.length) return null;
+            const open = expanded.has(g.id);
+            return <Box key={g.id} sx={{ border: `1px solid ${surface.border}`, borderRadius: '8px', overflow: 'hidden', mb: 0.5 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: surface.raised }}>
+                <ButtonBase onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(g.id)) next.delete(g.id); else next.add(g.id); return next; })}
+                  aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${g.name}`} sx={{ flex: 1, justifyContent: 'flex-start', gap: 0.5, px: 1, py: 1, minWidth: 0 }}>
+                  {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                  <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
+                  <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
+                </ButtonBase>
+                <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void toggleGroupAvoid(g)}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
+              </Box>
+              {open && <Box sx={{ p: 0.5 }}>{members.map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}</Box>}
+            </Box>;
+          })}
+          {visibleRows.filter(r => !groups.some(g => g.id === r.channel.groupId)).map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}
+        </>}
       </Box>
     </Panel>
   );

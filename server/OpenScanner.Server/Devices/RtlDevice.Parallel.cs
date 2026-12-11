@@ -34,7 +34,7 @@ public partial class RtlDevice
         var pipelines = new List<ChannelPipeline>();
         foreach (var ch in channels)
         {
-            if (ch.Avoid) continue;
+            if (ch.EffectiveAvoid) continue;
 
             var pipeline = new ChannelPipeline(
                 ch, sampleRate, outputRate, bank.CenterFrequency,

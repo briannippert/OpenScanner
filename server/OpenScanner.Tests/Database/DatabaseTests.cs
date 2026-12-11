@@ -32,6 +32,18 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ScanGroup_CreateAndList_RoundTrips()
+    {
+        var radio = new Mock<IRadioSource>();
+        var controller = new OpenScanner.Server.Controllers.ScanGroupsController(_db, radio.Object);
+        await controller.Create(new OpenScanner.Server.Controllers.ScanGroupInput("Dispatch", false));
+        var group = Assert.Single(await controller.List());
+        Assert.Equal("Dispatch", group.Name);
+        Assert.False(group.Avoid);
+        Assert.True(group.Id > 0);
+    }
+
+    [Fact]
     public async Task FreshInstall_ShouldHaveNoDefaultChannels()
     {
         var channels = await _db.GetAllChannelsAsync();

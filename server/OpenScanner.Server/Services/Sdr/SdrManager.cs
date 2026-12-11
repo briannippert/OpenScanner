@@ -156,7 +156,7 @@ public class SdrManager : BackgroundService
     }
 
     /// <summary>The SDRs' channels: not the avoided ones, nor those a DM-1701 running beside them listens to.</summary>
-    private IEnumerable<Channel> ScanList() => _channels.Channels.Where(c => !c.Avoid && !(_shared && c.IsOnRadio));
+    private IEnumerable<Channel> ScanList() => _channels.Channels.Where(c => !c.EffectiveAvoid && !(_shared && c.IsOnRadio));
 
     /// <summary>Re-plans with the current channels, devices and mode, and announces the result.</summary>
     public void Replan()
@@ -362,7 +362,7 @@ internal static class ChannelCloneExtensions
     {
         Id = c.Id, Frequency = c.Frequency, AlphaTag = c.AlphaTag, Description = c.Description, Mode = c.Mode,
         Type = c.Type, Tone = c.Tone, Tag = c.Tag, License = c.License, Lat = c.Lat, Lon = c.Lon, Range = c.Range,
-        Avoid = c.Avoid, DmrSlot = c.DmrSlot, DmrColorCode = c.DmrColorCode, DmrTalkgroup = c.DmrTalkgroup,
+        Avoid = c.Avoid, GroupId = c.GroupId, GroupAvoid = c.GroupAvoid, DmrSlot = c.DmrSlot, DmrColorCode = c.DmrColorCode, DmrTalkgroup = c.DmrTalkgroup,
         SdrDeviceId = c.SdrDeviceId, Bandwidth = c.Bandwidth, EncryptionKeys = c.EncryptionKeys,
     };
 }

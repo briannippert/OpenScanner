@@ -177,7 +177,7 @@ public partial class RtlDevice : ISdrWorker
     private List<Channel> ScanChannels =>
         _assignment != null
             ? _assignment.Channels.ToList()
-            : _channelService.Channels.Where(c => !c.Avoid).ToList();
+            : _channelService.Channels.Where(c => !c.EffectiveAvoid).ToList();
 
     /// <inheritdoc />
     public void Assign(DeviceAssignment assignment, int? deviceIndex)

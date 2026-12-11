@@ -73,6 +73,8 @@ public partial class Database : IDatabase
 
         var sql = SqlLoader.GetSql("Initialize.sql");
         conn.Execute(sql);
+        conn.Execute("CREATE TABLE IF NOT EXISTS scan_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, avoid INTEGER NOT NULL DEFAULT 0)");
+        try { conn.Execute("ALTER TABLE channels ADD COLUMN groupId INTEGER"); } catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column name")) { }
         
         try { conn.Execute("ALTER TABLE transmissions ADD COLUMN transcription TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: transcription column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmissions ADD COLUMN sourceID INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: sourceID column already exists or failed"); }

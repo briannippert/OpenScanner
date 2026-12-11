@@ -37,6 +37,8 @@ interface Props {
 const FORM_ID = 'channel-form';
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 const AUTO = '__auto__';
+type ScanGroup = { id: number; name: string; avoid: boolean };
+
 
 /** Where the plan puts each channel: SDR label and role, and whether it was auto-placed or left out. */
 const placementByChannel = (radios: RadiosResponse | null) => {
@@ -100,6 +102,24 @@ const SdrPlacement: React.FC<{
 };
 
 const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDelete, onImported, fromRadio, hasSdr = !fromRadio }) => {
+    const [groups, setGroups] = useState<ScanGroup[]>([]);
+    const [groupName, setGroupName] = useState('');
+    const [groupError, setGroupError] = useState('');
+    const refreshGroups = async () => {
+        try { const r = await fetch('/api/scan-groups'); if (!r.ok) throw new Error(); const data = await r.json(); if (!Array.isArray(data)) throw new Error(); setGroups(data); }
+        catch { setGroupError('Could not load scan groups.'); }
+    };
+    useEffect(() => { if (!open) return; const refresh = () => void refreshGroups(); refresh(); window.addEventListener('scan-groups-changed', refresh); return () => window.removeEventListener('scan-groups-changed', refresh); }, [open]);
+    const changeGroup = async (method: string, group?: ScanGroup, name?: string) => {
+        try {
+            const r = await fetch(`/api/scan-groups${group ? `/${group.id}` : ''}`, {
+                method, headers: { 'Content-Type': 'application/json' },
+                ...(method !== 'DELETE' ? { body: JSON.stringify({ name: name ?? group?.name, avoid: group?.avoid ?? false }) } : {}),
+            });
+            if (!r.ok) throw new Error();
+            setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed')); onImported?.();
+        } catch { setGroupError('Could not save scan group.'); }
+    };
     const bothReceivers = !!fromRadio && hasSdr;
     const radioOf = (ch: Channel | null) => (bothReceivers && ch && !isOnRadio(ch) ? undefined : fromRadio);
     const receiverOf = receiverLabeler(channels);
@@ -315,6 +335,11 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                         <TextField label="License" value={editing.license} onChange={e => handleChange('license', e.target.value)} sx={{ flex: 1 }} />
                         <TextField label="Tag" value={editing.tag} onChange={e => handleChange('tag', e.target.value)} sx={{ flex: 1 }} />
                     </Box>
+                    <TextField select label="Scan group" value={editing.groupId ?? ''}
+                        onChange={e => setEditing({ ...editing, groupId: e.target.value === '' ? null : Number(e.target.value) })}>
+                        <MenuItem value="">Ungrouped</MenuItem>
+                        {groups.map(g => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+                    </TextField>
                     <FormGroup>
                         <FormControlLabel
                             control={<Switch checked={editing.avoid} onChange={e => handleChange('avoid', e.target.checked)} />}
@@ -341,6 +366,21 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 </>
             }
         >
+            <Box sx={{ mb: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.default' }}>
+                <Typography variant="subtitle1" fontWeight={700}>Scan groups</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Organize channels and control which groups are scanned.</Typography>
+                {groupError && <Typography color="error">{groupError}</Typography>}
+                <Box display="flex" gap={1}>
+                    <TextField size="small" label="New group" value={groupName} onChange={e => setGroupName(e.target.value)} />
+                    <Button disabled={!groupName.trim()} onClick={() => { void changeGroup('POST', undefined, groupName); setGroupName(''); }}>Add group</Button>
+                </Box>
+                {groups.map(g => <Box key={g.id} display="flex" alignItems="center" gap={1} sx={{ mt: 1, p: 1, border: 1, borderColor: 'divider', borderRadius: 1, flexWrap: 'wrap' }}>
+                    <TextField size="small" label="Group name" defaultValue={g.name} key={`${g.id}-${g.name}`}
+                        onBlur={e => { if (e.target.value.trim() && e.target.value.trim() !== g.name) void changeGroup('PUT', g, e.target.value); }} />
+                    <FormControlLabel label="Avoid group" control={<Switch checked={g.avoid} onChange={e => void changeGroup('PUT', { ...g, avoid: e.target.checked })} />} />
+                    <IconButton aria-label={`Delete group ${g.name}`} onClick={() => { if (window.confirm(`Delete group ${g.name}? Channels will become ungrouped.`)) void changeGroup('DELETE', g); }}><DeleteIcon /></IconButton>
+                </Box>)}
+            </Box>
             {hasSdr && <ChannelTransfer onImported={() => onImported?.()} />}
             {showSdrs && sdrError && <Typography color="error" variant="body2" sx={{ mb: 1 }}>{sdrError}</Typography>}
             {channels.length === 0 ? (

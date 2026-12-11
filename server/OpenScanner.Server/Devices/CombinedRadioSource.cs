@@ -132,7 +132,7 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
         Gain: null,
         CenterFrequency: null,
         CurrentFrequency: radio.CurrentFrequency,
-        Frequencies: _channels.Channels.Where(c => c.IsOnRadio && !c.Avoid).Select(c => c.Frequency).ToArray());
+        Frequencies: _channels.Channels.Where(c => c.IsOnRadio && !c.EffectiveAvoid).Select(c => c.Frequency).ToArray());
 
     /// <inheritdoc />
     public RadioDiagnostics GetDiagnostics()
