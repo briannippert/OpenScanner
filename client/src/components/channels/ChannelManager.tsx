@@ -117,7 +117,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 ...(method !== 'DELETE' ? { body: JSON.stringify({ name: name ?? group?.name, avoid: group?.avoid ?? false }) } : {}),
             });
             if (!r.ok) throw new Error();
-            setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed')); onImported?.();
+            setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed'));
         } catch { setGroupError('Could not save scan group.'); }
     };
     const bothReceivers = !!fromRadio && hasSdr;
