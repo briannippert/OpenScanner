@@ -57,7 +57,12 @@ jobs:
           mkdir ffmpeg-get && cd ffmpeg-get && npm init -y >/dev/null
           npm install --ignore-scripts --no-audit --no-fund ffmpeg-static@5.3.0
           node node_modules/ffmpeg-static/install.js
-          echo "FFMPEG=$(node -p 'require("ffmpeg-static").replaceAll("\\", "/")')" >> "$GITHUB_ENV"
+          echo "FFMPEG=$(node -p 'require("ffmpeg-static")')" >> "$GITHUB_ENV"
+
+      - name: Set up Python for the radio flasher
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Get the rtl-sdr programs
         run: |
@@ -67,6 +72,8 @@ jobs:
           grep -q 'No supported devices found' rtl-test.txt
 
       - name: Build the radio flasher
+        env:
+          PYTHON: python
         run: desktop/firmware/build-flasher.sh flasher-out
 
       - name: Test
