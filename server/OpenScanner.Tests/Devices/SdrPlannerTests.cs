@@ -229,6 +229,26 @@ public class SdrPlannerTests
 
     // ------------------------------------------------------------ manual
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Manual_PriorityOverflow_UsesExistingHopperOrReportsUnscanned(bool hasHopper)
+    {
+        var priority = Ch(460);
+        priority.HighPriority = true;
+        var other = Ch(155);
+        var channels = new List<Channel> { Ch(800, pin: "A"), priority, other };
+        if (hasHopper) channels.Add(Ch(850, pin: "A"));
+
+        var plan = Manual(channels, Sdr("A"), Sdr("B"));
+
+        Assert.Same(priority, Assert.Single(On(plan, "B").Channels));
+        Assert.Contains(priority, plan.AutoPlaced);
+        Assert.Equal(hasHopper, On(plan, "A").Channels.Contains(other));
+        Assert.Equal(hasHopper, plan.AutoPlaced.Contains(other));
+        Assert.Equal(!hasHopper, plan.Unscanned.Contains(other));
+    }
+
     [Fact]
     public void Manual_PinnedChannels_FastScanWhenTheyFitAndHopWhenTheyDont()
     {
