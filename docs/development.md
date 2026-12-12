@@ -104,7 +104,7 @@ cd client
 npm run screenshots
 ```
 
-This starts the Vite dev server, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `docs/assets/*.png`. The set includes the expanded dashboard menu, transcript search, Statistics, call map, daily report, and an unplugged radio in Settings. The call map loads OpenStreetMap tiles, so that shot needs internet access. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
+This starts a dedicated Vite server on port `15371`, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `docs/assets/*.png`. The set includes the dashboard with expanded scan groups, Manage Channels, the channel editor, Display settings, transcript search, Statistics, call map, daily report, and an unplugged radio in Settings. The call map loads OpenStreetMap tiles, so that shot needs internet access. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
 
 ## API
 

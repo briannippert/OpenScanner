@@ -21,6 +21,8 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **High priority** | Prefer continuous SDR coverage in [Auto mode](multiple-sdrs.md#auto). Other frequencies may go unscanned. |
 | **Avoid Channel** | Leave the channel out of the scan without deleting it. |
 
+![Edit Channel with Law enforcement selected and High priority enabled](../assets/channel-editor.png){ .screenshot }
+
 ## Scan groups
 
 1. In **Manage Channels**, enter a **New group** name, such as *County Fire*, and select **Add group**.
@@ -28,6 +30,8 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 3. Turn on **Avoid group** to skip all its members. Turn it off to resume scanning members that aren't individually avoided.
 
 You can also toggle avoidance from the group heading in the [Ops channel list](dashboard.md#ops-layout). Changing group avoidance updates SDR assignments. To rename a group, edit **Group name** and click outside the field. Deleting a group leaves its channels **Ungrouped**.
+
+![Manage Channels showing two scan groups and the expanded import and export controls](../assets/manage-channels.png){ .screenshot }
 
 ## SDR
 

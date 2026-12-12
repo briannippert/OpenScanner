@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://localhost:15371',
     timezoneId: 'America/New_York',
     locale: 'en-US',
     colorScheme: 'dark',
@@ -17,8 +17,8 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
+    command: 'npm run dev -- --port 15371 --strictPort',
+    url: 'http://localhost:15371',
+    reuseExistingServer: false,
   },
 });

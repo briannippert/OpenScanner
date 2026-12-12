@@ -31,8 +31,29 @@ test.describe('desktop', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await load(page);
     await page.getByRole('button', { name: 'Expand menu' }).click();
+    await page.getByRole('button', { name: 'Expand Law enforcement' }).click();
+    await page.getByRole('button', { name: 'Expand Fire and EMS' }).click();
+    await page.mouse.move(0, 0);
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/screenshot.png` });
+  });
+
+  test('channel dialogs', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1250 });
+    await load(page);
+    await page.getByRole('button', { name: 'Manage channels' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Group name').first()).toBeVisible();
+    await dialog.getByText('Import / export').click();
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await dialog.screenshot({ path: `${ASSETS}/manage-channels.png` });
+
+    await dialog.getByRole('button', { name: 'Edit County PD Disp' }).click();
+    await expect(dialog.getByLabel(/High priority/)).toBeChecked();
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await dialog.screenshot({ path: `${ASSETS}/channel-editor.png` });
   });
 
   test('dashboard classic', async ({ page }) => {
