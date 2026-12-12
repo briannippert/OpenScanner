@@ -1,3 +1,4 @@
+import { groupsChanged } from './useScanGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState, IncidentSummary } from '../types';
 import type { NameFor } from '../lib/aliasLabels';
@@ -102,8 +103,8 @@ export function useScannerSocket() {
   }, []);
 
   useEffect(() => {
-    window.addEventListener('scan-groups-changed', refreshChannels);
-    return () => window.removeEventListener('scan-groups-changed', refreshChannels);
+    window.addEventListener(groupsChanged, refreshChannels);
+    return () => window.removeEventListener(groupsChanged, refreshChannels);
   }, [refreshChannels]);
 
   const refreshFireTones = useCallback(() => {

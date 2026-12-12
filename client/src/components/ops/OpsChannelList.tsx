@@ -1,5 +1,6 @@
+import { useScanGroups } from '../../hooks/useScanGroups';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
@@ -165,18 +166,8 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
 function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
-  const [groups, setGroups] = useState<{ id: number; name: string; avoid: boolean }[]>([]);
-  const [groupError, setGroupError] = useState('');
+  const { groups, groupError, changeGroup } = useScanGroups();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const refreshGroups = () => fetch('/api/scan-groups').then(r => r.ok ? r.json() : []).then(data => { if (Array.isArray(data)) setGroups(data); }).catch(() => {});
-  useEffect(() => { void refreshGroups(); const refresh = () => void refreshGroups(); window.addEventListener('scan-groups-changed', refresh); return () => window.removeEventListener('scan-groups-changed', refresh); }, []);
-  const toggleGroupAvoid = async (g: { id: number; name: string; avoid: boolean }) => {
-    try {
-      const r = await fetch(`/api/scan-groups/${g.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...g, avoid: !g.avoid }) });
-      if (!r.ok) throw new Error();
-      setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed'));
-    } catch { setGroupError('Could not update group avoidance.'); }
-  };
   const [svcFilter, setSvcFilter] = useState<ServiceFilter>('all');
   const live = rows.filter(r => r.active).length;
   const receiverOf = receiverLabeler(rows.map(r => r.channel));
@@ -252,7 +243,7 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
                   <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
                   <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
                 </ButtonBase>
-                <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void toggleGroupAvoid(g)}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
+                <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void changeGroup('PUT', { ...g, avoid: !g.avoid })}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
               </Box>
               {open && <Box sx={{ p: 0.5 }}>{members.map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}</Box>}
             </Box>;

@@ -20,7 +20,6 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           channels={scanner.channels}
           onSave={scanner.handleSaveChannel}
           onDelete={scanner.handleDeleteChannel}
-          onImported={scanner.refreshChannels}
           fromRadio={app.receiver.isSdr ? undefined : app.receiver.name}
           hasSdr={app.receiver.hasSdr}
         />
