@@ -49,9 +49,8 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_TightCluster2MHz_ReturnsSingleFastScanBank()
+    public void ScanBanks_Build_TightCluster2MHz_ReturnsSingleFastScanBank()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 155.0, AlphaTag = "Ch1", Mode = "NFM" },
@@ -61,7 +60,7 @@ public class MixedScanTests
             new() { Frequency = 157.0, AlphaTag = "Ch5", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         Assert.Single(banks);
         Assert.Equal(ScanMode.FastScan, banks[0].Mode);
@@ -71,9 +70,8 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_Wide5MHz_ReturnsOneFrequencyHopBankPerChannel()
+    public void ScanBanks_Build_Wide5MHz_ReturnsOneFrequencyHopBankPerChannel()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 150.0, AlphaTag = "Ch1", Mode = "NFM" },
@@ -84,7 +82,7 @@ public class MixedScanTests
             new() { Frequency = 155.0, AlphaTag = "Ch6", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         // 5 MHz span → FrequencyHop: one bank per channel
         Assert.Equal(6, banks.Count);
@@ -94,15 +92,14 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_SingleChannel_ReturnsFastScan()
+    public void ScanBanks_Build_SingleChannel_ReturnsFastScan()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 155.0, AlphaTag = "Ch1", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         Assert.Single(banks);
         Assert.Equal(ScanMode.FastScan, banks[0].Mode);
@@ -110,16 +107,15 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_Exactly2_4MHz_ReturnsFastScan()
+    public void ScanBanks_Build_Exactly2_4MHz_ReturnsFastScan()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 155.0, AlphaTag = "Ch1", Mode = "NFM" },
             new() { Frequency = 157.4, AlphaTag = "Ch2", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         Assert.Single(banks);
         Assert.Equal(ScanMode.FastScan, banks[0].Mode);
@@ -127,16 +123,15 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_JustOver2_4MHz_ReturnsFrequencyHop()
+    public void ScanBanks_Build_JustOver2_4MHz_ReturnsFrequencyHop()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 155.0, AlphaTag = "Ch1", Mode = "NFM" },
             new() { Frequency = 157.5, AlphaTag = "Ch2", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         // 2.5 MHz span → FrequencyHop: one bank per channel
         Assert.Equal(2, banks.Count);
@@ -146,16 +141,15 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_CenterFrequency_IsCorrectlyCalculated()
+    public void ScanBanks_Build_CenterFrequency_IsCorrectlyCalculated()
     {
-        var device = CreateRtlDevice();
         var channels = new List<Channel>
         {
             new() { Frequency = 155.0, AlphaTag = "Ch1", Mode = "NFM" },
             new() { Frequency = 157.0, AlphaTag = "Ch2", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         Assert.Single(banks);
         Assert.Equal(ScanMode.FastScan, banks[0].Mode);
@@ -163,10 +157,9 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_EmptyList_ReturnsEmpty()
+    public void ScanBanks_Build_EmptyList_ReturnsEmpty()
     {
-        var device = CreateRtlDevice();
-        var banks = device.CalculateScanBanksForTesting(new List<Channel>());
+        var banks = ScanBanks.Build(new List<Channel>());
         Assert.Empty(banks);
     }
 
@@ -368,9 +361,8 @@ public class MixedScanTests
     }
 
     [Fact]
-    public void CalculateScanBanks_RealWorldExample_WideSpanUsesFrequencyHop()
+    public void ScanBanks_Build_RealWorldExample_WideSpanUsesFrequencyHop()
     {
-        var device = CreateRtlDevice();
         // Total span 158.4 - 155.0325 = 3.37 MHz > 2.4 MHz → FrequencyHop, one bank per channel
         var channels = new List<Channel>
         {
@@ -379,7 +371,7 @@ public class MixedScanTests
             new() { Frequency = 158.4,    AlphaTag = "Ch3", Mode = "NFM" }
         };
 
-        var banks = device.CalculateScanBanksForTesting(channels);
+        var banks = ScanBanks.Build(channels);
 
         Assert.Equal(3, banks.Count);
         Assert.All(banks, b => Assert.Equal(ScanMode.FrequencyHop, b.Mode));

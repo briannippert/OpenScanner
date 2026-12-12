@@ -12,7 +12,7 @@ const listeners = new Set<() => void>();
 /** A choice the browser would not store (storage blocked or full): kept for this page load. */
 let unsaved: DashboardLayout | null = null;
 
-export function getDashboardLayout(): DashboardLayout {
+function getDashboardLayout(): DashboardLayout {
   if (unsaved) return unsaved;
   try {
     return localStorage.getItem(KEY) === 'classic' ? 'classic' : 'ops';
@@ -21,7 +21,7 @@ export function getDashboardLayout(): DashboardLayout {
   }
 }
 
-export function setDashboardLayout(layout: DashboardLayout) {
+function setDashboardLayout(layout: DashboardLayout) {
   try {
     localStorage.setItem(KEY, layout);
     unsaved = null;

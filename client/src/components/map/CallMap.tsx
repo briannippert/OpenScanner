@@ -62,7 +62,7 @@ function heatMax(points: { x: number; y: number }[]): number {
 }
 
 /** How long an arrival callout stays up (the fade is inside this window). */
-export const CALLOUT_MS = 6000;
+const CALLOUT_MS = 6000;
 
 /**
  * Markers are rebuilt whenever any call changes, which would restart their CSS

@@ -46,7 +46,7 @@ declare module '@mui/material/Typography' {
   }
 }
 
-export function createAppTheme() {
+function createAppTheme() {
   return createTheme({
     palette: {
       mode: 'dark',
@@ -208,7 +208,7 @@ export function createAppTheme() {
   });
 }
 
-export const theme = createAppTheme();
+const theme = createAppTheme();
 
 /**
  * Alias kept for the "device readout" surfaces (scanner hero, canvas

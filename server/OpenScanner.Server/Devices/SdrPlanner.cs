@@ -52,10 +52,10 @@ public record SdrPlan(IReadOnlyList<DeviceAssignment> Devices, IReadOnlyList<Cha
 /// <summary>
 /// Divides channels between SDRs. Pure and deterministic: the same inputs always give the same plan.
 ///
-/// <para><b>Auto</b> maximises the number of fast-scanned channels. With S SDRs it first tries to
-/// cover every channel with S capture windows. If that's impossible one SDR has to hop through
-/// whatever is left over, so it maximises coverage with S−1 windows and gives the rest to the
-/// hopper. Coverage always wins. Between layouts that cover equally many channels, it prefers
+/// <para><b>Auto</b> maximises continuous coverage of priority channels, then total continuous
+/// coverage. It reserves one SDR for hopping unless a fixed window on that SDR would cover
+/// more priority channels. In that case uncovered channels are reported as unscanned.
+/// Between layouts with equal coverage, it prefers
 /// the one whose SDRs carry only analog or only digital channels, because each can then run at
 /// the gain that suits it. Any SDR left over after full coverage splits a mixed window into an
 /// analog half and a digital half.</para>
@@ -65,8 +65,7 @@ public record SdrPlan(IReadOnlyList<DeviceAssignment> Devices, IReadOnlyList<Cha
 /// SDR that is absent or disabled, are placed automatically. They go first into a pinned window
 /// of the same gain class they fit in, then onto SDRs with no pins (planned as Auto). A channel
 /// that would only be hopped there joins a pinned window of the other class instead, if it fits.
-/// Anything left goes onto a hopping SDR. A channel only goes unscanned if placing it would mean
-/// overriding a pin.</para>
+/// Anything left goes onto a hopping SDR. Any remaining channels are reported as unscanned.</para>
 /// </summary>
 public static class SdrPlanner
 {
@@ -107,7 +106,7 @@ public static class SdrPlanner
     /// Divides channels into at most <paramref name="sdrCount"/> groups, one per SDR: capture
     /// windows plus, if not everything fits, one group of leftovers to hop through.
     /// </summary>
-    private static List<List<Channel>> AutoGroups(List<Channel> sorted, int sdrCount, bool honorPriority = true)
+    private static List<List<Channel>> AutoGroups(List<Channel> sorted, int sdrCount)
     {
         var groups = new List<List<Channel>>();
         if (sorted.Count == 0 || sdrCount == 0) return groups;
@@ -123,7 +122,7 @@ public static class SdrPlanner
         // Give priority channels a continuous capture even if doing so takes
         // the last SDR that would otherwise hop through the remaining channels.
         var partial = BestWindows(sorted, sdrCount - 1);
-        if (honorPriority && full.PriorityCovered > partial.PriorityCovered)
+        if (full.PriorityCovered > partial.PriorityCovered)
             return full.Windows;
 
         // Not everything fits in windows. One SDR on its own can't do both, so it hops
@@ -148,12 +147,12 @@ public static class SdrPlanner
     }
 
     /// <summary>
-    /// The best layout of up to <paramref name="windowCount"/> capture windows: most channels
+    /// The best layout of up to <paramref name="windowCount"/> capture windows: most priority channels, then most total channels
     /// covered, then fewest mixed windows, then fewest windows.
     /// </summary>
     private static Layout BestWindows(List<Channel> sorted, int windowCount)
     {
-        // Ignoring gain class: the most channels any layout can cover.
+        // Find the best coverage without separating gain classes.
         var best = MaxCoverage(sorted, windowCount);
 
         // Keeping classes apart: try every split of the windows between analog and digital.
@@ -178,7 +177,7 @@ public static class SdrPlanner
     }
 
     /// <summary>
-    /// The most channels <paramref name="windowCount"/> capture windows can cover, and the
+    /// Maximum priority-weighted coverage with <paramref name="windowCount"/> windows, and the
     /// windows that do it. Dynamic programming over channels sorted by frequency, O(n·k).
     ///
     /// <para>An optimal layout can always be made of disjoint runs of consecutive channels, and a
@@ -352,27 +351,26 @@ public static class SdrPlanner
         //    without pushing any pinned channel out. It's fast-scanned and costs no SDR.
         var remaining = orphans.Where(ch => !TryJoinWindow(ch, sameClassOnly: true)).ToList();
 
-        // 2. Onto the SDRs with no pins, planned exactly like Auto mode. Any channel that plan
-        //    would only hop is fast-scanned instead if it fits a pinned window of the other
-        //    class: coverage beats gain purity. Moving channels out can free the hopper to
-        //    become another window, so re-plan until nothing moves.
+        // 2. Try free SDRs. Move hopped or uncovered channels into compatible pinned
+        // windows when possible, then re-plan because that may free another window.
         var free = devices.Where(d => !pinnedIds.Contains(d.Id)).ToList();
         while (remaining.Count > 0)
         {
-            var hopped = free.Count == 0
-                ? remaining
-                : AutoGroups(remaining, free.Count, honorPriority: false).Where(g => !FitsInWindow(g)).SelectMany(g => g).ToList();
-            var moved = hopped.Where(ch => TryJoinWindow(ch, sameClassOnly: false)).ToHashSet();
-            if (moved.Count == 0) break;
-            remaining.RemoveAll(moved.Contains);
-        }
+            var plan = free.Count == 0 ? null : PlanAuto(remaining, free, previous);
+            var continuous = plan?.Devices.Where(a => a.Role == SdrRole.FastScan)
+                .SelectMany(a => a.Channels).ToHashSet();
+            var moved = remaining.RemoveAll(ch =>
+                continuous?.Contains(ch) != true && TryJoinWindow(ch, sameClassOnly: false));
+            if (plan == null) break;
+            if (moved > 0) continue;
 
-        if (remaining.Count > 0 && free.Count > 0)
-        {
-            foreach (var a in MapGroupsToDevices(AutoGroups(remaining, free.Count), free, previous))
-                groups[a.Device.Id].AddRange(a.Channels);
-            placed.AddRange(remaining);
-            remaining.Clear();
+            foreach (var assignment in plan.Devices)
+            {
+                groups[assignment.Device.Id].AddRange(assignment.Channels);
+                placed.AddRange(assignment.Channels);
+            }
+            remaining = plan.Unscanned.ToList();
+            break;
         }
 
         // 3. Onto an SDR that hops anyway: one more hop costs nothing but dwell time.
@@ -390,8 +388,8 @@ public static class SdrPlanner
             }
             else
             {
-                // Every SDR is fast-scanning pinned channels this one doesn't fit beside.
-                // Placing it would mean turning a pinned SDR into a hopper: leave that to the user.
+                // No existing hopper can take this channel.
+                // Keep pinned and priority windows intact.
                 unscanned.Add(ch);
             }
         }

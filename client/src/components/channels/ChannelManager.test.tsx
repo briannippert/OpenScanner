@@ -126,3 +126,40 @@ describe('ChannelManager with a radio and an SDR', () => {
     expect(screen.queryByRole('combobox', { name: 'Listen with' })).not.toBeInTheDocument();
   });
 });
+
+describe('channel groups and priority', () => {
+  const group = { id: 3, name: 'Dispatch', avoid: false };
+  beforeEach(() => {
+    fetchMock.mockReset().mockImplementation(async (url: string) =>
+      respond(url === '/api/scan-groups' ? [group] : radios('auto')));
+  });
+
+  it('saves group membership and priority together', async () => {
+    const onSave = vi.fn();
+    render(<ChannelManager open onClose={() => {}} channels={channels} onSave={onSave} onDelete={() => {}} />);
+    await screen.findByDisplayValue('Dispatch');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Scan group' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Dispatch' }));
+    fireEvent.click(screen.getByLabelText(/High priority/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, groupId: 3, highPriority: true }));
+  });
+
+  it('keeps a failed group name for retry and clears it after success', async () => {
+    renderManager();
+    await screen.findByDisplayValue('Dispatch');
+    const input = screen.getByLabelText('New group');
+    fireEvent.change(input, { target: { value: 'County' } });
+    fetchMock.mockResolvedValueOnce({ ok: false });
+    const add = screen.getByRole('button', { name: 'Add group' });
+    fireEvent.click(add);
+    await screen.findByText(/Could not save scan group/);
+    expect(input).toHaveValue('County');
+    fireEvent.click(add);
+    await waitFor(() => expect(input).toHaveValue(''));
+    expect(fetchMock).toHaveBeenCalledWith('/api/scan-groups', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ name: 'County', avoid: false }),
+    }));
+  });
+});

@@ -150,59 +150,6 @@ public partial class RtlDevice
         return totalBytesRead;
     }
 
-    /// <inheritdoc cref="ScanBanks.NudgeOffChannels"/>
-    internal static double NudgeOffChannels(double center, List<Channel> sorted, double spreadMHz) =>
-        ScanBanks.NudgeOffChannels(center, sorted, spreadMHz);
-
-    private List<double> CalculateScanCenters(List<Channel> channels)
-    {
-        if (!channels.Any()) return new List<double>();
-        
-        var sorted = channels.OrderBy(c => c.Frequency).ToList();
-        var centers = new List<double>();
-        
-        // Simple greedy clustering
-        var currentCluster = new List<Channel>();
-        currentCluster.Add(sorted[0]);
-        
-        for (int i = 1; i < sorted.Count; i++)
-        {
-            var c = sorted[i];
-            // Use a conservative 0.5MHz spread
-            if (c.Frequency - currentCluster[0].Frequency > 0.5)
-            {
-                // Close current cluster
-                var center = (currentCluster.Min(x => x.Frequency) + currentCluster.Max(x => x.Frequency)) / 2.0;
-                // Offset by 250kHz to be safely away from DC spike but well within bandwidth
-                centers.Add(center + 0.25);
-                
-                currentCluster.Clear();
-                currentCluster.Add(c);
-            }
-            else
-            {
-                currentCluster.Add(c);
-            }
-        }
-        
-        // Add last cluster
-        if (currentCluster.Any())
-        {
-            var center = (currentCluster.Min(x => x.Frequency) + currentCluster.Max(x => x.Frequency)) / 2.0;
-            // Offset by 250kHz
-            centers.Add(center + 0.25);
-        }
-        
-        return centers;
-    }
-
-    /// <summary>
-    /// Calculate scan banks using a simple two-mode strategy:
-    /// - FastScan: all channels span ≤ 2.4 MHz → single bank, SDR covers all simultaneously, runs continuously
-    /// - FrequencyHop: channels span > 2.4 MHz → one bank per channel at its exact frequency, dwell-hop through each
-    /// </summary>
-    private List<ScanBank> CalculateScanBanks(List<Channel> channels) => ScanBanks.Build(channels, _logger);
-
     /// <summary>
     /// Bins per detection FFT. At the 1.024 MHz scan rate this is 1 kHz per bin, fine enough
     /// to resolve a 12.5 kHz channel across ~13 bins rather than guessing from one.

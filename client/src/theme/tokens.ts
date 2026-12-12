@@ -1,7 +1,7 @@
 /**
  * Design tokens for OpenScanner.
  *
- * Single source of truth for color, spacing, radius, typography and motion.
+ * Single source of truth for color, radius, typography and motion.
  * The MUI theme (theme.ts), component `sx` props and index.css all read from
  * here so there is exactly one place to change the look. Structured so a light
  * theme could be layered on later without touching component code.
@@ -47,13 +47,6 @@ export const text = {
   disabled: '#64748B',
   /** On top of the accent color (green buttons etc.). */
   onAccent: '#04120a',
-} as const;
-
-/** 8px base spacing scale (MUI spacing unit stays 8). */
-export const spacing = {
-  unit: 8,
-  /** Per-depth indent for the transmission-log tree. */
-  treeIndent: 2.25,
 } as const;
 
 export const radius = {

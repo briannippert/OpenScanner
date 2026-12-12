@@ -103,8 +103,8 @@ export interface ScannerState {
 }
 
 /** `Radio` is a DM-1701 beside the SDRs: it has no tuner settings here. */
-export type SdrRole = 'FastScan' | 'Hop' | 'Idle' | 'Radio';
-export type GainClass = 'Analog' | 'Digital' | 'Mixed';
+type SdrRole = 'FastScan' | 'Hop' | 'Idle' | 'Radio';
+type GainClass = 'Analog' | 'Digital' | 'Mixed';
 
 /** Live state of one SDR, broadcast with the scanner state. */
 export interface SdrDeviceState {
@@ -252,7 +252,7 @@ export interface MapCall {
 }
 
 /** One step of an incident, from the AI server. */
-export interface IncidentTimelineEntry {
+interface IncidentTimelineEntry {
     callId: string;
     time?: string | null;
     unit?: string | null;

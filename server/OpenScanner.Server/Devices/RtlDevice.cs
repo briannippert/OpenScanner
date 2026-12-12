@@ -580,14 +580,6 @@ public partial class RtlDevice : ISdrWorker
         }
     }
 
-    /// <summary>
-    /// Public test helper to expose CalculateScanBanks for unit testing.
-    /// </summary>
-    public List<ScanBank> CalculateScanBanksForTesting(List<Channel> channels)
-    {
-        return CalculateScanBanks(channels);
-    }
-
     /// <inheritdoc />
     public byte[][] GetPreRollBuffer()
     {
@@ -703,7 +695,7 @@ public partial class RtlDevice : ISdrWorker
         _scanStartTime = DateTime.UtcNow;
         UpdateState(_state with { Status = "SCANNING", CurrentFrequency = null, CurrentChannel = null, SignalStrength = 0, ManualHoldFrequency = null, ParallelChannels = null });
 
-        var banks = CalculateScanBanks(activeChannels);
+        var banks = ScanBanks.Build(activeChannels, _logger);
 
         var token = NewScan();
 

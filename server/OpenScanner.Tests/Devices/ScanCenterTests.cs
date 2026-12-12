@@ -22,7 +22,7 @@ public class ScanCenterTests
     {
         var sorted = channels.OrderBy(c => c.Frequency).ToList();
         double midpoint = (sorted.First().Frequency + sorted.Last().Frequency) / 2.0;
-        return RtlDevice.NudgeOffChannels(midpoint, sorted, Spread(sorted));
+        return ScanBanks.NudgeOffChannels(midpoint, sorted, Spread(sorted));
     }
 
     /// <summary>

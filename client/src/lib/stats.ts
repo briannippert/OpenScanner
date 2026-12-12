@@ -17,7 +17,7 @@ export interface TransmissionStats {
   tones: { name: string; count: number }[];
 }
 
-export interface RadioIdStat {
+interface RadioIdStat {
   alphaTag: string;
   frequency: number;
   id: number;

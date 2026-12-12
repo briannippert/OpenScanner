@@ -20,7 +20,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function setHideIncompleteRadioIds(value: boolean) {
+function setHideIncompleteRadioIds(value: boolean) {
   try { localStorage.setItem(KEY, String(value)); unsaved = null; }
   catch { unsaved = value; }
   listeners.forEach(listener => listener());

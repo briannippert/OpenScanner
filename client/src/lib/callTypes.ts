@@ -81,7 +81,7 @@ export interface MapFilter {
 }
 
 /** Whether a call passes the map's filters. Pure, so live calls and fetched calls filter alike. */
-export function matchesFilter(call: MapCall, filter: MapFilter): boolean {
+function matchesFilter(call: MapCall, filter: MapFilter): boolean {
   if (filter.callTypes.size > 0 && !filter.callTypes.has(call.callType ?? 'other')) return false;
   if (filter.service !== 'all' && call.service !== filter.service) return false;
   if (filter.sinceMs != null) {

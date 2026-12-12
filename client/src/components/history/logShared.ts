@@ -61,7 +61,7 @@ export type DenseMode = false | 'line' | 'touch';
 export const DenseContext = createContext<DenseMode>(false);
 
 /** Dense row columns: time · channel · transcript (with inline SRC→TG) · duration. */
-export const DENSE_COLS = {
+const DENSE_COLS = {
     xs: '68px minmax(0, 110px) minmax(0, 1fr) 44px',
     md: '82px minmax(0, 148px) minmax(0, 1fr) 72px',
     xl: '84px minmax(0, 168px) minmax(0, 1fr) 78px',
@@ -71,7 +71,6 @@ export const DENSE_COLS = {
 export const denseGrid = {
     display: 'grid', gridTemplateColumns: DENSE_COLS, columnGap: 1.5, alignItems: 'baseline',
 } as const;
-export const showFromMd = { display: { xs: 'none', md: 'block' } } as const;
 
 
 /** "today 14:03:22" style label for a recording, in the viewer's time zone. */
