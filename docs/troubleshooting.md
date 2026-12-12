@@ -40,6 +40,10 @@ With several dongles, the chip stays green while any of them is delivering, and 
 
 They share a serial number, so OpenScanner can only tell them apart by USB port order. Give each its own serial with `rtl_eeprom`; see [Multiple SDRs](guide/multiple-sdrs.md#give-each-dongle-its-own-serial-number).
 
+## A channel is missing from the scan
+
+Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in **Manage Channels**. Then check the enabled dongles in **Settings → Radios**. In [Auto mode](guide/multiple-sdrs.md#auto), try clearing **High priority** on other channels. In [Manual mode](guide/multiple-sdrs.md#manual), check whether your pins leave room for the missing channel.
+
 ## No audio in the browser
 
 - Click anywhere on the page once. Browsers block audio until you interact with the page.

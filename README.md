@@ -5,7 +5,7 @@
 [![Latest release](https://img.shields.io/github/v/release/briannippert/OpenScanner)](https://github.com/briannippert/OpenScanner/releases/latest)
 [![MIT license](https://img.shields.io/github/license/briannippert/OpenScanner)](LICENSE)
 
-OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio scanner you use from a web browser. It scans your channels, decodes **P25, DMR and analog FM**, records every transmission and transcribes it with Whisper. It also runs as a desktop app, and can use a Baofeng DM-1701 as a receiver.
+OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio scanner you use from a web browser. It scans your channels, decodes **P25, DMR and analog FM**, records received calls and transcribes it with Whisper. It also runs as a desktop app, and can use a Baofeng DM-1701 as a receiver.
 
 ![The OpenScanner dashboard with the navigation menu expanded](docs/assets/screenshot.png)
 
@@ -18,7 +18,9 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a radio sc
 - **P25 Phase 1 and DMR** digital voice, decoded with DSD-FME. DMR channels can be limited to a time slot, color code or talkgroup.
 - **Analog FM**, narrow or wide, with voice filtering, squelch and a monitor button.
 - **[Encrypted P25 and DMR](https://briannippert.github.io/OpenScanner/guide/channels/#encryption)** with keys you supply, for systems you are authorized to monitor. DMR AES-256 has been tested with real transmissions; the other types haven't yet.
-- **Fast scanning**: channels that fit in one 2.4 MHz window are all monitored at once. Otherwise the dongle hops between them.
+- **Fast scanning**: channels that fit in one 2.4 MHz window are all monitored at once. For wider spreads, a single dongle normally hops between frequencies. [High priority](https://briannippert.github.io/OpenScanner/guide/multiple-sdrs/#auto) can keep one window active at the cost of skipping other channels.
+- **[Scan groups](https://briannippert.github.io/OpenScanner/guide/channels/#scan-groups)** let you pause and resume a set of channels together.
+- **[Import and export](https://briannippert.github.io/OpenScanner/guide/channels/#importing-and-exporting-sdr-channels)** move SDR channels between installations using JSON or CSV.
 - **[Multiple SDRs](https://briannippert.github.io/OpenScanner/guide/multiple-sdrs/)**: plug in more dongles and OpenScanner divides the channels between them, or assign them yourself.
 - **[DM-1701 receiver](https://briannippert.github.io/OpenScanner/guide/dm1701/)**: use a Baofeng DM-1701 running RadioFoundry instead of a dongle, or together with one. With both, you choose which of them listens to each channel.
 - **[Desktop app](https://briannippert.github.io/OpenScanner/guide/desktop/)**: OpenScanner for Windows, macOS and Linux, with a tray icon, notifications, hotkeys and a mini player.

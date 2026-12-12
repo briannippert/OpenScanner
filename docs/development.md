@@ -61,6 +61,16 @@ OpenScanner ships a mock radio that plays back sample audio, so the whole UI wor
 "Radio": { "Provider": "Mock" }
 ```
 
+## Client development
+
+For live reload, start the server on port `5212` instead of `8080` to match the HTTP and WebSocket proxies in `client/vite.config.ts`. In another terminal, run the following from the repository root and open the local URL printed by Vite.
+
+```bash
+cd client
+npm ci
+npm run dev
+```
+
 ## Tests
 
 ```bash

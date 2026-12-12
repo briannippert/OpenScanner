@@ -1,8 +1,6 @@
 # Multiple SDRs
 
-One RTL-SDR can capture about 2.4 MHz at a time. When all your channels fit in that window, OpenScanner **fast-scans**: it listens to every channel at once and never misses the start of a transmission. When they don't, the dongle has to **hop** from channel to channel, and anything that starts on another channel while it is listening somewhere else is missed.
-
-Plugging in more dongles fixes that. OpenScanner divides the channels between them, so more of them are fast-scanned.
+One RTL-SDR can listen to multiple channels at once within a capture window of about 2.4 MHz. OpenScanner calls this **fast-scanning**. A dongle that **hops** retunes between frequencies and can miss a call while listening elsewhere. Adding dongles lets you cover more windows at once.
 
 ## Adding a dongle
 
@@ -31,14 +29,14 @@ Choose the mode under **Channel assignment** in [Settings → Radios](settings.m
 
 ### Auto
 
-OpenScanner divides the channels for you, aiming to fast-scan as many as possible:
+OpenScanner tries to fast-scan every channel. If the channels span too many windows, it normally reserves one dongle to hop through the remaining frequencies.
 
-1. If every channel can be covered with one 2.4 MHz window per dongle, every dongle fast-scans a window.
-2. Otherwise one dongle hops through whatever the best windows on the other dongles can't cover.
+Turn on **High priority (prefer continuous wideband scanning)** in [Manage Channels](channels.md) for channels you want to hear continuously. Auto mode favors windows covering the most priority channels, then the most channels overall. When coverage is equal, it prefers separate analog and digital windows so each can use its own [gain](#gain).
 
-Coverage always comes first. When two layouts cover the same number of channels, OpenScanner picks the one that keeps analog and digital channels on separate dongles, so each can run at the gain that suits it (see [Gain](#gain)). A spare dongle is used to split a window holding both kinds into an analog dongle and a digital dongle.
+!!! warning "High priority can leave channels unscanned"
+    If using the last dongle for a fixed window covers more priority channels, OpenScanner uses it for that window. No dongle remains to hop through frequencies outside the selected windows.
 
-Editing a channel only restarts the dongle carrying it; the others keep listening.
+    For example, with one dongle and channels at 154 and 460 MHz, marking 460 MHz high priority keeps the dongle on 460 MHz. To scan both, clear the priority flag to resume hopping or add another dongle.
 
 ### Manual
 

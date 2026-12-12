@@ -81,6 +81,8 @@ Recordings are also cleaned up automatically when the disk runs low; see [Automa
 
 **Dashboard layout** switches the dashboard between **Ops**, the default with everything on one screen, and **Classic**, the original layout. The choice is saved in this browser only, so each screen can use its own. See [The dashboard](dashboard.md).
 
+Enable **Hide incomplete radio ID trails** to show the participant list for a conversation only when every radio has an [alias](aliases.md). This setting also applies only to this browser.
+
 ![The Display page](../assets/settings-display.png){ .screenshot }
 
 ## Software Update
