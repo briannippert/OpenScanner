@@ -25,6 +25,15 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0"
   },
+  "overrides": {
+    "tar": "^8.1.7",
+    "@electron/asar": "^4.3.4",
+    "@electron/universal": "^3.0.6",
+    "minimatch@10": "^11.0.12",
+    "rimraf@2": {
+      "glob": "^14.0.9"
+    }
+  },
   "build": {
     "appId": "io.github.briannippert.openscanner",
     "icon": "icons/icon.png",
