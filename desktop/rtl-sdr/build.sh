@@ -35,7 +35,7 @@ cp "libusb-$LIBUSB/COPYING" "$OUT/licenses/libusb-LGPL-2.1.txt"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     get "https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/$RTL_TAG/Release.zip" release.zip "$RTL_WINDOWS_SHA256"
-    unzip -q release.zip
+    python -m zipfile -e release.zip .
     for p in $PROGRAMS; do cp "x64/$p.exe" "$OUT/bin/"; done
     cp x64/rtlsdr.dll "$OUT/bin/"
     exit ;;
