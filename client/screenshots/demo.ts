@@ -7,14 +7,14 @@
 import { test as base, type Page } from '@playwright/test';
 
 /** The demo's "now", so the clock, relative times and charts come out the same on every run. */
-export const NOW = new Date('2026-12-04T14:32:10Z');
+const NOW = new Date('2026-12-04T14:32:10Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
 const ch = (id: number, frequency: number, alphaTag: string, description: string, mode: string, tag: string, extra: object = {}) => ({
   id, frequency, alphaTag, description, mode, tag, license: '', type: 'B', tone: '', avoid: false, ...extra,
 });
 
-export const channels = [
+const channels = [
   ch(1, 155.0325, 'County PD Disp', 'Sheriff / police dispatch', 'P25', 'Law Dispatch'),
   ch(2, 154.4300, 'County Fire Disp', 'Fire dispatch and tone-outs', 'FM', 'Fire Dispatch'),
   ch(3, 154.2800, 'Fireground 1', 'Fire tactical', 'FM', 'Fire-Tac'),
@@ -33,7 +33,7 @@ const call = (id: string, min: number, chId: number, duration: number, transcrip
   };
 };
 
-export const calls = [
+const calls = [
   call('d01', 0.4, 1, 7.8, 'Unit 214, respond to 1180 Maple Avenue for a two-vehicle collision, no injuries reported.', { sourceID: '1214', targetID: '1',
     insight: { transmissionId: 'd01', analyzedAt: ago(0.3), isIncident: true, callType: 'traffic_collision', summary: 'Two-vehicle collision, no injuries', address: '1180 Maple Ave' } }),
   call('d02', 1.2, 2, 14.2, 'Station 3 and Medic 31, structure fire, 42 Orchard Lane, smoke showing from the second floor.', { detectedTone: 'Station 3',
@@ -76,7 +76,7 @@ const incident = (id: string, lat: number, lon: number, callType: string, servic
   };
 };
 
-export const mapCalls = [
+const mapCalls = [
   incident('d01', 41.003, -81.504, 'traffic_collision', 'police', 'Two-vehicle collision, no injuries', '1180 Maple Ave', 'Units on scene'),
   {
     ...incident('d02', 41.012, -81.494, 'fire', 'fire', 'Structure fire, smoke from second floor', '42 Orchard Ln', 'Active'),
@@ -93,17 +93,17 @@ export const mapCalls = [
   incident('d19', 41.007, -81.518, 'alarm', 'police', 'Alarm call, keyholder responding', '220 Main St', 'Investigation'),
 ];
 
-export const fireTones = [
+const fireTones = [
   { id: 1, name: 'Station 3', frequencyA: 788.5, frequencyB: 1063.2 },
   { id: 2, name: 'Station 5', frequencyA: 669.9, frequencyB: 912.0 },
 ];
 
-export const events = [
+const events = [
   { id: 'e1', timestamp: ago(1.3), type: 'TONE_OUT', label: 'Station 3', frequency: 154.43, alphaTag: 'County Fire Disp', toneA: 788.5, toneB: 1063.2, transmissionId: 'd02' },
   { id: 'e2', timestamp: ago(19.2), type: 'TONE_OUT', label: 'Station 5', frequency: 154.43, alphaTag: 'County Fire Disp', toneA: 669.9, toneB: 912.0, transmissionId: 'd09' },
 ];
 
-export const aliases = [
+const aliases = [
   { id: 1, kind: 'SRC', value: '1214', name: 'Unit 214', alphaTag: 'County PD Disp', frequency: 155.0325 },
   { id: 2, kind: 'SRC', value: '1207', name: 'Unit 207', alphaTag: 'County PD Disp', frequency: 155.0325 },
   { id: 3, kind: 'TG', value: '1', name: 'County Dispatch', alphaTag: 'County PD Disp', frequency: 155.0325 },
@@ -121,7 +121,7 @@ const parallel = (chId: number, active: boolean, strength: number, extra: object
 });
 
 /** A busy moment: dispatch talking, the fireground active, everything else watched. */
-export const scannerState = {
+const scannerState = {
   status: 'RECEIVING',
   isHardwareConnected: true,
   deviceName: 'RTL2838UHIDIR',
@@ -148,7 +148,7 @@ export const scannerState = {
   devices,
 };
 
-export const updateStatus = {
+const updateStatus = {
   state: 'available', currentVersion: '0.1.70', currentCommit: 'a6df5d8', channel: 'stable',
   latestTag: 'v0.1.71', latestName: 'OpenScanner 0.1.71', updateAvailable: true, log: [],
   releaseNotes: '- Settings: a list of pages on the left, with System Debug and Software Update folded in\n- Reboot the Pi from Settings\n- Radio aliases: search and an add-alias form',
@@ -249,7 +249,7 @@ function stats(days: number) {
 }
 
 /** Mock every endpoint the documented screens call. Patterns match :5173 and :5212 alike. */
-export async function mockApi(page: Page) {
+async function mockApi(page: Page) {
   const json = (pattern: RegExp, body: unknown | ((url: URL) => unknown)) =>
     page.route(pattern, (route) => {
       const url = new URL(route.request().url());

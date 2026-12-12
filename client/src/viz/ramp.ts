@@ -37,15 +37,11 @@ const GREEN: RGB[] = [
 const toCss = ([r, g, b]: RGB, alpha = 1) =>
   `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha})`;
 
-/** Perceptual sequential ramp for spectral magnitude. t in [0,1]. */
-export const viridis = (t: number, alpha = 1) => toCss(sample(VIRIDIS, t), alpha);
-
 /** Single-hue (scanner green) magnitude ramp. t in [0,1]. */
 export const green = (t: number, alpha = 1) => toCss(sample(GREEN, t), alpha);
 
 /** Raw RGB tuple (for putImageData pixel writes). */
 export const viridisRGB = (t: number): RGB => sample(VIRIDIS, t);
-export const greenRGB = (t: number): RGB => sample(GREEN, t);
 
 /**
  * Viridis as a 256-entry lookup table, three bytes (r, g, b) per entry.

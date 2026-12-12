@@ -15,7 +15,7 @@ export interface IncidentGroup {
   toneOut?: string;
 }
 
-export interface SingleLogEntry {
+interface SingleLogEntry {
   kind: 'single';
   log: CallLog;
 }

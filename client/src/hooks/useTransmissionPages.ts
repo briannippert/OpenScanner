@@ -10,7 +10,7 @@ export interface TransmissionPage {
 
 export type PageStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
-export const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 50;
 
 /** Builds a `/api/transmissions` query string from optional filters, skipping empty ones. */
 export const transmissionQuery = (params: Record<string, string | number | boolean | null | undefined>): string => {
