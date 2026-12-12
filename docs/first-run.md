@@ -11,7 +11,7 @@ Plug in the RTL-SDR dongle and open the web UI. The header shows the radio's sta
 
 ## 2. Add a channel
 
-A new install has no channels, so there is nothing to scan yet.
+If you already have an SDR channel file, you can [import it](guide/channels.md#importing-and-exporting-sdr-channels). Otherwise, add a channel by hand.
 
 1. In the **Channels** panel (**Channel Control** in the Classic layout), click the edit (pencil) button to open **Manage Channels**.
 2. Add a channel and fill in at least:

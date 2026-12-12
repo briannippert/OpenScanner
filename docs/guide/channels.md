@@ -17,7 +17,21 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Tag** | Optional label, such as `Fire` or `EMS`. |
 | **Encryption keys** | P25 and DMR only. See [Encryption](#encryption). |
 | **City / State** | Optional. The town this channel serves. AI call analysis uses it to find addresses when a call doesn't name the town. See [Call map](map.md). |
+| **Scan group** | Choose one group or leave the channel **Ungrouped**. |
+| **High priority** | Prefer continuous SDR coverage in [Auto mode](multiple-sdrs.md#auto). Other frequencies may go unscanned. |
 | **Avoid Channel** | Leave the channel out of the scan without deleting it. |
+
+![Edit Channel with Law enforcement selected and High priority enabled](../assets/channel-editor.png){ .screenshot }
+
+## Scan groups
+
+1. In **Manage Channels**, enter a **New group** name, such as *County Fire*, and select **Add group**.
+2. Edit each channel you want to include, select the **Scan group** and save.
+3. Turn on **Avoid group** to skip all its members. Turn it off to resume scanning members that aren't individually avoided.
+
+You can also toggle avoidance from the group heading in the [Ops channel list](dashboard.md#ops-layout). Changing group avoidance updates SDR assignments. To rename a group, edit **Group name** and click outside the field. Deleting a group leaves its channels **Ungrouped**.
+
+![Manage Channels showing two scan groups and the expanded import and export controls](../assets/manage-channels.png){ .screenshot }
 
 ## SDR
 
@@ -119,6 +133,8 @@ Deleting a channel removes it from the scan. If you only want to stop hearing it
 ## Importing and exporting SDR channels
 
 Under **Manage Channels**, export the saved SDR channel list as JSON or CSV, or choose a previously exported file to import. CSV uses a header row with the same field names as the JSON channel objects; frequencies are in MHz. The `encryptionKeys` CSV column, when present, contains a JSON array. Export a CSV first to get the full set of supported column names.
+
+Both formats preserve channel priority and group membership. CSV uses `groupName`, `groupAvoid` and `highPriority`, with `true` or `false` for the switches. Choose JSON to carry over empty groups too. Import matches group names without regard to case. Existing groups keep their current avoidance setting, even when replacing channels.
 
 **Merge** adds new frequencies and skips existing SDR frequencies. **Replace SDR channels** removes the existing SDR list and imports the file after confirmation. The entire file must be valid before any changes are made. A frequency already assigned to the DM-1701 must be resolved before importing. Radio channels and the radio's codeplug are never exported or changed by these operations.
 

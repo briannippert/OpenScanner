@@ -1,6 +1,6 @@
 # OpenScanner
 
-OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-based radio scanner. It scans your channels, decodes P25, DMR and analog FM, records every transmission, transcribes it with Whisper, and shows it all live in your browser.
+OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-based radio scanner. It scans your channels, decodes P25, DMR and analog FM, records received calls, transcribes it with Whisper, and shows it all live in your browser.
 
 ![The OpenScanner dashboard with the navigation menu expanded](assets/screenshot.png){ .screenshot }
 
@@ -8,6 +8,8 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 
 - **Scans and decodes** P25 Phase 1 and DMR digital voice, and analog FM.
 - **[Encrypted P25 and DMR](guide/channels.md#encryption)** with keys you supply, for systems you are authorized to monitor.
+- **[Scan groups](guide/channels.md#scan-groups)** let you pause and resume a set of channels together.
+- **[Import and export](guide/channels.md#importing-and-exporting-sdr-channels)** move SDR channels between installations using JSON or CSV.
 - **[Multiple SDRs](guide/multiple-sdrs.md)**: add dongles to cover more channels at once.
 - **[DM-1701 receiver](guide/dm1701.md)**: use a Baofeng DM-1701 instead of a dongle, or together with one.
 - **[Desktop app](guide/desktop.md)** for Windows, macOS and Linux.

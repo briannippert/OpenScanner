@@ -11,7 +11,9 @@ export const NOW = new Date('2026-12-04T14:32:10Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 
 const ch = (id: number, frequency: number, alphaTag: string, description: string, mode: string, tag: string, extra: object = {}) => ({
-  id, frequency, alphaTag, description, mode, tag, license: '', type: 'B', tone: '', avoid: false, ...extra,
+  id, frequency, alphaTag, description, mode, tag, license: '', type: 'B', tone: '', avoid: false,
+  groupId: [1, 7].includes(id) ? 1 : [2, 3, 4].includes(id) ? 2 : null,
+  highPriority: id === 1, ...extra,
 });
 
 export const channels = [
@@ -259,6 +261,10 @@ export async function mockApi(page: Page) {
   // Anything not listed below fails, so a screen shows its empty state rather than hanging.
   await page.route(/\/api\//, (route) => route.fulfill({ status: 404, body: '' }));
 
+  await json(/\/api\/scan-groups$/, [
+    { id: 1, name: 'Law enforcement', avoid: false },
+    { id: 2, name: 'Fire and EMS', avoid: false },
+  ]);
   await json(/\/api\/channels(\?.*)?$/, channels);
   await json(/\/api\/firetones(\?.*)?$/, fireTones);
   await json(/\/api\/history(\?.*)?$/, calls);

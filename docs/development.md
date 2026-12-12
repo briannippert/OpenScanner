@@ -61,6 +61,16 @@ OpenScanner ships a mock radio that plays back sample audio, so the whole UI wor
 "Radio": { "Provider": "Mock" }
 ```
 
+## Client development
+
+For live reload, start the server on port `5212` instead of `8080` to match the HTTP and WebSocket proxies in `client/vite.config.ts`. In another terminal, run the following from the repository root and open the local URL printed by Vite.
+
+```bash
+cd client
+npm ci
+npm run dev
+```
+
 ## Tests
 
 ```bash
@@ -94,7 +104,7 @@ cd client
 npm run screenshots
 ```
 
-This starts the Vite dev server, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `docs/assets/*.png`. The set includes the expanded dashboard menu, transcript search, Statistics, call map, daily report, and an unplugged radio in Settings. The call map loads OpenStreetMap tiles, so that shot needs internet access. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
+This starts a dedicated Vite server on port `15371`, mocks every API and WebSocket with the fictional county in `client/screenshots/demo.ts`, and writes `docs/assets/*.png`. The set includes the dashboard with expanded scan groups, Manage Channels, the channel editor, Display settings, transcript search, Statistics, call map, daily report, and an unplugged radio in Settings. The call map loads OpenStreetMap tiles, so that shot needs internet access. To change what a shot shows, edit the data there or the steps in `client/screenshots/docs.spec.ts`.
 
 ## API
 

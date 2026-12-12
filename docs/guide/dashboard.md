@@ -44,6 +44,8 @@ Every channel gets one row:
 - **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
 - **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
 
+In Ops, use the circle icon beside a [scan group](channels.md#scan-groups) to skip or resume the entire group. The service filters only change which rows you see. A group action also affects members hidden by a filter.
+
 A held channel is outlined in amber, and an avoided one is dimmed. The edit button opens **Manage Channels**. See [Channels](channels.md).
 
 ### Now receiving
