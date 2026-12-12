@@ -147,7 +147,8 @@ public class DecoderCommandLineTests
         var cmd = CommandFor(decoder);
 
         Assert.DoesNotContain("rtl_fm", cmd);
-        Assert.Contains("cat -", cmd);
+        Assert.Contains(" -i - -o - ", cmd);
+        Assert.Equal(!OperatingSystem.IsWindows(), cmd.Contains(DSDBase.StdinSource));
     }
 
     /// <summary>The desktop app's tools can be in a folder with spaces, and bash eats backslashes.</summary>

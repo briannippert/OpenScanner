@@ -276,6 +276,8 @@ public class OffAirDecodeTests
         {
             int len = Math.Min(chunkBytes, iq.Length - off);
             pipeline.ProcessIQ(iq[off..(off + len)], len);
+            // A burst can overflow the live decoder’s bounded stdin queue and drop part of the call.
+            await Task.Delay(TimeSpan.FromSeconds(len / (2.0 * OffAirFixtures.SampleRate)), cts.Token);
         }
 
         // dsd-fme keeps waiting for input, so wait until its output goes quiet.
