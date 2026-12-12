@@ -117,7 +117,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                 ...(method !== 'DELETE' ? { body: JSON.stringify({ name: name ?? group?.name, avoid: group?.avoid ?? false }) } : {}),
             });
             if (!r.ok) throw new Error();
-            setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed')); onImported?.();
+            setGroupError(''); await refreshGroups(); window.dispatchEvent(new Event('scan-groups-changed'));
         } catch { setGroupError('Could not save scan group.'); }
     };
     const bothReceivers = !!fromRadio && hasSdr;
@@ -341,6 +341,10 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                         {groups.map(g => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
                     </TextField>
                     <FormGroup>
+                        {!onRadio && <FormControlLabel
+                            control={<Switch checked={!!editing.highPriority} onChange={e => handleChange('highPriority', e.target.checked)} />}
+                            label="High priority (prefer continuous wideband scanning)"
+                        />}
                         <FormControlLabel
                             control={<Switch checked={editing.avoid} onChange={e => handleChange('avoid', e.target.checked)} />}
                             label="Avoid Channel"

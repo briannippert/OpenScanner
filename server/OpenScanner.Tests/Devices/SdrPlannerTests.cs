@@ -22,6 +22,20 @@ public class SdrPlannerTests
 
     private static DeviceAssignment On(SdrPlan plan, string id) => plan.Devices.Single(d => d.Device.Id == id);
 
+    [Fact]
+    public void AutoReservesWidebandForPriorityEvenWhenNormalChannelsMustWait()
+    {
+        var priority = Ch(460);
+        priority.HighPriority = true;
+        var normal = new[] { Ch(155), Ch(155.5), Ch(156) };
+        var plan = Auto([.. normal, priority], Sdr("A"));
+
+        var assignment = Assert.Single(plan.Devices);
+        Assert.Equal(SdrRole.FastScan, assignment.Role);
+        Assert.Same(priority, Assert.Single(assignment.Channels));
+        Assert.Equal(normal, plan.Unscanned);
+    }
+
     // ------------------------------------------------------------ single SDR parity
 
     [Fact]

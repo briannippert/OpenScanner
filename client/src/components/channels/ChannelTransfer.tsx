@@ -4,7 +4,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 
-const fields = ['frequency','alphaTag','description','mode','type','tone','tag','license','lat','lon','range','avoid','dmrSlot','dmrColorCode','dmrTalkgroup','sdrDeviceId','city','state','bandwidth','encryptionKeys','groupName','groupAvoid'];
+const fields = ['frequency','alphaTag','description','mode','type','tone','tag','license','lat','lon','range','avoid','dmrSlot','dmrColorCode','dmrTalkgroup','sdrDeviceId','city','state','bandwidth','encryptionKeys','groupName','groupAvoid','highPriority'];
 const numbers = new Set(['frequency','lat','lon','range','dmrSlot','dmrColorCode','dmrTalkgroup']);
 type Row = Record<string, unknown>;
 function writeCsv(rows: Row[]) {
@@ -30,7 +30,7 @@ function readCsv(text: string): Row[] {
         const result: Row = {};
         header.forEach((f, n) => { const v = line[n]; if (!v) return;
             if (numbers.has(f)) { const num = Number(v); if (!Number.isFinite(num)) throw new Error(`CSV row ${i + 2}: invalid ${f}.`); result[f] = num; }
-            else if (f === 'avoid' || f === 'groupAvoid') { if (!['true','false'].includes(v.toLowerCase())) throw new Error(`CSV row ${i + 2}: ${f} must be true or false.`); result[f] = v.toLowerCase() === 'true'; }
+            else if (f === 'avoid' || f === 'groupAvoid' || f === 'highPriority') { if (!['true','false'].includes(v.toLowerCase())) throw new Error(`CSV row ${i + 2}: ${f} must be true or false.`); result[f] = v.toLowerCase() === 'true'; }
             else result[f] = f === 'encryptionKeys' ? JSON.parse(v) : v;
         }); return result;
     });

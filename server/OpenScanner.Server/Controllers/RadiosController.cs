@@ -155,11 +155,16 @@ public class RadiosController : ControllerBase
                 "Some SDRs share a serial number, so they are told apart only by USB port order and their " +
                 "settings may swap if they are replugged. Give each a unique serial with: rtl_eeprom -d <index> -s <serial>");
         }
+        var priorityWithoutWindow = snapshot.Plan.Unscanned
+            .Concat(snapshot.Plan.Devices.Where(d => d.Role == SdrRole.Hop).SelectMany(d => d.Channels))
+            .Count(c => c.HighPriority);
+        if (priorityWithoutWindow > 0)
+            warnings.Add($"{priorityWithoutWindow} high priority channel(s) could not fit in a wideband window.");
         if (snapshot.Plan.Unscanned.Count > 0)
         {
             warnings.Add(
-                $"{snapshot.Plan.Unscanned.Count} channel(s) are not scanned: every SDR is fast-scanning pinned " +
-                "channels they don't fit beside. Pin them to an SDR, or switch to Auto.");
+                $"{snapshot.Plan.Unscanned.Count} channel(s) are not scanned: available SDRs are assigned to other " +
+                "channels. Review your channel priorities or SDR assignments.");
         }
 
         return new RadiosResponse(

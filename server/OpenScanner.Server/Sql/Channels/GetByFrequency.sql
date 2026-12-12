@@ -1,6 +1,6 @@
 -- The channel a transmission was heard on. Frequencies are unique; the tolerance absorbs
 -- floating-point noise between the stored channel and the recorded transmission.
-SELECT id, frequency, license, type, tone, alphaTag, description, mode, tag, lat, lon, range, avoid, dmrSlot, dmrColorCode, dmrTalkgroup, sdrDeviceId, receiver, city, state, bandwidth, encryptionKeys AS encryptionKeysJson, groupId, COALESCE((SELECT avoid FROM scan_groups WHERE id = channels.groupId), 0) AS groupAvoid
+SELECT id, frequency, license, type, tone, alphaTag, description, mode, tag, lat, lon, range, avoid, dmrSlot, dmrColorCode, dmrTalkgroup, sdrDeviceId, receiver, city, state, bandwidth, encryptionKeys AS encryptionKeysJson, highPriority, groupId, COALESCE((SELECT avoid FROM scan_groups WHERE id = channels.groupId), 0) AS groupAvoid
 FROM channels
 WHERE ABS(frequency - @Frequency) < 0.0001
 LIMIT 1
