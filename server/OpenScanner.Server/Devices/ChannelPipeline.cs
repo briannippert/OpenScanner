@@ -174,7 +174,8 @@ public class ChannelPipeline : IDisposable
                 outputSampleRate, squelchDb, useNoiseQuieting: quieting,
                 noiseReferenceDb: quieting
                     ? NoiseReferenceDb(channelCutoffHz, deviationHz, outputSampleRate) - NoiseReferenceMarginDb
-                    : null);
+                    : null,
+                ctcssHz: quieting ? channel.CtcssHz : null);
         }
         _channelizer = new Channelizer(
             inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz,

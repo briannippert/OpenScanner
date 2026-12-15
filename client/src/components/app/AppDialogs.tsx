@@ -29,6 +29,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           open={dialogs.isOpen('fireTones')}
           onClose={dialog.fireTones.close}
           tones={scanner.fireTones}
+          channels={scanner.channels}
           onSave={scanner.handleSaveFireTone}
           onDelete={scanner.handleDeleteFireTone}
         />

@@ -16,15 +16,12 @@ namespace OpenScanner.Server.Services;
 /// tone frequency for a moment but never holds one, so a dispatcher's voice does not
 /// trigger pages.
 /// </summary>
-public class ToneDetector
+public partial class ToneDetector
 {
     private readonly IDatabase _db;
     private readonly ILogger<ToneDetector> _logger;
     private readonly TimeProvider _time;
-    private List<FireToneSet> _activeToneSets = new();
-    // Distinct frequencies across the active tone sets, analysed once per block.
-    private double[] _frequencies = Array.Empty<double>();
-
+    private volatile List<FireToneSet> _activeToneSets = new();
     private const int SampleRate = 48000;
 
     /// <summary>Analysis block length: 100 ms, so ~10 Hz frequency resolution.</summary>
@@ -96,6 +93,11 @@ public class ToneDetector
     /// </summary>
     private sealed class StreamState
     {
+        public List<FireToneSet>? Source;
+        public double? Frequency;
+        public Discovery? Tracker;
+        public List<FireToneSet> Sets = new();
+        public double[] Frequencies = Array.Empty<double>();
         public float[] Buffer = new float[BlockSamples * 2];
         public int Buffered;
         // Stream clock: the sample index of Buffer[0].
@@ -103,7 +105,7 @@ public class ToneDetector
         public DateTime LastChunk = DateTime.MinValue;
         public long NextRunId = 1;
         public readonly Dictionary<double, ToneRun> Runs = new();
-        public readonly Dictionary<string, PageState> Pages = new();
+        public readonly Dictionary<FireToneSet, PageState> Pages = new();
 
         public void Reset()
         {
@@ -111,6 +113,7 @@ public class ToneDetector
             BufferStart = 0;
             Runs.Clear();
             Pages.Clear();
+            Tracker = null;
         }
     }
 
@@ -165,11 +168,6 @@ public class ToneDetector
     {
         Task.Run(async () => {
             var sets = (await _db.GetAllFireTonesAsync()).ToList();
-            _frequencies = sets
-                .SelectMany(t => new[] { t.FrequencyA, t.FrequencyB })
-                .Where(f => f > 0 && f < SampleRate / 2.0)
-                .Distinct()
-                .ToArray();
             _activeToneSets = sets;
             _logger.LogInformation($"ToneDetector: Loaded {sets.Count} tone sets.");
         });
@@ -179,7 +177,11 @@ public class ToneDetector
     /// Processes a chunk of PCM audio data to check for tone sequences.
     /// </summary>
     /// <param name="pcmData">16-bit PCM audio data at 48 kHz.</param>
-    public void ProcessAudio(byte[] pcmData) => ProcessAudio(pcmData, _defaultStream, null);
+    public void ProcessAudio(byte[] pcmData) => ProcessReceiverAudio(pcmData, null);
+
+    /// <summary>Non-SDR receiver audio uses the default event route, isolated from SDR streams.</summary>
+    public void ProcessReceiverAudio(byte[] pcmData, double? frequency) =>
+        ProcessAudio(pcmData, _defaultStream, null, frequency);
 
     /// <summary>
     /// Processes audio belonging to an independent stream (one parallel channel). Each key has
@@ -188,7 +190,7 @@ public class ToneDetector
     /// <param name="pcmData">16-bit PCM audio data at 48 kHz.</param>
     /// <param name="streamKey">Identifies the audio source, e.g. the channel frequency.</param>
     public void ProcessAudio(byte[] pcmData, double streamKey) =>
-        ProcessAudio(pcmData, _streams.GetOrAdd(streamKey, _ => new StreamState()), streamKey);
+        ProcessAudio(pcmData, _streams.GetOrAdd(streamKey, _ => new StreamState()), streamKey, streamKey);
 
     /// <summary>Drops all keyed stream state (call when parallel scanning stops).</summary>
     public void ResetStreams() => _streams.Clear();
@@ -205,11 +207,23 @@ public class ToneDetector
         else OnToneDetected?.Invoke(toneSet);
     }
 
-    private void ProcessAudio(byte[] pcmData, StreamState st, double? streamKey)
+    private void ProcessAudio(byte[] pcmData, StreamState st, double? streamKey, double? frequency)
     {
-        var toneSets = _activeToneSets;
-        var frequencies = _frequencies;
-        if (toneSets.Count == 0 || frequencies.Length == 0) return;
+        var active = _activeToneSets;
+        if (st.Source != active || st.Frequency != frequency)
+        {
+            st.Reset();
+            st.Source = active;
+            st.Frequency = frequency;
+            st.Sets = active.Where(t => t.ChannelFrequency is not double mhz ||
+                (frequency.HasValue && Math.Abs(mhz - frequency.Value) < 0.0000005)).ToList();
+            st.Frequencies = st.Sets.SelectMany(t => new[] { t.FrequencyA, t.FrequencyB })
+                .Where(f => f > 0 && f < SampleRate / 2.0).Distinct().ToArray();
+        }
+        var toneSets = st.Sets;
+        var frequencies = st.Frequencies;
+        if (!_discovery) st.Tracker = null;
+        if (frequencies.Length == 0 && !_discovery) return;
 
         var now = _time.GetUtcNow().UtcDateTime;
         if (st.LastChunk != DateTime.MinValue && now - st.LastChunk > StreamIdleReset) st.Reset();
@@ -254,6 +268,8 @@ public class ToneDetector
             energy += v * v;
         }
         double meanPower = energy / WindowSumSquares;
+        if (_discovery && st.Frequency is > 0)
+            (st.Tracker ??= new Discovery()).Analyze(this, st, block, meanPower);
         bool loudEnough = meanPower >= MinRms * MinRms;
 
         foreach (var freq in frequencies)
@@ -273,10 +289,10 @@ public class ToneDetector
 
         foreach (var set in toneSets)
         {
-            if (!st.Pages.TryGetValue(set.Name, out var page))
+            if (!st.Pages.TryGetValue(set, out var page))
             {
                 page = new PageState();
-                st.Pages[set.Name] = page;
+                st.Pages[set] = page;
             }
             if (set.FrequencyB <= 0) CheckSingleTone(set, st, page, blockEnd, streamKey);
             else CheckTwoTone(set, st, page, blockEnd, streamKey);

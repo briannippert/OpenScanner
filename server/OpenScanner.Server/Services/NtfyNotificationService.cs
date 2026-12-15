@@ -113,8 +113,9 @@ public class NtfyNotificationService : IHostedService
             var page = new PendingPage { Event = e };
             lock (_lock)
             {
-                if (_lastSent.TryGetValue(e.Label, out var last) && now - last < Cooldown) return;
-                _lastSent[e.Label] = now;
+                var toneKey = $"TONE_OUT|{e.Frequency}|{e.Label}";
+                if (_lastSent.TryGetValue(toneKey, out var last) && now - last < Cooldown) return;
+                _lastSent[toneKey] = now;
                 _pending.Add(page);
             }
 
@@ -140,7 +141,8 @@ public class NtfyNotificationService : IHostedService
             {
                 matched = _pending.Where(p =>
                     (p.Event.TransmissionId != null && p.Event.TransmissionId == log.Id) ||
-                    (log.DetectedTone != null && log.DetectedTone == p.Event.Label)).ToList();
+                    (log.DetectedTone != null && log.DetectedTone == p.Event.Label &&
+                     Math.Abs(p.Event.Frequency - log.Frequency) < 0.0000005)).ToList();
                 foreach (var page in matched) _pending.Remove(page);
             }
 

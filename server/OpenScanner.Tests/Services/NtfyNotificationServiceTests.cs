@@ -92,6 +92,9 @@ public class NtfyNotificationServiceTests
         await _service.HandleEventAsync(e);
 
         await _service.HandleTranscriptionAsync(Transcribed("unrelated call", id: "log_2"));
+        var other = Transcribed("wrong channel", id: "log_other", detectedTone: "Station 1");
+        other.Frequency = 155.955;
+        await _service.HandleTranscriptionAsync(other);
         Assert.Empty(_handler.Requests);
 
         await _service.HandleTranscriptionAsync(Transcribed("Medic 1 respond", id: "log_3", detectedTone: "Station 1"));
@@ -202,6 +205,20 @@ public class NtfyNotificationServiceTests
         _settings[key] = value;
         await PageAsync();
         Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task SameLabelOnAnotherChannelHasIndependentCooldown()
+    {
+        await PageAsync();
+        var other = ToneOut();
+        other.Frequency = 155.955;
+        other.TransmissionId = "log_other";
+        await _service.HandleEventAsync(other);
+        var log = Transcribed("Second dispatch", id: "log_other");
+        log.Frequency = other.Frequency;
+        await _service.HandleTranscriptionAsync(log);
+        Assert.Equal(2, _handler.Requests.Count);
     }
 
     [Fact]

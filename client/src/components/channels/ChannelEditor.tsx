@@ -29,6 +29,7 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
         if (keyListError(keys)) return;
         const saved = { ...editing, encryptionKeys: keys };
         if (!channel.id && (editing.mode !== 'P25' || onRadio)) delete saved.p25Demodulation;
+        if (onRadio || !['NFM', 'FM'].includes(editing.mode)) delete saved.ctcssHz;
         onSave(saved);
         onClose();
     };
@@ -103,6 +104,13 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                         placeholder={onRadio && editing.mode === 'P25' ? 'e.g. 293, empty for any' : 'e.g. 100.0'}
                     />}
                 </Box>
+                {!onRadio && (editing.mode === 'NFM' || editing.mode === 'FM') && (
+                    <TextField label="CTCSS receive squelch (Hz)" type="number"
+                        inputProps={{ min: 60, max: 260, step: 0.1 }}
+                        value={editing.ctcssHz ?? ''}
+                        onChange={e => handleChange('ctcssHz', e.target.value === '' ? '' : Number(e.target.value))}
+                        helperText="Leave blank to hear all traffic. A value requires that tone for audio, recording and alerts." />
+                )}
                 {(editing.mode === 'NFM' || editing.mode === 'FM') && (
                     <FormControl>
                         <InputLabel>Bandwidth</InputLabel>

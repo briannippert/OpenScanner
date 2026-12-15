@@ -17,6 +17,7 @@ export interface Channel {
     license: string;
     type: string;
     tone: string;
+    ctcssHz?: number | null;
     alphaTag: string;
     description: string;
     mode: string;
@@ -287,6 +288,7 @@ export interface AiCapabilities {
 }
 
 export interface FireToneSet {
+    channelFrequency?: number | null;
     id?: number;
     name: string;
     frequencyA: number;

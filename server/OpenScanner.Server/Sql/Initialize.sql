@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS fire_tones (
     name TEXT,
     frequencyA REAL,
     frequencyB REAL,
+    channelFrequency REAL,
     description TEXT
 );
 
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS channels (
     license TEXT,
     type TEXT,
     tone TEXT,
+    ctcssHz REAL,
     alphaTag TEXT,
     description TEXT,
     mode TEXT,

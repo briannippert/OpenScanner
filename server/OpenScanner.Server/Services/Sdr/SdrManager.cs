@@ -411,7 +411,7 @@ internal static class ChannelCloneExtensions
     public static Channel MemberwiseCloneChannel(this Channel c) => new()
     {
         Id = c.Id, Frequency = c.Frequency, AlphaTag = c.AlphaTag, Description = c.Description, Mode = c.Mode,
-        Type = c.Type, Tone = c.Tone, Tag = c.Tag, License = c.License, Lat = c.Lat, Lon = c.Lon, Range = c.Range,
+        Type = c.Type, Tone = c.Tone, CtcssHz = c.CtcssHz, Tag = c.Tag, License = c.License, Lat = c.Lat, Lon = c.Lon, Range = c.Range,
         Avoid = c.Avoid, HighPriority = c.HighPriority, GroupId = c.GroupId, GroupAvoid = c.GroupAvoid, DmrSlot = c.DmrSlot, DmrColorCode = c.DmrColorCode, DmrTalkgroup = c.DmrTalkgroup,
         SdrDeviceId = c.SdrDeviceId, Bandwidth = c.Bandwidth, P25Demodulation = c.P25Demodulation, EncryptionKeys = c.EncryptionKeys,
     };

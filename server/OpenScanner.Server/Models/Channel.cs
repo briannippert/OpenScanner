@@ -42,6 +42,10 @@ public class Channel
     /// </summary>
     public string Tone { get; set; } = string.Empty;
 
+    /// <summary>Optional SDR FM receive squelch tone in Hz, independent of imported tone labels.</summary>
+    [System.ComponentModel.DataAnnotations.Range(60.0, 260.0)]
+    public double? CtcssHz { get; set; }
+
     /// <summary>
     /// Category tag (e.g., "Law Dispatch").
     /// </summary>

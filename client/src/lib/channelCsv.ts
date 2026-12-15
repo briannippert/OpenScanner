@@ -23,8 +23,9 @@ const fields = [
   'groupAvoid',
   'highPriority',
   'p25Demodulation',
+  'ctcssHz',
 ];
-const numbers = new Set(['frequency', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup']);
+const numbers = new Set(['frequency', 'ctcssHz', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup']);
 type Row = Record<string, unknown>;
 export function writeCsv(rows: Row[]) {
   const quote = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;

@@ -121,6 +121,7 @@ public sealed class AnalogSquelch
     public int DelaySamples => _delayAudio.Length;
 
     private readonly bool _useQuieting;
+    private readonly CtcssDetector? _ctcss;
 
     /// <summary>Creates a squelch for a stream at <paramref name="sampleRate"/>.</summary>
     /// <param name="sampleRate">Stream sample rate in Hz.</param>
@@ -134,10 +135,13 @@ public sealed class AnalogSquelch
     /// <see cref="DiscriminatorNoiseDb"/> over simulated noise. Without it the reference is
     /// learned from the stream, which can't happen while a carrier is present.
     /// </param>
-    public AnalogSquelch(int sampleRate, double thresholdDb, bool useNoiseQuieting = true, double? noiseReferenceDb = null)
+    /// <param name="ctcssHz">Optional receive tone in Hz for narrow or wide voice FM.</param>
+    public AnalogSquelch(int sampleRate, double thresholdDb, bool useNoiseQuieting = true,
+        double? noiseReferenceDb = null, double? ctcssHz = null)
     {
         ThresholdDb = thresholdDb;
         _useQuieting = useNoiseQuieting;
+        if (ctcssHz is double hz) _ctcss = new CtcssDetector(sampleRate, hz);
         _noiseRefDb = noiseReferenceDb;
         _blockSamples = sampleRate * BlockMs / 1000;
         _hangBlocks = CloseHangMs / BlockMs;
@@ -175,6 +179,7 @@ public sealed class AnalogSquelch
         {
             // Measure.
             double d = (short)(discriminator[2 * i] | (discriminator[2 * i + 1] << 8)) / 32768.0;
+            _ctcss?.Push(d);
             double hf = _noiseHp2.Process(_noiseHp1.Process(d));
             _blockPower += power[i];
             _blockNoise += hf * hf;
@@ -239,7 +244,7 @@ public sealed class AnalogSquelch
             bool open = _floorDb is null
                 ? _useQuieting && quieting >= QuietingOnlyOpenDb
                 : snr >= ThresholdDb && (!_useQuieting || quieting >= OpenQuietingDb);
-            if (open)
+            if (open && _ctcss?.Present != false)
             {
                 IsOpen = true;
                 _failingBlocks = 0;
@@ -261,7 +266,7 @@ public sealed class AnalogSquelch
         bool failing = _floorDb is null
             ? quieting < CloseQuietingDb
             : snr < ThresholdDb - HysteresisDb || (_useQuieting && quieting < CloseQuietingDb);
-        if (!failing)
+        if (!failing && _ctcss?.Present != false)
         {
             _failingBlocks = 0;
             return;
@@ -285,7 +290,7 @@ public sealed class AnalogSquelch
     /// <summary>
     /// Mean-square level, in dB, of s16le discriminator output above 4 kHz: the noise measure
     /// the squelch uses. Run over the discriminator's response to pure noise, it gives the
-    /// no-carrier reference for <see cref="AnalogSquelch(int, double, bool, double?)"/>.
+    /// no-carrier reference for <see cref="AnalogSquelch(int, double, bool, double?, double?)"/>.
     /// </summary>
     public static double DiscriminatorNoiseDb(ReadOnlySpan<byte> pcm, int sampleRate, int skipSamples = 0)
     {
