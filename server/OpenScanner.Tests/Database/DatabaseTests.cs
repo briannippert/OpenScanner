@@ -32,6 +32,23 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task P25ReportsAreSeparateFromAudioAndCanBeFilteredByLocation()
+    {
+        var store = new P25DataStore(_db, Mock.Of<ILogger<P25DataStore>>());
+        var report = new P25Report("2026-02-01T10:00:00Z", 155, "Test", "827", "GPS", "Last fix", 42, "SRC", 40, -70);
+        store.Save(report);
+        store.Save(report with { Kind = "Error", Lat = null, Lon = null });
+        var api = new OpenScanner.Server.Controllers.P25DataController(_db);
+        var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await api.Get(true));
+        var rows = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
+        Assert.Equal(1, rows.GetArrayLength());
+        Assert.Equal(42, rows[0].GetProperty("unitId").GetInt32());
+        Assert.Equal("Test", rows[0].GetProperty("alphaTag").GetString());
+        Assert.Empty(await _db.GetRadioEventsAsync());
+        Assert.Empty(await _db.GetHistoryAsync(10));
+    }
+
+    [Fact]
     public async Task ScanGroup_CreateAndList_RoundTrips()
     {
         var radio = new Mock<IRadioSource>();

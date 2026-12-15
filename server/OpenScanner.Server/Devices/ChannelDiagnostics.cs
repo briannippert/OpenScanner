@@ -9,7 +9,9 @@ internal sealed class ChannelDiagnostics(bool p25)
     private readonly Queue<bool> _links = new();
     private double? _floor;
     private long _lastSample, _lastCarrier, _lastLink;
-    private bool _pending;
+    private bool _pending, _pendingLdu2;
+    private readonly Queue<bool> _ldu2 = new();
+    private int _ldu2Errors;
     private int _errors;
     private ChannelQuality? _quality;
     private CalibrationReading? _reading;
@@ -17,14 +19,24 @@ internal sealed class ChannelDiagnostics(bool p25)
     public CalibrationReading? Reading => Volatile.Read(ref _reading);
 
     // DSD-FME prints one link-control result after a synchronized LDU1.
-    // Ignore idle terminators, data packets and LDU2 encryption metadata.
+    // Keep LDU2 results separate. A valid link-control check can coexist with an LDU2 error.
     public void Metadata(string line)
     {
         if (!p25) return;
         if (line.Contains("Sync:"))
         {
             _pending = line.Contains("LDU1");
+            _pendingLdu2 = line.Contains("LDU2");
             return;
+        }
+        if (_pendingLdu2 && (line.Contains("LDU2 FEC ERR") || line.Contains("LDU2 ALG ID:")))
+        {
+            _pendingLdu2 = false;
+            bool error = line.Contains("LDU2 FEC ERR");
+            _ldu2.Enqueue(error);
+            if (error) _ldu2Errors++;
+            if (_ldu2.Count > 100 && _ldu2.Dequeue()) _ldu2Errors--;
+            PublishQuality();
         }
         if (!_pending) return;
         bool failed = line.Contains("LCW FEC ERR");
@@ -34,8 +46,11 @@ internal sealed class ChannelDiagnostics(bool p25)
         if (failed) _errors++;
         if (_links.Count > 100 && _links.Dequeue()) _errors--;
         Interlocked.Exchange(ref _lastLink, Environment.TickCount64);
-        Volatile.Write(ref _quality, new ChannelQuality(_links.Count, _errors));
+        PublishQuality();
     }
+
+    private void PublishQuality() =>
+        Volatile.Write(ref _quality, new ChannelQuality(_links.Count, _errors, _ldu2.Count, _ldu2Errors));
 
     // Called at the channelizer's 100 ms meter cadence. An activity hang
     // includes silence, so require a carrier above the observed idle floor.

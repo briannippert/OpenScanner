@@ -17,13 +17,14 @@ import OpsDashboard from './components/ops/OpsDashboard';
 import type { AppView } from './hooks/useAppView';
 import type { NameFor } from './lib/aliasLabels';
 
+const P25DataPage = lazy(() => import('./pages/P25DataPage'));
 const MapPage = lazy(() => import('./pages/MapPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 
 // Scanner telemetry updates often; the selected page only needs to render for its own data.
 const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor }: { view: Exclude<AppView, 'live'>; nameFor: NameFor }) {
-  return <Suspense fallback={null}>{view === 'map' ? <MapPage embedded /> : view === 'report' ? <ReportPage embedded /> : <StatsPage nameFor={nameFor} />}</Suspense>;
+  return <Suspense fallback={null}>{view === 'p25-data' ? <P25DataPage nameFor={nameFor} /> : view === 'map' ? <MapPage embedded nameFor={nameFor} /> : view === 'report' ? <ReportPage embedded /> : <StatsPage nameFor={nameFor} />}</Suspense>;
 });
 
 function App() {
@@ -31,7 +32,7 @@ function App() {
   const [layout] = useDashboardLayout();
   const {
     volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
-    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, openStats, updateAvailable, resumeScan,
+    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, updateAvailable, resumeScan,
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
@@ -65,7 +66,7 @@ function App() {
           onToggleFullscreen={toggleFullscreen}
           onOpenFireTones={dialog.fireTones.open}
           onOpenSettings={dialog.settings.open}
-          onOpenStats={openStats}
+          onOpenData={openData} onOpenStats={openStats}
           onOpenAliases={dialog.aliases.open}
           updateAvailable={updateAvailable}
           onOpenUpdate={app.openUpdate}
@@ -86,7 +87,7 @@ function App() {
             onToggleFullscreen={toggleFullscreen}
             onOpenFireTones={dialog.fireTones.open}
             onOpenSettings={dialog.settings.open}
-            onOpenStats={openStats}
+            onOpenData={openData} onOpenStats={openStats}
             onOpenAliases={dialog.aliases.open}
             onOpenMap={mapAvailable ? openMap : undefined}
             onOpenReport={mapAvailable ? openReport : undefined}

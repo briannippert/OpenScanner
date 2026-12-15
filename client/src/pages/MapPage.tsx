@@ -1,3 +1,5 @@
+import { latestPositions, useP25Data } from '../hooks/useP25Data';
+import type { NameFor } from '../lib/aliasLabels';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box, Button, Checkbox, Chip, CircularProgress, Divider, Drawer, IconButton, ListItemIcon,
@@ -112,7 +114,7 @@ const GroupGlyph: React.FC<{ group: CallGroup; size?: number }> = ({ group, size
  * AI analysis located, live and historical, as markers and/or a heat map, filterable by
  * call type and service. Plays recordings in a mini player; there are no radio controls.
  */
-const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded = false, nameFor }) => {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
 
@@ -130,6 +132,8 @@ const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [fitKey, setFitKey] = useState(0);
+  const [showRadios, setShowRadios] = useState(false);
+  const radioData = useP25Data(showRadios, true);
   const [layers, setLayers] = useState<LayerMode>('markers');
   const [service, setService] = useState<ServiceFilter>('all');
   // Call types hidden by the filter. Empty = everything shown.
@@ -169,6 +173,9 @@ const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   // Recomputed only when the range or the applied custom bounds change, so "24h" means
   // the 24 hours before it was picked.
   const query = useMemo(() => queryFor(range, custom), [range, custom]);
+  const positions = useMemo(() => showRadios ? latestPositions(radioData.rows.filter(r =>
+    Date.parse(r.received) >= Date.parse(query.since) && (!query.until || Date.parse(r.received) <= Date.parse(query.until)))) : [],
+  [query, showRadios, radioData.rows]);
   // A custom range that ends in the past takes no live calls.
   const untilRef = useRef<number | null>(null);
   useEffect(() => { untilRef.current = query.until ? Date.parse(query.until) : null; }, [query]);
@@ -536,6 +543,10 @@ const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
 
         <Box sx={{ flexGrow: 1, display: { xs: 'none', md: 'block' } }} />
 
+        <Stack direction="row" alignItems="center" component="label">
+          <Switch size="small" checked={showRadios} onChange={e => setShowRadios(e.target.checked)} />
+          <Typography variant="caption" noWrap>Radio positions{showRadios && (radioData.error ? ' · offline' : ' · ' + positions.length)}</Typography>
+        </Stack>
         <Tooltip title="Select the newest call as it arrives">
           <Stack direction="row" alignItems="center" component="label" sx={{ cursor: 'pointer' }}>
             <Switch size="small" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
@@ -593,6 +604,7 @@ const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
       <Box sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <Box sx={{ position: 'relative', flex: 1, minWidth: 0 }}>
           <CallMap
+            positions={positions} nameFor={nameFor}
             calls={visible}
             layers={layers}
             selectedId={selectedId}
@@ -601,7 +613,7 @@ const MapPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
             onSelect={select}
             onPlay={playIncident}
           />
-          {(loading || (caps && !aiReady) || loadError || visible.length === 0) && (
+          {(loading || (caps && !aiReady) || loadError || (visible.length === 0 && !positions.length)) && (
             <Box
               sx={{
                 position: 'absolute', zIndex: 500, left: '50%', top: 16, transform: 'translateX(-50%)',

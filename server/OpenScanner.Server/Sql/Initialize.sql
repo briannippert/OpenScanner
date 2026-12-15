@@ -116,3 +116,17 @@ CREATE TABLE IF NOT EXISTS incident_summaries (
     callCount INTEGER NOT NULL DEFAULT 0,
     updatedAt TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS p25_data (
+    id INTEGER PRIMARY KEY,
+    received TEXT NOT NULL,
+    frequency REAL NOT NULL,
+    alphaTag TEXT NOT NULL,
+    nac TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    unitId INTEGER,
+    direction TEXT,
+    lat REAL,
+    lon REAL
+);

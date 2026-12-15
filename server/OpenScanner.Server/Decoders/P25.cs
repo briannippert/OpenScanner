@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using OpenScanner.Server.Models;
+using OpenScanner.Server.Services;
 
 namespace OpenScanner.Server.Decoders;
 
@@ -39,13 +40,18 @@ public class P25 : DSDBase
     private EncryptionTracker? _encryption;
     private EncryptionTracker Encryption => _encryption ??= new EncryptionTracker(Time);
 
-    public P25(ILogger<P25> logger) : base(logger)
+    private readonly P25DataStore? _data;
+    private P25DataParser? _parser;
+
+    public P25(ILogger<P25> logger, P25DataStore? data = null) : base(logger)
     {
+        _data = data;
     }
 
     internal override void Bind(Channel channel)
     {
         base.Bind(channel);
+        if (_data != null) _parser = new P25DataParser(channel, _data.Enqueue, Time);
         _encryption = new EncryptionTracker(Time) { Keys = channel.EncryptionKeys ?? [] };
     }
 
@@ -71,6 +77,8 @@ public class P25 : DSDBase
     protected override void ParseMetadata(string line)
     {
         line = AnsiRegex.Replace(line, "");
+        _parser?.Parse(line);
+        if (line.TrimStart().StartsWith("Text:", StringComparison.Ordinal)) return;
 
         // Sync alone says nothing about voice. Some repeaters send dozens of TDUs
         // per second while idle. Those must neither start a recording nor reset

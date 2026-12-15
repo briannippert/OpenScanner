@@ -69,8 +69,8 @@ public record ParallelChannelState(
     CalibrationReading? Calibration = null
 );
 
-/// <summary>Recognized P25 link-control results and failed checks in the last 100 results.</summary>
-public record ChannelQuality(int Checks, int Errors);
+/// <summary>Recent link-control and LDU2 encryption sync checks, each limited to 100 results.</summary>
+public record ChannelQuality(int Checks, int Errors, int Ldu2Checks = 0, int Ldu2Errors = 0);
 
 /// <summary>Median carrier offset and median absolute deviation, in Hz.</summary>
 public record CalibrationReading(int Samples, double OffsetHz, double MadHz);
