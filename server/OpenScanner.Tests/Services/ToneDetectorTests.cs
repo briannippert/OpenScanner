@@ -18,6 +18,59 @@ public class ToneDetectorTests
     private readonly FakeTimeProvider _time = new();
 
     [Fact]
+    public async Task DiscoveryFindsUnknownPagesWithoutFiringOrMixingChannels()
+    {
+        _dbMock.Setup(db => db.GetAllFireTonesAsync()).ReturnsAsync(new[] {
+            new FireToneSet { Name = "Elsewhere", FrequencyA = 1232, ChannelFrequency = 155.2 }
+        });
+        var detector = new ToneDetector(_dbMock.Object, _loggerMock.Object, _time);
+        detector.OnStreamToneDetected += (_, _) => Assert.Fail("Discovery must never fire a page");
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (detector.ToneCount == 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        var a = GenerateSineWave(517.5, 1, 48000);
+        var b = GenerateSineWave(1232, 3, 48000);
+        Feed(detector, b, 1300, 154.19);
+        Assert.Empty(detector.Observations());
+        await detector.SetDiscoveryAsync(true);
+        Feed(detector, a, 1300, 154.19);
+        detector.ProcessAudio(b, 155.955); // concurrent stream, no wall-clock advance
+        Feed(detector, b, 1300, 154.19);
+        var results = detector.Observations();
+        Assert.Equal(2, results.Length);
+        Assert.Equal(154.19, results[0].ChannelFrequency);
+        Assert.Equal(517.5, results[0].FrequencyA, 0.5);
+        Assert.Equal(1232, results[0].FrequencyB, 0.5);
+        Assert.Equal(0, results[1].FrequencyB);
+        Feed(detector, GenerateSineWave(650, 0.3, 48000), 800, 155.8);
+        Assert.Equal(2, detector.Observations().Length);
+        await detector.SetDiscoveryAsync(false);
+        Feed(detector, b, 1300, 155.8);
+        Assert.Equal(2, detector.Observations().Length);
+    }
+
+    [Fact]
+    public async Task SharedToneUsesReceiveFrequencyAndKeepsGlobalAlerts()
+    {
+        _dbMock.Setup(db => db.GetAllFireTonesAsync()).ReturnsAsync(new FireToneSet[] {
+            new() { Name = "Salem", FrequencyA = 1010.5, ChannelFrequency = 155.8875 },
+            new() { Name = "Hudson", FrequencyA = 1010.5, ChannelFrequency = 155.955 },
+            new() { Name = "All", FrequencyA = 1010.5 }
+        });
+        var detector = new ToneDetector(_dbMock.Object, _loggerMock.Object, _time);
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (detector.ToneCount == 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        var hits = new List<string>();
+        detector.OnStreamToneDetected += (tone, _) => hits.Add(tone.Name);
+        detector.OnToneDetected += tone => hits.Add(tone.Name);
+        var audio = GenerateSineWave(1010.5, 1.5, 48000);
+        detector.ProcessAudio(audio, 155.955);
+        detector.ProcessAudio(audio, 155.8875);
+        detector.ProcessReceiverAudio(audio, 155.955);
+        detector.ProcessAudio(audio);
+        Assert.Equal(new[] { "Hudson", "All", "Salem", "All", "Hudson", "All", "All" }, hits);
+    }
+
+    [Fact]
     public async Task Detects_TwoTone_Sequence()
     {
         // Arrange

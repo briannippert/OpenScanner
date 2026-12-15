@@ -80,7 +80,13 @@ export const test = base.extend({
       await route.fulfill({ json: mockChannels });
     });
 
-    await page.route(/\/api\/firetones/, async route => {
+    let discoveryEnabled = false;
+    await page.route(/\/api\/firetones\/discovery$/, async route => {
+      if (route.request().method() === 'PUT') discoveryEnabled = route.request().postDataJSON();
+      await route.fulfill({ json: { enabled: discoveryEnabled, candidates: [] } });
+    });
+
+    await page.route(/\/api\/firetones(\?.*)?$/, async route => {
       await route.fulfill({ json: mockTones });
     });
 

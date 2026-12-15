@@ -105,6 +105,10 @@ public class Mdc1200Packet
 /// </summary>
 public class FireToneSet
 {
+    /// <summary>Receive frequency in MHz, or null to listen on every channel.</summary>
+    [System.ComponentModel.DataAnnotations.Range(0.001, 100000.0)]
+    public double? ChannelFrequency { get; set; }
+
     /// <summary>
     /// Unique identifier.
     /// </summary>

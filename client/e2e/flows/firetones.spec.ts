@@ -16,10 +16,20 @@ test.describe('Fire Tone Management', () => {
     }
   });
 
+  test('can enable discovery while managing existing tones', async ({ page }) => {
+    const dialog = page.getByRole('dialog');
+    const toggle = dialog.getByLabel('Auto-discover fire tones');
+    await expect(toggle).toBeEnabled();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(dialog.getByText('Listening for new tones…')).toBeVisible();
+    await expect(dialog.getByText(mockTones[0].name)).toBeVisible();
+  });
+
   test('can add new tone', async ({ page }) => {
     const newToneName = 'New Fire Tone';
     
-    await page.route(/\/api\/firetones/, async route => {
+    await page.route(/\/api\/firetones(\?.*)?$/, async route => {
        if (route.request().method() === 'POST') {
            const postData = route.request().postDataJSON();
            expect(postData.name).toBe(newToneName);

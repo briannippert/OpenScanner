@@ -12,7 +12,8 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
 | **Mode** | How to decode the channel. See below. |
 | **P25 demodulation** | SDR P25 channels only. Choose [Auto, C4FM or Simulcast](#p25-demodulation). |
-| **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. It doesn't affect squelch: the channel opens for any signal, whatever its tone. |
+| **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. This label does not enable SDR tone squelch. |
+| **CTCSS receive squelch (Hz)** | Optional for SDR FM and NFM. Enter the continuous subaudible tone, such as `136.5`, to restrict audio, recordings and paging alerts. Leave blank for ordinary carrier squelch. Monitor bypasses the gate for listening. |
 | **Bandwidth** | NFM only. See [Analog options](#analog-options). |
 | **License** | Optional reference, such as the FCC callsign. |
 | **Tag** | Optional label, such as `Fire` or `EMS`. |

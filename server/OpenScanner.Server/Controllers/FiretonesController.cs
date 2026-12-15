@@ -22,6 +22,18 @@ public class FiretonesController : ControllerBase
         _toneDetector = toneDetector;
     }
 
+    [HttpGet("discovery")]
+    public IActionResult Discovery() => Ok(new {
+        enabled = _toneDetector.DiscoveryEnabled, candidates = _toneDetector.Observations()
+    });
+
+    [HttpPut("discovery")]
+    public async Task<IActionResult> SetDiscovery([FromBody] bool enabled)
+    {
+        await _toneDetector.SetDiscoveryAsync(enabled);
+        return Discovery();
+    }
+
     /// <summary>
     /// Retrieves all configured Fire Tone Out sets.
     /// </summary>

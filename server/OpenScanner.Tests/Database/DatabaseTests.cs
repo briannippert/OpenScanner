@@ -61,6 +61,23 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ReceiveToneAndPagingScopeRoundTrip()
+    {
+        var channel = new Channel(155.955, "Test", "", "NFM") { CtcssHz = 136.5 };
+        channel.Id = await _db.AddChannelAsync(channel);
+        Assert.Equal(136.5, Assert.Single(await _db.GetAllChannelsAsync()).CtcssHz);
+        channel.CtcssHz = null;
+        await _db.UpdateChannelAsync(channel);
+        Assert.Null(Assert.Single(await _db.GetAllChannelsAsync()).CtcssHz);
+        var page = new FireToneSet { Name = "Hudson", ChannelFrequency = 155.955, FrequencyA = 1010.5 };
+        page.Id = await _db.AddFireToneAsync(page);
+        Assert.Equal(155.955, Assert.Single(await _db.GetAllFireTonesAsync()).ChannelFrequency);
+        page.ChannelFrequency = null;
+        await _db.UpdateFireToneAsync(page);
+        Assert.Null(Assert.Single(await _db.GetAllFireTonesAsync()).ChannelFrequency);
+    }
+
+    [Fact]
     public async Task FreshInstall_ShouldHaveNoDefaultChannels()
     {
         var channels = await _db.GetAllChannelsAsync();

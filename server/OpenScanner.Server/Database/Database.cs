@@ -119,6 +119,11 @@ public partial class Database : IDatabase
             );
         ");
 
+        if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('fire_tones') WHERE name='channelFrequency'") == 0)
+            conn.Execute("ALTER TABLE fire_tones ADD COLUMN channelFrequency REAL");
+        if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('channels') WHERE name='ctcssHz'") == 0)
+            conn.Execute("ALTER TABLE channels ADD COLUMN ctcssHz REAL");
+
         conn.Execute(@"
             CREATE TABLE IF NOT EXISTS radio_events (
                 id TEXT PRIMARY KEY,

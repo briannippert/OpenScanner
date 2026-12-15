@@ -732,7 +732,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         _recording.ProcessAudio(call.Channel.Frequency, chunk);
         if (call.IsAnalog)
         {
-            _toneDetector.ProcessAudio(chunk);
+            _toneDetector.ProcessReceiverAudio(chunk, call.Channel.Frequency);
             _mdc.ProcessAudio(chunk);
         }
 

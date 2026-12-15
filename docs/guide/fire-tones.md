@@ -2,6 +2,12 @@
 
 Fire and EMS dispatch often starts with a two-tone page that alerts a specific station. OpenScanner can listen for the tone sets you define and flag them when they go out.
 
+## Discover unknown tones
+
+In **Fire Tone Outs**, enable **Auto-discover fire tones**. The scanner listens for a stable long tone or a short tone followed by a different sustained tone. It shows the receive channel, measured tones, count and last time heard. Choose **Review**, check the channel and tones, name the alert and save it. Discovery alone never sends notifications.
+
+The switch persists across restarts. The server keeps up to 100 recent candidates in memory until restart. Other sustained sounds can appear here, and weak or distorted pages can be missed.
+
 ## Add a tone set
 
 Open **Fire Tone Outs** from the header, then add a tone set:
@@ -9,11 +15,14 @@ Open **Fire Tone Outs** from the header, then add a tone set:
 | Field | Description |
 |---|---|
 | **Name** | What to show when it is detected, e.g. `Station 4`. |
+| **Receive channel** | Match one frequency across receivers or choose **All channels**. Existing alerts start on all channels. |
 | **Tone A (Hz)** | The first tone's frequency. |
 | **Tone B (Hz)** | The second tone's frequency. Leave blank for a single long tone. |
 | **Description** | Optional note. |
 
 ### How tones are matched
+
+If two departments share a tone, create one set per department with its own receive channel. Replace any overlapping all-channel set to avoid duplicate matches. If the channel changes frequency, update the tone set too.
 
 - A tone must be within a few Hz of the frequency you enter (about ±7 Hz), so the neighbouring tones on a Quick Call II chart don't match.
 - A two-tone page fires when Tone A is held for at least ½ second and Tone B for at least 0.8 second, starting within a second of Tone A ending. A typical page (about 1 s + 3 s) is detected about 0.8 s into Tone B.

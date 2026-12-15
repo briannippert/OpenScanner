@@ -150,7 +150,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
             .Append(N(a.Device.GainAnalog)).Append('/').Append(N(a.Device.GainDigital)).Append('/').Append(N(a.Device.GainMixed));
         foreach (var c in a.Channels.OrderBy(c => c.Frequency))
         {
-            sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone)
+            sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone).Append(':').Append(c.CtcssHz)
               .Append(':').Append(c.DmrSlot).Append(':').Append(c.DmrColorCode).Append(':').Append(c.DmrTalkgroup)
               .Append(':').Append(c.Bandwidth).Append(':').Append(c.P25Demodulation).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
         }

@@ -1,13 +1,14 @@
 import React, { memo, useState } from 'react';
 import {
     Button, List, ListItem, ListItemText, IconButton,
-    TextField, Box, Typography,
+    TextField, Box, Typography, MenuItem,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
-import type { FireToneSet } from '../../types';
+import ToneDiscovery from './ToneDiscovery';
+import type { Channel, FireToneSet } from '../../types';
 import FormDialog from '../common/FormDialog';
 import ConfirmDialog from '../common/ConfirmDialog';
 import EmptyState from '../common/EmptyState';
@@ -16,6 +17,7 @@ interface Props {
     open: boolean;
     onClose: () => void;
     tones: FireToneSet[];
+    channels: Channel[];
     onSave: (tone: FireToneSet) => void;
     onDelete: (id: number) => void;
 }
@@ -23,7 +25,9 @@ interface Props {
 const FORM_ID = 'firetone-form';
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const FireToneManager: React.FC<Props> = ({ open, onClose, tones, onSave, onDelete }) => {
+const FireToneManager: React.FC<Props> = ({ open, onClose, tones, channels, onSave, onDelete }) => {
+    const names = new Map(channels.map(c => [c.frequency, c.alphaTag]));
+    const channelLabel = (mhz: number) => [names.get(mhz), mhz + ' MHz'].filter(Boolean).join(' · ');
     const [editing, setEditing] = useState<FireToneSet | null>(null);
     const [isFormOpen, setIsFormOpen] = useState(false);
     // Kept after the confirm closes so its text does not blank out during the fade.
@@ -53,7 +57,7 @@ const FireToneManager: React.FC<Props> = ({ open, onClose, tones, onSave, onDele
         }
     };
 
-    const handleChange = (field: keyof FireToneSet, value: string | number) => {
+    const handleChange = (field: keyof FireToneSet, value: string | number | null) => {
         if (!editing) return;
         setEditing({ ...editing, [field]: value });
     };
@@ -74,6 +78,15 @@ const FireToneManager: React.FC<Props> = ({ open, onClose, tones, onSave, onDele
             >
                 <Box component="form" id={FORM_ID} onSubmit={handleFormSave} display="flex" flexDirection="column" gap={2} mt={1}>
                     <TextField label="Name" value={editing.name} onChange={e => handleChange('name', e.target.value)} required autoFocus />
+                    <TextField select label="Receive channel" value={editing.channelFrequency ?? 'all'}
+                        onChange={e => handleChange('channelFrequency', e.target.value === 'all' ? null : Number(e.target.value))}
+                        helperText="Matches by receive frequency across receivers.">
+                        <MenuItem value="all">All channels</MenuItem>
+                        {editing.channelFrequency && !names.has(editing.channelFrequency) &&
+                            <MenuItem value={editing.channelFrequency}>{channelLabel(editing.channelFrequency)} (unlisted)</MenuItem>}
+                        {[...names.keys()].sort((a, b) => a - b).map(mhz =>
+                            <MenuItem key={mhz} value={mhz}>{channelLabel(mhz)}</MenuItem>)}
+                    </TextField>
                     <Box display="flex" gap={2}>
                         <TextField
                             label="Tone A (Hz)"
@@ -115,6 +128,7 @@ const FireToneManager: React.FC<Props> = ({ open, onClose, tones, onSave, onDele
                 </>
             }
         >
+            {open && <ToneDiscovery tones={tones} channelLabel={channelLabel} onReview={handleEdit} />}
             {tones.length === 0 ? (
                 <EmptyState icon={<NotificationsActiveIcon />} title="No tone sets defined" hint="Add a fire tone-out to get alerts when it is detected." />
             ) : (
@@ -132,7 +146,7 @@ const FireToneManager: React.FC<Props> = ({ open, onClose, tones, onSave, onDele
                                         </Typography>
                                     </Box>
                                 }
-                                secondary={tone.description}
+                                secondary={[tone.channelFrequency ? channelLabel(tone.channelFrequency) : 'All channels', tone.description].filter(Boolean).join(' · ')}
                             />
                             <Box>
                                 <IconButton onClick={() => handleEdit(tone)} color="info" aria-label={`Edit ${tone.name}`}>

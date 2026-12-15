@@ -254,6 +254,7 @@ app.MapFallback(async context =>
     }
 });
 
+await app.Services.GetRequiredService<ToneDetector>().LoadDiscoveryAsync();
 app.Run();
 
 public partial class Program { }

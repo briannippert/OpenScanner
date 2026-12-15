@@ -126,14 +126,14 @@ public partial class Database
     public async Task<int> AddFireToneAsync(FireToneSet tone)
     {
         using var conn = GetConnection();
-        return await conn.ExecuteScalarAsync<int>("INSERT INTO fire_tones (name, frequencyA, frequencyB, description) VALUES (@Name, @FrequencyA, @FrequencyB, @Description); SELECT last_insert_rowid();", tone);
+        return await conn.ExecuteScalarAsync<int>("INSERT INTO fire_tones (name, frequencyA, frequencyB, description, channelFrequency) VALUES (@Name, @FrequencyA, @FrequencyB, @Description, @ChannelFrequency); SELECT last_insert_rowid();", tone);
     }
 
     /// <inheritdoc />
     public async Task UpdateFireToneAsync(FireToneSet tone)
     {
         using var conn = GetConnection();
-        await conn.ExecuteAsync("UPDATE fire_tones SET name=@Name, frequencyA=@FrequencyA, frequencyB=@FrequencyB, description=@Description WHERE id=@Id", tone);
+        await conn.ExecuteAsync("UPDATE fire_tones SET name=@Name, frequencyA=@FrequencyA, frequencyB=@FrequencyB, description=@Description, channelFrequency=@ChannelFrequency WHERE id=@Id", tone);
     }
 
     /// <inheritdoc />

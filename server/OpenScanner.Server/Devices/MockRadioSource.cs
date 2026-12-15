@@ -381,7 +381,7 @@ public class MockRadioSource : BackgroundService, IRadioSource
     {
         OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
         _recordingService.ProcessAudio(chunk);
-        _toneDetector.ProcessAudio(chunk);
+        _toneDetector.ProcessReceiverAudio(chunk, _state.CurrentChannel?.Frequency ?? _state.CurrentFrequency);
         _mdc.ProcessAudio(chunk);
         AppendPreRoll(chunk);
     }
