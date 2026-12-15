@@ -29,6 +29,12 @@ Choose the mode under **Channel assignment** in [Settings → Radios](settings.m
 
 ### Auto
 
+OpenScanner remembers which uniquely identified receiver carried each FastScan
+frequency across restarts and USB changes. It favors the previous receiver
+when placing each window, after deciding which channels fit. This history
+starts with the first plan saved by this version. Use Manual for a fixed
+assignment.
+
 OpenScanner tries to fast-scan every channel. If the channels span too many windows, it normally reserves one dongle to hop through the remaining frequencies.
 
 Turn on **High priority (prefer continuous wideband scanning)** in [Manage Channels](channels.md) for channels you want to hear continuously. Auto mode favors windows covering the most priority channels, then the most channels overall. When coverage is equal, it prefers separate analog and digital windows so each can use its own [gain](#gain).
@@ -75,7 +81,7 @@ A hopping dongle listens to one channel at a time, so it uses each channel's own
 
 ## Frequency correction
 
-Every dongle's crystal is off by a different amount, so each has its own **PPM**. While a strong, known-accurate signal is being fast-scanned on a dongle, its card in Settings offers **Apply** with the measured correction.
+Every dongle's crystal is off by a different amount, so each has its own **PPM**. See [Frequency correction](settings.md#frequency-correction) for how to check and apply a stable estimate.
 
 ## Turning a dongle off
 

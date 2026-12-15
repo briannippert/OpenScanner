@@ -1,3 +1,4 @@
+import LinkQuality from '../common/LinkQuality';
 import React from 'react';
 import { Box, Typography, Paper, Chip, ThemeProvider } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -144,6 +145,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                     {pc.channel.alphaTag || pc.channel.frequency}
                                                     {pc.isRecording ? ' [REC]' : ''}
                                                 </Typography>
+                                                <LinkQuality quality={pc.quality} />
                                                 {pc.encryptedCall && (
                                                     <Chip
                                                         label="ENCRYPTED"

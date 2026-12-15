@@ -53,13 +53,18 @@ The RTL-SDR tuner gain in dB. `0` uses the tuner's own automatic gain control, w
 
 The dongle's crystal error, in parts per million (ppm). Dongles without a temperature-compensated oscillator (TCXO) are commonly 20–60 ppm off. At VHF that is several kHz — enough to push a narrowband channel out of the passband and break digital decoding.
 
-OpenScanner can measure it for you:
+To calibrate each SDR independently, open **Settings → Radios** and let FastScan
+receive a strong transmitter known to be on frequency. Each receiver collects
+up to 51 readings per channel. For P25 it requires recent voice link-control
+activity. It drops idle readings and waits for at least 21 samples with a
+median absolute deviation of 100 Hz or less.
 
-1. Open Settings while a strong, known-accurate signal is being received.
-2. The measured error appears under **Frequency Correction**, or as an **Apply** button on the dongle's card under **Radios**.
-3. Click **Apply**.
-
-Each dongle has its own crystal, so with several dongles each has its own PPM.
+Hover over **Apply** to check the reference channel and median offset. Click
+to save the suggested whole-PPM correction for that receiver. This restarts
+its capture. Check the estimate again after a few more calls. A transmitter
+can itself be off frequency, so verify the result against another channel
+when possible. Suggestions expire after five minutes without usable samples
+and are withheld if channel estimates disagree by more than one ppm.
 
 ## Notifications
 

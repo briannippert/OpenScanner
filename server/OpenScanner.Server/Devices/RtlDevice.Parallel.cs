@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using System.Numerics;
 using OpenScanner.Server.Audio;
 using OpenScanner.Server.DSP;
@@ -28,7 +27,7 @@ public partial class RtlDevice
 
         _logger.LogInformation(
             $"Parallel FastScan: {channels.Count} channels, spread {bank.SpreadMHz:F2} MHz, " +
-            $"sample rate {sampleRate / 1e6:F3} MHz, center {bank.CenterFrequency:F3} MHz");
+            $"sample rate {sampleRate / 1e6:F3} MHz, center {bank.CenterFrequency:F6} MHz");
 
         // Create a ChannelPipeline for each active channel
         var pipelines = new List<ChannelPipeline>();
@@ -111,7 +110,7 @@ public partial class RtlDevice
     private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, CancellationToken token)
     {
         var binPath = PlatformTools.RtlSdr;
-        var args = $"-f {bank.CenterFrequency.ToString("F3", CultureInfo.InvariantCulture)}M -s {sampleRate} {TuningArgs()} -b 1 -";
+        var args = $"-f {SdrTuning.CenterHz(bank.CenterFrequency)} -s {sampleRate} {TuningArgs()} -b 1 -";
         _logger.LogInformation($"Parallel Scanner: {binPath} {args}");
 
         var psi = new ProcessStartInfo(binPath, args)
@@ -476,6 +475,8 @@ public partial class RtlDevice
             SpeakerChain: null,
             CurrentTone: _parallelLastTones.GetValueOrDefault(p.Channel.Frequency),
             MeasuredOffsetHz: p.MeasuredOffsetHz,
+            Quality: p.Diagnostics.Quality,
+            Calibration: p.Diagnostics.Reading,
             DeviceId: DeviceId,
             EncryptedCall: _parallelEncrypted.TryGetValue(p.Channel.Frequency, out var enc) ? enc.Label : null
         )).ToArray();

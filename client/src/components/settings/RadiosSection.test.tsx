@@ -107,17 +107,17 @@ describe('RadiosSection', () => {
       status: 'SCANNING', signalStrength: 0,
       parallelChannels: [{
         channel: { frequency: 155.0, alphaTag: 'Fire' }, isActive: true, signalStrength: -40,
-        isRecording: false, measuredOffsetHz: 1550, deviceId: 'sn:A',
+        isRecording: false, calibration: { samples: 32, offsetHz: 1550, madHz: 35 }, deviceId: 'sn:A',
       }],
     } as unknown as ScannerState;
     const props = renderSection({ scannerState });
 
     // The tooltip names the button after the measurement; its text is the action.
-    const apply = screen.getByText('Apply 10.0 ppm');
+    const apply = screen.getByText('Apply -10 ppm');
     expect(screen.getAllByText(/^Apply /)).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Measured on Fire: 1.55 kHz off' })).toBe(apply.closest('button'));
+    expect(screen.getByRole('button', { name: /Measured on Fire: 1550 Hz/ })).toBe(apply.closest('button'));
     fireEvent.click(apply);
-    expect(props.onUpdate).toHaveBeenCalledWith('sn:A', { ppm: 10 });
+    expect(props.onUpdate).toHaveBeenCalledWith('sn:A', { ppm: -10 });
   });
 
   it('marks an unplugged dongle', () => {

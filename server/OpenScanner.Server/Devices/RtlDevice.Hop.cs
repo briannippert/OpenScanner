@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using System.Numerics;
 using OpenScanner.Server.Audio;
 using OpenScanner.Server.DSP;
@@ -24,9 +23,9 @@ public partial class RtlDevice
         var binPath = PlatformTools.RtlSdr;
         // -b 1: Use 1 buffer to reduce latency and improve startup reliability
         // A hop to a single channel captures at that channel's own gain class.
-        var args = $"-f {centerFreqMhz.ToString("F3", CultureInfo.InvariantCulture)}M -s {scanRate} {TuningArgs(hopChannel)} -b 1 -";
+        var args = $"-f {SdrTuning.CenterHz(centerFreqMhz)} -s {scanRate} {TuningArgs(hopChannel)} -b 1 -";
 
-        _logger.LogInformation($"Starting Scanner: {centerFreqMhz:F3} MHz (Cmd: {binPath} {args})");
+        _logger.LogInformation($"Starting Scanner: {centerFreqMhz:F6} MHz (Cmd: {binPath} {args})");
 
         var psi = new ProcessStartInfo(binPath, args)
         {

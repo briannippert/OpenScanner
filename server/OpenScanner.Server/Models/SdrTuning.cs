@@ -19,6 +19,9 @@ namespace OpenScanner.Server.Models;
 /// </param>
 public readonly record struct SdrTuning(double GainDb = 0, double Ppm = 0, int? DeviceIndex = null)
 {
+    /// <summary>rtl_sdr accepts integer Hz. Keep the same center as the channelizer.</summary>
+    public static string CenterHz(double mhz) => Math.Round(mhz * 1e6).ToString("0", CultureInfo.InvariantCulture);
+
     private static string Num(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     /// <summary>

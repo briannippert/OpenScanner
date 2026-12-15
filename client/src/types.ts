@@ -59,6 +59,8 @@ export interface ParallelChannelState {
      * transmitter known to be on-frequency this is the dongle's crystal error.
      */
     measuredOffsetHz?: number;
+    calibration?: { samples: number; offsetHz: number; madHz: number } | null;
+    quality?: { checks: number; errors: number } | null;
     /** The SDR carrying this channel. */
     deviceId?: string;
     /** Describes the encrypted call on the air, if the channel has no key for it. */

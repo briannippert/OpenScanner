@@ -7,25 +7,10 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import StatusChip from '../common/StatusChip';
 import ConfirmDialog from '../common/ConfirmDialog';
 import type { AssignmentMode, PlanDevice, Radio, RadiosResponse, ScannerState } from '../../types';
-import { planSummary, roleSummary } from '../../lib/radios';
+import { calibration, planSummary, roleSummary } from '../../lib/radios';
 import type { RadioPatch } from '../../hooks/useRadios';
 
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-
-/** Measured crystal error on this SDR's strongest active channel, as a ppm figure. */
-const measuredPpm = (state: ScannerState | undefined, deviceId: string, single: boolean) => {
-    const active = (state?.parallelChannels ?? [])
-        .filter(pc => (pc.deviceId === deviceId || (single && !pc.deviceId)))
-        .filter(pc => pc.isActive && pc.measuredOffsetHz != null && pc.channel.frequency > 0)
-        .sort((a, b) => b.signalStrength - a.signalStrength);
-    if (active.length === 0) return null;
-    const best = active[0];
-    return {
-        offsetHz: best.measuredOffsetHz!,
-        ppm: best.measuredOffsetHz! / (best.channel.frequency * 1e6) * 1e6,
-        label: best.channel.alphaTag || `${best.channel.frequency} MHz`,
-    };
-};
 
 /** A number input that saves on blur or Enter, not on every keystroke (each save restarts the SDR). */
 const NumberField: React.FC<{
@@ -79,7 +64,7 @@ const RadioCard: React.FC<{
     onForget: () => void;
 }> = ({ radio, planned, scannerState, single, onUpdate, onForget }) => {
     const live = scannerState?.devices?.find(d => d.id === radio.id);
-    const measured = measuredPpm(scannerState, radio.id, single);
+    const measured = calibration(scannerState, radio.ppm, radio.id, single);
 
     const chip = !radio.attached
         ? { label: 'UNPLUGGED', tone: 'error' as const }
@@ -129,12 +114,17 @@ const RadioCard: React.FC<{
                 <NumberField label="Digital dB" key={`gainDigital-${radio.gainDigital}`} value={radio.gainDigital} min={0} max={60} onCommit={v => onUpdate({ gainDigital: v })} />
                 <NumberField label="Mixed dB" key={`gainMixed-${radio.gainMixed}`} value={radio.gainMixed} min={0} max={60} onCommit={v => onUpdate({ gainMixed: v })} />
                 <NumberField label="PPM" key={`ppm-${radio.ppm}`} value={radio.ppm} min={-500} max={500} onCommit={v => onUpdate({ ppm: v })} />
-                {measured && (
-                    <Tooltip title={`Measured on ${measured.label}: ${(measured.offsetHz / 1000).toFixed(2)} kHz off`}>
-                        <Button size="small" variant="outlined" onClick={() => onUpdate({ ppm: Number((radio.ppm + measured.ppm).toFixed(1)) })}>
-                            Apply {(radio.ppm + measured.ppm).toFixed(1)} ppm
-                        </Button>
-                    </Tooltip>
+                {radio.attached && radio.enabled && planned?.role === 'FastScan' && (
+                    measured ? (
+                        <Tooltip title={`Measured on ${measured.label}: ${measured.offsetHz} Hz across ${measured.samples} samples. Use a known accurate transmitter.`}>
+                            <Button size="small" variant="outlined" disabled={measured.ppm === radio.ppm}
+                                onClick={() => onUpdate({ ppm: measured.ppm })}>
+                                {measured.ppm === radio.ppm ? 'Within 1 ppm' : `Apply ${measured.ppm} ppm`}
+                            </Button>
+                        </Tooltip>
+                    ) : (
+                        <Typography variant="caption" color="text.secondary">Waiting for a stable carrier to estimate PPM</Typography>
+                    )
                 )}
             </Box>
         </Box>

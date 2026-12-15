@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 using OpenScanner.Server.Devices;
 using OpenScanner.Server.Interfaces;
@@ -56,6 +57,8 @@ public class SdrManager : BackgroundService
 
     private IReadOnlyList<SdrDevice> _deviceList = Array.Empty<SdrDevice>();
     private SdrAssignmentMode _mode = SdrAssignmentMode.Auto;
+    private const string OwnerKey = "SdrFastScanOwners";
+    private Dictionary<double, string>? _owners;
     private SdrSnapshot _current = SdrSnapshot.Empty;
     private string _attachedSignature = string.Empty;
 
@@ -158,6 +161,52 @@ public class SdrManager : BackgroundService
     /// <summary>The SDRs' channels: not the avoided ones, nor those a DM-1701 running beside them listens to.</summary>
     private IEnumerable<Channel> ScanList() => _channels.Channels.Where(c => !c.EffectiveAvoid && !(_shared && c.IsOnRadio));
 
+    // Called under _lock. A replug can briefly leave only one device enumerated.
+    // Keep ownership across those transient plans and never turn it into a manual pin.
+    private SdrPlan PreviousPlan(List<Channel> channels, List<SdrDeviceConfig> configs)
+    {
+        if (_owners == null)
+        {
+            try
+            {
+                var json = _db.GetSettingAsync(OwnerKey).GetAwaiter().GetResult();
+                if (json != null) _owners = JsonSerializer.Deserialize<Dictionary<double, string>>(json);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Could not load SDR placement history"); }
+            _owners ??= new();
+        }
+        if (_mode != SdrAssignmentMode.Auto || _owners.Count == 0) return _current.Plan;
+        var previous = configs.Select(d => new DeviceAssignment(d, SdrRole.FastScan,
+            channels.Where(c => _owners.GetValueOrDefault(c.Frequency) == d.Id ||
+                (!_owners.ContainsKey(c.Frequency) && _current.Plan.OwnerOf(c.Frequency)?.Device.Id == d.Id))
+                .ToList(), Array.Empty<ScanBank>())).ToList();
+        return new SdrPlan(previous, [], []);
+    }
+
+    private void RememberOwners(SdrPlan plan)
+    {
+        if (_mode != SdrAssignmentMode.Auto || _owners == null || _deviceList.Count == 0) return;
+        var known = _deviceList.Select(d => d.Config.Id).ToHashSet();
+        var available = _deviceList.Where(d => d.Usable).Select(d => d.Config.Id).ToHashSet();
+        var next = _owners.Where(x => known.Contains(x.Value)).ToDictionary();
+        foreach (var assignment in plan.Devices)
+        {
+            if (assignment.Role != SdrRole.FastScan || !assignment.Device.Id.StartsWith("sn:", StringComparison.Ordinal)) continue;
+            foreach (var channel in assignment.Channels)
+            {
+                if (next.TryGetValue(channel.Frequency, out var old) && !available.Contains(old)) continue;
+                next[channel.Frequency] = assignment.Device.Id;
+            }
+        }
+        if (next.Count == _owners.Count && next.All(x => _owners.GetValueOrDefault(x.Key) == x.Value)) return;
+        try
+        {
+            _db.SetSettingAsync(OwnerKey, JsonSerializer.Serialize(next)).GetAwaiter().GetResult();
+            _owners = next;
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not save SDR placement history"); }
+    }
+
     /// <summary>Re-plans with the current channels, devices and mode, and announces the result.</summary>
     public void Replan()
     {
@@ -166,7 +215,8 @@ public class SdrManager : BackgroundService
         {
             var (configs, indexes) = PlannedDevices(_deviceList);
             var channels = ScanList().ToList();
-            var plan = SdrPlanner.Plan(channels, configs, _mode, _current.Plan);
+            var plan = SdrPlanner.Plan(channels, configs, _mode, PreviousPlan(channels, configs));
+            RememberOwners(plan);
             snapshot = new SdrSnapshot(_deviceList, _mode, plan, indexes);
             _current = snapshot;
         }
