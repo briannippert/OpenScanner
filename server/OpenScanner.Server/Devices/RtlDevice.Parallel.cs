@@ -13,6 +13,11 @@ namespace OpenScanner.Server.Devices;
 // Fast scan: one wide capture, with every channel in it received at once.
 public partial class RtlDevice
 {
+    // Keep every line available for RF troubleshooting without formatting or
+    // writing decoder sync and idle traffic to the journal at Information.
+    [LoggerMessage(Level = LogLevel.Debug, Message = "[{Channel}] {Line}")]
+    private partial void LogDecoderMetadata(string channel, string line);
+
     /// <summary>
     /// Parallel FastScan: runs all channel decoders simultaneously using a single rtl_sdr
     /// wideband capture. Each channel is isolated via a C# DSP channelizer and fed to its
@@ -46,7 +51,7 @@ public partial class RtlDevice
             pipeline.OnActivity += HandleParallelActivity;
             pipeline.OnActivityEnded += HandleParallelActivityEnded;
             pipeline.OnEncrypted += HandleParallelEncrypted;
-            pipeline.OnMetadata += (channel, line) => _logger.LogInformation($"[{channel.AlphaTag}] {line}");
+            pipeline.OnMetadata += (channel, line) => LogDecoderMetadata(channel.AlphaTag, line);
 
             pipeline.Start(token);
             pipelines.Add(pipeline);
@@ -75,7 +80,7 @@ public partial class RtlDevice
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(250, token); // USB settle time
-                long bytes = await RunParallelCapture(bank, sampleRate, token);
+                long bytes = await RunParallelCapture(bank, sampleRate, pipelines, token);
                 if (token.IsCancellationRequested) break;
 
                 // A capture that delivered data was a working device that later dropped:
@@ -107,7 +112,7 @@ public partial class RtlDevice
     /// Runs one rtl_sdr wideband capture for parallel scan, feeding every channel pipeline
     /// until the process exits, stalls, or the token is cancelled. Returns the bytes read.
     /// </summary>
-    private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, CancellationToken token)
+    private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, List<ChannelPipeline> pipelines, CancellationToken token)
     {
         var binPath = PlatformTools.RtlSdr;
         var args = $"-f {SdrTuning.CenterHz(bank.CenterFrequency)} -s {sampleRate} {TuningArgs()} -b 1 -";
@@ -156,7 +161,8 @@ public partial class RtlDevice
         }, token);
 
         // Main IQ distribution loop
-        var bufferSize = 16384 * 4;
+        const int bufferSize = 65536;
+        var batch = new FastScanBatch(pipelines.Count, Environment.ProcessorCount);
         // One spare byte: a read can end between an I and its Q. That byte is carried to the
         // front of the next read; dropping it would swap I and Q, mirroring the spectrum, for
         // the rest of the capture.
@@ -177,7 +183,7 @@ public partial class RtlDevice
             {
                 // Watchdog
                 using var watchdogCts = new CancellationTokenSource();
-                var readTask = baseStream.ReadAsync(buffer, carried, bufferSize, token);
+                var readTask = FastScanBatch.ReadAsync(baseStream, buffer.AsMemory(carried, bufferSize), sampleRate, token).AsTask();
                 var timeoutTask = Task.Delay(5000, watchdogCts.Token);
 
                 var completedTask = await Task.WhenAny(readTask, timeoutTask);
@@ -214,11 +220,8 @@ public partial class RtlDevice
                 carried = available - iqBytes;
 
                 // Distribute IQ to ALL channel pipelines (never skip - audio data must be continuous)
-                var pipelines = _parallelPipelines;
-                if (pipelines != null)
-                {
-                    DistributeIQ(pipelines, buffer, iqBytes);
-                }
+                if (!ReferenceEquals(_parallelPipelines, pipelines)) break;
+                DistributeIQ(pipelines, batch, buffer, iqBytes);
 
                 // Rate-limited FFT for spectrum display (~50 Hz)
                 if ((DateTime.UtcNow - lastFftUpdate).TotalMilliseconds >= 20)
@@ -259,16 +262,9 @@ public partial class RtlDevice
     /// the event handlers share the tone detector, scanner state and recording service.
     /// Both phases finish before the next read reuses <paramref name="buffer"/>.
     /// </summary>
-    private void DistributeIQ(List<ChannelPipeline> pipelines, byte[] buffer, int bytesRead)
+    private void DistributeIQ(List<ChannelPipeline> pipelines, FastScanBatch batch, byte[] buffer, int bytesRead)
     {
-        if (pipelines.Count > 1)
-        {
-            Parallel.For(0, pipelines.Count, i => ChannelizeSafe(pipelines[i], buffer, bytesRead));
-        }
-        else if (pipelines.Count == 1)
-        {
-            ChannelizeSafe(pipelines[0], buffer, bytesRead);
-        }
+        batch.ForEach(i => ChannelizeSafe(pipelines[i], buffer, bytesRead));
 
         foreach (var pipeline in pipelines)
         {
@@ -341,8 +337,6 @@ public partial class RtlDevice
     /// </summary>
     private void HandleParallelActivity(Channel channel, int? src, int? tgt, string? tone)
     {
-        _logger.LogInformation($"[Parallel] Activity on {channel.AlphaTag}: src={src} tgt={tgt} tone={tone}");
-
         // A playable call has taken over from an encrypted one.
         if (_parallelEncrypted.TryRemove(channel.Frequency, out var encrypted)) encrypted.Timer.Cancel();
 
@@ -362,6 +356,8 @@ public partial class RtlDevice
         var rs = _recordingService;
         if (!rs.IsChannelRecording(channel.Frequency))
         {
+            _logger.LogInformation("[Parallel] Activity on {Channel}: src={Source} tgt={Target} tone={Tone}",
+                channel.AlphaTag, src, tgt, tone);
             rs.StartParallelRecording(channel, src, tgt, null);
         }
         else

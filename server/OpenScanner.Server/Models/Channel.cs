@@ -133,9 +133,11 @@ public class Channel
     /// <summary>
     /// Analog FM channel width: "narrow" (12.5 kHz, 2.5 kHz deviation) or "wide" (25 kHz,
     /// 5 kHz deviation). Null picks the mode's default: NFM is narrow, FM is wide. Sets the
-    /// channel filter and audio scaling; ignored by digital modes and AM.
+    /// channel filter and audio scaling. SDR P25 accepts "p25-narrow" for a 3 kHz cutoff.
     /// </summary>
     public string? Bandwidth { get; set; }
+
+    internal const string NarrowP25 = "p25-narrow";
 
     /// <summary>SDR P25 demodulation. Null keeps the original C4FM path.</summary>
     public string? P25Demodulation

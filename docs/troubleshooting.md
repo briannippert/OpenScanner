@@ -58,6 +58,8 @@ Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in 
   compare [P25 demodulation settings](guide/channels.md#p25-demodulation).
   Try fixed **Simulcast (LSM / CQPSK)** for a strong but garbled signal,
   or **C4FM** if Auto made a previously clear channel worse.
+  Try **P25 filter → Narrow** on that channel and compare several calls
+  before changing the gain or tuning of the entire SDR.
 - If the scanner shows activity without speech, open [P25 Data](guide/dashboard.md#p25-data),
   select the channel and choose **All**. Preambles and acknowledgments are
   data traffic. Repeated voice frame errors can explain gaps in speech.

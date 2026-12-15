@@ -112,7 +112,7 @@ public partial class RtlDevice
         try 
         {
             _currentDecoder = string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase)
-                && channel.P25Demodulation is "auto" or "lsm"
+                && (channel.P25Demodulation is "auto" or "lsm" || channel.Bandwidth == Channel.NarrowP25)
                 ? new IqCaptureDecoder(_logger, _decoderFactory)
                 : _decoderFactory.GetDecoder(channel.Mode);
             // The decoder runs its own capture, so it needs the same front-end settings as the
@@ -160,7 +160,7 @@ public partial class RtlDevice
 
             _currentDecoder.OnActivity += (src, tgt, tone) => HandleActivity(channel, src, tgt, tone);
             _currentDecoder.OnEncrypted += (label) => HandleEncrypted(channel, label);
-            _currentDecoder.OnMetadata += (line) => _logger.LogInformation($"Decoder: {line}");
+            _currentDecoder.OnMetadata += (line) => LogDecoderMetadata(channel.AlphaTag, line);
 
             // Start safely
             Task.Run(async () => 

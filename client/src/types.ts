@@ -41,7 +41,7 @@ export interface Channel {
      * mode's default (NFM narrow, FM wide). Sets the receive filter; ignored for digital.
      */
     p25Demodulation?: 'auto' | 'lsm' | null;
-    bandwidth?: 'narrow' | 'wide' | null;
+    bandwidth?: 'narrow' | 'wide' | 'p25-narrow' | null;
     /** Decryption keys for P25 and DMR. */
     encryptionKeys?: ChannelKey[] | null;
 }

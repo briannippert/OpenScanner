@@ -141,12 +141,16 @@ public class DatabaseTests : IDisposable
     [Fact]
     public async Task P25Demodulation_RoundTripsAndCanBeCleared()
     {
-        var channel = new Channel(155, "Test", "") { P25Demodulation = "lsm" };
+        var channel = new Channel(155, "Test", "", "P25") { P25Demodulation = "lsm", Bandwidth = "p25-narrow" };
         channel.Id = await _db.AddChannelAsync(channel);
         Assert.Equal("lsm", (await _db.GetChannelByFrequencyAsync(155))?.P25Demodulation);
+        Assert.Equal("p25-narrow", (await _db.GetChannelByFrequencyAsync(155))?.Bandwidth);
+        channel.Bandwidth = null;
         channel.P25Demodulation = null;
         await _db.UpdateChannelAsync(channel);
-        Assert.Null(Assert.Single(await _db.GetAllChannelsAsync()).P25Demodulation);
+        var saved = Assert.Single(await _db.GetAllChannelsAsync());
+        Assert.Null(saved.P25Demodulation);
+        Assert.Null(saved.Bandwidth);
     }
 
     [Fact]

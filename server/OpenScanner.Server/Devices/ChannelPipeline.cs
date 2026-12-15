@@ -153,7 +153,6 @@ public class ChannelPipeline : IDisposable
     {
         _channel = channel;
         _p25 = string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase);
-        Diagnostics = new ChannelDiagnostics(_p25);
         _decoderFactory = decoderFactory;
         _logger = logger;
         _loggerFactory = loggerFactory;
@@ -180,6 +179,8 @@ public class ChannelPipeline : IDisposable
         _channelizer = new Channelizer(
             inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz,
             string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase) ? channel.P25Demodulation : null);
+
+        Diagnostics = new ChannelDiagnostics(_p25, _channelizer.Simulcast?.Selector);
 
         // Pre-allocate audio buffers (generous size for typical IQ chunk of 65536 bytes)
         _audioBuffer = new byte[_channelizer.MaxOutputBytes(65536 * 2)];
@@ -388,7 +389,7 @@ public class ChannelPipeline : IDisposable
     /// Channel filter cutoff (one-sided, Hz) and the deviation that maps to ~80% of full scale
     /// in the discriminator output, for a mode.
     ///
-    /// P25 and DMR are 12.5 kHz channels, so 6.25 kHz of cutoff. Their output scale is NOT their
+    /// P25 and DMR default to a 6.25 kHz cutoff. Narrow P25 uses 3 kHz. Their output scale is NOT their
     /// nominal deviation (C4FM 1800 Hz, DMR 4FSK 1944 Hz): scaled that tightly, carrier
     /// frequency error plus filter overshoot drive the outer symbols into clipping and dsd-fme
     /// cannot slice them. Measured on an off-air DMR simplex capture (Nov 2026), decoding was
@@ -408,6 +409,7 @@ public class ChannelPipeline : IDisposable
     internal static (double CutoffHz, double DeviationHz) FilterProfile(string? mode, string? bandwidth = null) =>
         mode?.ToUpperInvariant() switch
         {
+            "P25" when bandwidth == Channel.NarrowP25 => (3000, DigitalScaleReferenceHz),
             "P25" or "DMR" => (6250, DigitalScaleReferenceHz),
             "NFM" or "FM" => IsWideband(mode, bandwidth) ? (9000, 2 * 5000) : (6500, 2 * 2500),
             "AM" => (5000, 5000),

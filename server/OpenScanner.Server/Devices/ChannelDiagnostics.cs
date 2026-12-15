@@ -1,9 +1,10 @@
 using OpenScanner.Server.Models;
+using OpenScanner.Server.DSP;
 
 namespace OpenScanner.Server.Devices;
 
 /// <summary>FastScan measurements for one channel, reset when its pipeline is rebuilt.</summary>
-internal sealed class ChannelDiagnostics(bool p25)
+internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = null)
 {
     private readonly Queue<double> _offsets = new();
     private readonly Queue<bool> _links = new();
@@ -33,6 +34,7 @@ internal sealed class ChannelDiagnostics(bool p25)
         {
             _pendingLdu2 = false;
             bool error = line.Contains("LDU2 FEC ERR");
+            selector?.Report(!error);
             _ldu2.Enqueue(error);
             if (error) _ldu2Errors++;
             if (_ldu2.Count > 100 && _ldu2.Dequeue()) _ldu2Errors--;
@@ -42,6 +44,7 @@ internal sealed class ChannelDiagnostics(bool p25)
         bool failed = line.Contains("LCW FEC ERR");
         if (!failed && !line.Contains("Group Voice Channel User") && !line.Contains("Unit to Unit Voice Channel User")) return;
         _pending = false;
+        selector?.Report(!failed);
         _links.Enqueue(failed);
         if (failed) _errors++;
         if (_links.Count > 100 && _links.Dequeue()) _errors--;

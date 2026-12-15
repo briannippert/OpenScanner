@@ -1,6 +1,12 @@
 using System.Diagnostics;
 using OpenScanner.Server.DSP;
 
+if (args.FirstOrDefault() == "--fastscan")
+{
+    FastScanProfile.Run(args);
+    return;
+}
+
 // Channelizer throughput benchmark.
 //
 // Feeds N channelizers the same wideband u8 IQ stream in the 64 KiB chunks the
