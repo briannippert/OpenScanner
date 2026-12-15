@@ -48,8 +48,8 @@ builder.Services.AddSingleton<ToneDetector>();
 builder.Services.AddSingleton<Mdc1200Decoder>();
 
 builder.Services.AddTransient<OpenScanner.Server.Decoders.P25>();
-builder.Services.AddSingleton<P25DataStore>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<P25DataStore>());
+builder.Services.AddSingleton<RadioDataStore>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RadioDataStore>());
 builder.Services.AddTransient<OpenScanner.Server.Decoders.DMR>();
 builder.Services.AddTransient<OpenScanner.Server.Decoders.NFM>();
 builder.Services.AddTransient<OpenScanner.Server.Decoders.AM>();

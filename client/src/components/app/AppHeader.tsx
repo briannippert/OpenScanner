@@ -1,4 +1,3 @@
-import DnsIcon from '@mui/icons-material/Dns';
 import React, { memo, useEffect, useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Box, IconButton, Slider, Tooltip, Menu, MenuItem, ListItemIcon, ListItemText, ButtonBase,
@@ -52,7 +51,6 @@ interface Props {
   onToggleFullscreen: () => void;
   onOpenFireTones: () => void;
   onOpenSettings: () => void;
-  onOpenData?: () => void;
   onOpenStats: () => void;
   onOpenAliases: () => void;
   updateAvailable?: boolean;
@@ -81,7 +79,7 @@ const Clock = () => {
 const AppHeader: React.FC<Props> = ({
   view, onOpenLiveOps,
   isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
-  isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenData, onOpenStats,
+  isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
@@ -107,7 +105,6 @@ const AppHeader: React.FC<Props> = ({
     ...(view !== 'live' ? [{ label: 'Live Ops', icon: <DashboardIcon />, onClick: onOpenLiveOps }] : []),
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon />, onClick: onOpenMap }] : []),
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
-    ...(onOpenData ? [{ label: 'P25 Data', icon: <DnsIcon />, onClick: onOpenData }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },
     { label: 'Radio Aliases', icon: <BadgeIcon />, onClick: onOpenAliases },

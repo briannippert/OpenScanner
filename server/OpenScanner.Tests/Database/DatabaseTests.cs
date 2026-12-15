@@ -1,4 +1,5 @@
 using OpenScanner.Server;
+using OpenScanner.Server.Decoders;
 using OpenScanner.Server.Models;
 using OpenScanner.Server.Services;
 using OpenScanner.Server.Interfaces;
@@ -32,18 +33,60 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task DmrPacketReachesMapWithoutTriggeringVoice()
+    {
+        using var store = new RadioDataStore(_db, Mock.Of<ILogger<RadioDataStore>>());
+        var decoder = new DMR(Mock.Of<ILogger<DMR>>(), store);
+        decoder.SetChannel(new Channel { Mode = "DMR", Frequency = 451, AlphaTag = "Dispatch", DmrColorCode = 3 });
+        var voice = false;
+        decoder.OnActivity += (_, _, _) => voice = true;
+        decoder.ParseLine("12:34:56 Sync: +DMR slot1 [slot2] | Color Code=03 | R12U");
+        decoder.ParseLine(" SRC(24): 00000123; IP: 010.000.000.123;");
+        decoder.ParseLine(" DST(24): 00000456; IP: 010.000.001.200;");
+        decoder.ParseLine(" UDP Protocol; Datagram Len: 42; UDP Checksum: 1234; LRRP;");
+        decoder.ParseLine(" Lat: 40.12345 Lon: -71.54321 (40.12345, -71.54321)");
+        Assert.False(voice);
+        await store.StartAsync(default);
+        try
+        {
+            var api = new OpenScanner.Server.Controllers.RadioDataController(_db);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (true)
+            {
+                var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await api.GetDmr(true));
+                var rows = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
+                if (rows.GetArrayLength() > 0)
+                {
+                    Assert.Equal(123, rows[0].GetProperty("unitId").GetInt32());
+                    Assert.Equal(2, rows[0].GetProperty("slot").GetInt32());
+                    Assert.Equal(-71.54321, rows[0].GetProperty("lon").GetDouble());
+                    break;
+                }
+                await Task.Delay(25, timeout.Token);
+            }
+        }
+        finally { await store.StopAsync(default); }
+    }
+
+    [Fact]
     public async Task P25ReportsAreSeparateFromAudioAndCanBeFilteredByLocation()
     {
-        var store = new P25DataStore(_db, Mock.Of<ILogger<P25DataStore>>());
-        var report = new P25Report("2026-02-01T10:00:00Z", 155, "Test", "827", "GPS", "Last fix", 42, "SRC", 40, -70);
+        var store = new RadioDataStore(_db, Mock.Of<ILogger<RadioDataStore>>());
+        var report = new RadioReport("2026-02-01T10:00:00Z", 155, "Test", "827", "GPS", "Last fix", 42, "SRC", 40, -70);
         store.Save(report);
+        store.Save(report with { Protocol = "DMR", ColorCode = 3, Slot = 2, Nac = "", Detail = "LRRP" });
         store.Save(report with { Kind = "Error", Lat = null, Lon = null });
-        var api = new OpenScanner.Server.Controllers.P25DataController(_db);
+        var api = new OpenScanner.Server.Controllers.RadioDataController(_db);
         var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await api.Get(true));
         var rows = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
         Assert.Equal(1, rows.GetArrayLength());
         Assert.Equal(42, rows[0].GetProperty("unitId").GetInt32());
         Assert.Equal("Test", rows[0].GetProperty("alphaTag").GetString());
+        var dmr = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await api.GetDmr(true));
+        var fixes = System.Text.Json.JsonSerializer.SerializeToElement(dmr.Value);
+        Assert.Equal(1, fixes.GetArrayLength());
+        Assert.Equal(3, fixes[0].GetProperty("colorCode").GetInt32());
+        Assert.Equal(2, fixes[0].GetProperty("slot").GetInt32());
         Assert.Empty(await _db.GetRadioEventsAsync());
         Assert.Empty(await _db.GetHistoryAsync(10));
     }

@@ -1,4 +1,4 @@
-import { latestPositions, useP25Data } from '../hooks/useP25Data';
+import { latestPositions, useRadioData } from '../hooks/useRadioData';
 import type { NameFor } from '../lib/aliasLabels';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -133,7 +133,8 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
   const [loadError, setLoadError] = useState(false);
   const [fitKey, setFitKey] = useState(0);
   const [showRadios, setShowRadios] = useState(false);
-  const radioData = useP25Data(showRadios, true);
+  const p25 = useRadioData('P25', showRadios, true);
+  const dmr = useRadioData('DMR', showRadios, true);
   const [layers, setLayers] = useState<LayerMode>('markers');
   const [service, setService] = useState<ServiceFilter>('all');
   // Call types hidden by the filter. Empty = everything shown.
@@ -173,9 +174,9 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
   // Recomputed only when the range or the applied custom bounds change, so "24h" means
   // the 24 hours before it was picked.
   const query = useMemo(() => queryFor(range, custom), [range, custom]);
-  const positions = useMemo(() => showRadios ? latestPositions(radioData.rows.filter(r =>
+  const positions = useMemo(() => showRadios ? latestPositions([...p25.rows, ...dmr.rows].filter(r =>
     Date.parse(r.received) >= Date.parse(query.since) && (!query.until || Date.parse(r.received) <= Date.parse(query.until)))) : [],
-  [query, showRadios, radioData.rows]);
+  [query, showRadios, p25.rows, dmr.rows]);
   // A custom range that ends in the past takes no live calls.
   const untilRef = useRef<number | null>(null);
   useEffect(() => { untilRef.current = query.until ? Date.parse(query.until) : null; }, [query]);
@@ -545,7 +546,7 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
 
         <Stack direction="row" alignItems="center" component="label">
           <Switch size="small" checked={showRadios} onChange={e => setShowRadios(e.target.checked)} />
-          <Typography variant="caption" noWrap>Radio positions{showRadios && (radioData.error ? ' · offline' : ' · ' + positions.length)}</Typography>
+          <Typography variant="caption" noWrap>Radio positions{showRadios && (' · ' + positions.length + (p25.error ? ' · P25 offline' : '') + (dmr.error ? ' · DMR offline' : ''))}</Typography>
         </Stack>
         <Tooltip title="Select the newest call as it arrives">
           <Stack direction="row" alignItems="center" component="label" sx={{ cursor: 'pointer' }}>

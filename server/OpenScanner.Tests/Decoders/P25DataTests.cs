@@ -8,7 +8,7 @@ namespace OpenScanner.Tests;
 
 public class P25DataTests
 {
-    private readonly List<P25Report> _rows = [];
+    private readonly List<RadioReport> _rows = [];
     private readonly FakeTimeProvider _time = new();
     private readonly P25DataParser _parser;
     private const string Sync = "12:00:00 Sync: +P25p1 NAC/CC: 827; ";

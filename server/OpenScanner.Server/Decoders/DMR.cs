@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using OpenScanner.Server.Models;
+using OpenScanner.Server.Services;
 
 namespace OpenScanner.Server.Decoders;
 
@@ -35,8 +36,12 @@ public class DMR : DSDBase
     private static readonly Regex AnsiRegex =
         new(@"\x1B\[[0-9;]*[A-Za-z]", RegexOptions.Compiled);
 
-    public DMR(ILogger<DMR> logger) : base(logger)
+    private readonly RadioDataStore? _data;
+    private DmrDataParser? _parser;
+
+    public DMR(ILogger<DMR> logger, RadioDataStore? data = null) : base(logger)
     {
+        _data = data;
     }
 
     public override string GetCommandLine(Channel channel)
@@ -84,6 +89,7 @@ public class DMR : DSDBase
     internal override void Bind(Channel channel)
     {
         base.Bind(channel);
+        if (_data != null) _parser = new DmrDataParser(channel, _data.Enqueue, Time);
         for (int i = 0; i < _slotEncryption.Length; i++)
             _slotEncryption[i] = new EncryptionTracker(Time) { Keys = channel.EncryptionKeys ?? [] };
         Array.Clear(_slotVoice);
@@ -134,6 +140,8 @@ public class DMR : DSDBase
         var ccMatch = ColorCodeRegex.Match(line);
         if (ccMatch.Success && int.TryParse(ccMatch.Groups[1].Value, out var cc))
             _slotColorCode[slot] = cc;
+
+        _parser?.Parse(line, slot, ccMatch.Success ? _slotColorCode[slot] : null);
 
         // An idle slot has no call, so forget its talkgroup — otherwise a late-entry voice
         // burst of the next call would inherit the previous call's talkgroup.

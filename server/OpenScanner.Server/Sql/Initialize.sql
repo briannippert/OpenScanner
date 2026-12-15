@@ -119,7 +119,11 @@ CREATE TABLE IF NOT EXISTS incident_summaries (
     updatedAt TEXT NOT NULL
 );
 
+-- Retain the original table name so upgrades keep existing P25 reports.
 CREATE TABLE IF NOT EXISTS p25_data (
+    protocol TEXT NOT NULL DEFAULT 'P25',
+    colorCode INTEGER,
+    slot INTEGER,
     id INTEGER PRIMARY KEY,
     received TEXT NOT NULL,
     frequency REAL NOT NULL,

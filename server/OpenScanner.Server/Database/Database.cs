@@ -119,6 +119,17 @@ public partial class Database : IDatabase
             );
         ");
 
+        // Preserve existing P25 history when adding DMR reports to the shared event log.
+        if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('p25_data') WHERE name='protocol'") == 0)
+        {
+            using var migration = conn.BeginTransaction();
+            conn.Execute("""
+                ALTER TABLE p25_data ADD COLUMN protocol TEXT NOT NULL DEFAULT 'P25';
+                ALTER TABLE p25_data ADD COLUMN colorCode INTEGER;
+                ALTER TABLE p25_data ADD COLUMN slot INTEGER;
+                """, transaction: migration);
+            migration.Commit();
+        }
         if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('fire_tones') WHERE name='channelFrequency'") == 0)
             conn.Execute("ALTER TABLE fire_tones ADD COLUMN channelFrequency REAL");
         if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('channels') WHERE name='ctcssHz'") == 0)

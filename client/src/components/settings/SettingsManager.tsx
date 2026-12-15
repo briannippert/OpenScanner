@@ -77,6 +77,7 @@ interface Props {
     /** Live scanner state, for the measured frequency offset shown beside the PPM setting. */
     scannerState?: ScannerState;
     /** Open RF Spectrum Debug. Settings closes itself first; this just opens the tool. */
+    onOpenData?: (protocol: 'P25' | 'DMR') => void;
     onOpenRfDebug?: () => void;
     /** False when the only receiver is a radio, which has no tuner settings here. */
     hasSdr?: boolean;
@@ -170,7 +171,7 @@ const UptimeRow: React.FC<{ bootedAt: number }> = ({ bootedAt }) => {
 };
 
 const SettingsManager: React.FC<Props> = ({
-    open, onClose, onRecordingsDeleted, scannerState, onOpenRfDebug, hasSdr = true,
+    open, onClose, onRecordingsDeleted, scannerState, onOpenData, onOpenRfDebug, hasSdr = true,
     section: sectionProp, onSectionChange, updateAvailable,
     updateLog = NO_LOG, updateState = 'idle', onSeedUpdate = noSeed, onDownloadSupport,
 }) => {
@@ -945,6 +946,21 @@ const SettingsManager: React.FC<Props> = ({
             case 'diagnostics':
                 return (
                     <>
+                        {onOpenData && (
+                            <Section>
+                                {(['P25', 'DMR'] as const).map(protocol => (
+                                    <Row key={protocol} label={protocol + ' Data'}
+                                        description={protocol === 'P25'
+                                            ? 'Packet reports, text, decoder errors and GPS fixes.'
+                                            : 'Packet headers, responses and reported GPS positions.'}
+                                        control={
+                                            <Button size="small" variant="outlined" aria-label={'Open ' + protocol + ' Data'}
+                                                onClick={openTool(() => onOpenData(protocol))}>Open</Button>
+                                        }
+                                    />
+                                ))}
+                            </Section>
+                        )}
                         {onOpenRfDebug && (
                             <Section>
                                 <Row

@@ -72,16 +72,19 @@ If your system is set to reduce motion, the pop and ripple are skipped and cards
 
 ## Radio positions
 
-Turn on **Radio positions** to overlay P25 GPS reports on the Call Map. The
+Turn on **Radio positions** to overlay P25 and DMR GPS reports on the Call Map. The
 layer uses the selected reception time range and up to the newest 500 GPS
-reports. The service and incident filters apply to calls. To filter radio
-reports by channel, use [P25 Data](dashboard.md#p25-data).
+reports per protocol. The service and incident filters apply to calls. To filter radio
+reports by channel, open [P25 Data](dashboard.md#p25-data) or [DMR Data](dashboard.md#dmr-data) in **Settings → Diagnostics**.
 
-A cyan dot means the transmitting radio marked the fix as current. Amber means
+Purple dots show DMR reports. The fix age is unknown. Each radio ID has
+one marker per frequency and color code.
+
+A cyan dot means the P25 radio marked the fix as current. Amber means
 **Last fix**, which may be much older. Click a dot for coordinates and the
 time the scanner received the report. Both types are historical observations
 and do not guarantee the radio is still there. The map keeps the newest
-report per channel, NAC and radio ID. If the decoder cannot associate a
+P25 report per channel, NAC and radio ID. If the decoder cannot associate a
 recent source ID within the call, the marker is labeled **Unidentified**.
 Unidentified reports at the same coordinates on the same channel and NAC
 share a dot.
