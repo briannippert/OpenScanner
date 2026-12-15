@@ -15,7 +15,6 @@ describe('SDR channel transfers', () => {
     window.addEventListener(groupsChanged, refresh);
     try {
       render(<ChannelTransfer />);
-      fireEvent.click(screen.getByText('Import / export'));
       const file = { name: 'channels.csv', text: async () => 'frequency,alphaTag,mode,highPriority\n155,Fire,FM,true' };
       fireEvent.change(screen.getByLabelText('Choose file'), { target: { files: [file] } });
       fireEvent.click(await screen.findByRole('button', { name: 'Import channels' }));
@@ -37,7 +36,6 @@ describe('transfer safeguards', () => {
     vi.stubGlobal('fetch', fetch);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<ChannelTransfer />);
-    fireEvent.click(screen.getByText('Import / export'));
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'How to import' }));
     fireEvent.click(screen.getByRole('option', { name: 'Replace SDR channels' }));
     const file = { name: 'channels.json', text: vi.fn() };
@@ -59,7 +57,6 @@ describe('transfer safeguards', () => {
     vi.stubGlobal('URL', DownloadURL);
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(<ChannelTransfer />);
-    fireEvent.click(screen.getByText('Import / export'));
     if (includeKeys) {
       fireEvent.click(screen.getByLabelText('Include encryption keys'));
       expect(screen.getByText(/will contain secret keys/)).toBeVisible();

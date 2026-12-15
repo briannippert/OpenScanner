@@ -43,8 +43,7 @@ test.describe('desktop', () => {
     await load(page);
     await page.getByRole('button', { name: 'Manage channels' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Group name').first()).toBeVisible();
-    await dialog.getByText('Import / export').click();
+    await expect(dialog.getByRole('searchbox')).toBeVisible();
     await page.mouse.move(0, 0);
     await settle(page);
     await dialog.screenshot({ path: `${ASSETS}/manage-channels.png` });

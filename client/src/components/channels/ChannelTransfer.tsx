@@ -1,8 +1,5 @@
 import { useState } from 'react';
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -12,7 +9,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 
@@ -88,31 +84,7 @@ export default function ChannelTransfer() {
   };
   const panel = { border: 1, borderColor: 'divider', borderRadius: 1, p: 2, minWidth: 0 };
   return (
-    <Accordion
-      disableGutters
-      elevation={0}
-      sx={{
-        mb: 2,
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: '8px !important',
-        bgcolor: 'background.default',
-        '&:before': { display: 'none' },
-      }}
-    >
-      <AccordionSummary
-        expandIcon={<ExpandMoreIcon />}
-        aria-controls="channel-transfer-content"
-        id="channel-transfer-header"
-      >
-        <Box>
-          <Typography variant="subtitle2">Import / export</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Transfer SDR channels using CSV or JSON
-          </Typography>
-        </Box>
-      </AccordionSummary>
-      <AccordionDetails id="channel-transfer-content" sx={{ pt: 0 }}>
+    <Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
           <Box sx={panel}>
             <Typography variant="subtitle2" gutterBottom>
@@ -205,7 +177,6 @@ export default function ChannelTransfer() {
             {message}
           </Alert>
         )}
-      </AccordionDetails>
-    </Accordion>
+    </Box>
   );
 }

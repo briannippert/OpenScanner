@@ -2,6 +2,10 @@
 
 A channel is one frequency for the scanner to listen on. Open **Manage Channels** from the edit button in the channel panel on the dashboard, or from the [command palette](dashboard.md#command-palette).
 
+Search by name, frequency, city, mode, tag or group. Combine terms such as `fire NFM`, narrow the results by group or status, and sort by frequency, name or group. **Avoided** includes channels skipped because their group is avoided.
+
+![Manage Channels with search, filters and receiver assignments](../assets/manage-channels.png){ .screenshot }
+
 ## Channel fields
 
 | Field | Description |
@@ -27,13 +31,11 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 
 ## Scan groups
 
-1. In **Manage Channels**, enter a **New group** name, such as *County Fire*, and select **Add group**.
+1. In **Manage Channels**, open **Groups**, enter a **New group** name, such as *County Fire*, and select **Add group**.
 2. Edit each channel you want to include, select the **Scan group** and save.
 3. Turn on **Avoid group** to skip all its members. Turn it off to resume scanning members that aren't individually avoided.
 
 You can also toggle avoidance from the group heading in the [Ops channel list](dashboard.md#ops-layout). Changing group avoidance updates SDR assignments. To rename a group, edit **Group name** and click outside the field. Deleting a group leaves its channels **Ungrouped**.
-
-![Manage Channels showing two scan groups and the expanded import and export controls](../assets/manage-channels.png){ .screenshot }
 
 ## SDR
 
@@ -168,7 +170,7 @@ Deleting a channel removes it from the scan. If you only want to stop hearing it
 
 ## Importing and exporting SDR channels
 
-Under **Manage Channels**, export the saved SDR channel list as JSON or CSV, or choose a previously exported file to import. CSV uses a header row with the same field names as the JSON channel objects; frequencies are in MHz. The `encryptionKeys` CSV column, when present, contains a JSON array. Export a CSV first to get the full set of supported column names.
+Under **Manage Channels**, open **Import / export** (**Transfer** on phones) to export the saved SDR channel list as JSON or CSV, or choose a previously exported file to import. CSV uses a header row with the same field names as the JSON channel objects; frequencies are in MHz. The `encryptionKeys` CSV column, when present, contains a JSON array. Export a CSV first to get the full set of supported column names.
 
 Both formats preserve channel priority and group membership. CSV uses `groupName`, `groupAvoid` and `highPriority`, with `true` or `false` for the switches. Choose JSON to carry over empty groups too. Import matches group names without regard to case. Existing groups keep their current avoidance setting, even when replacing channels.
 
