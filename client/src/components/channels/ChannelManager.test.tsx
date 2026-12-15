@@ -117,6 +117,7 @@ describe('ChannelManager with a radio and an SDR', () => {
   it('adds channels to the SDR, unless told otherwise', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Add Channel' }));
+    expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('Auto (default)');
     expect(screen.getByRole('combobox', { name: 'Listen with' })).toHaveTextContent('RTL-SDR');
   });
 
@@ -134,6 +135,7 @@ it('saves the simulcast demodulator on an SDR P25 channel', async () => {
   const channel = { ...channels[0], mode: 'P25' };
   render(<ChannelManager open onClose={() => {}} channels={[channel]} onSave={onSave} onDelete={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Fire' }));
+  expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('C4FM');
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 demodulation' }));
   fireEvent.click(screen.getByRole('option', { name: /Simulcast/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

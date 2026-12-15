@@ -136,6 +136,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
             type: 'RM',
             tone: '',
             mode: 'P25',
+            p25Demodulation: 'auto',
             tag: '',
             avoid: false,
             ...(bothReceivers ? { receiver: 'SDR' } : {}),

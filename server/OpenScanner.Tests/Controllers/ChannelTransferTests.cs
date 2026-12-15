@@ -24,6 +24,25 @@ public class ChannelTransferTests : IDisposable
     }
     private static Channel Ch(double frequency, string name, string receiver = "SDR") => new(frequency, name, "") { Receiver = receiver };
     [Fact]
+    public async Task ImportDefaultsOnlyUnspecifiedP25Demodulation()
+    {
+        var channels = System.Text.Json.JsonSerializer.Deserialize<List<Channel>>("""
+            [
+                {"Frequency":155,"AlphaTag":"Default","Mode":"P25"},
+                {"Frequency":156,"AlphaTag":"Fixed","Mode":"P25","P25Demodulation":null},
+                {"Frequency":157,"AlphaTag":"Simulcast","Mode":"P25","P25Demodulation":"lsm"},
+                {"Frequency":158,"AlphaTag":"Analog","Mode":"FM"}
+            ]
+            """)!;
+        Assert.IsType<OkObjectResult>(await api.Import(new(1, "merge", channels)));
+        var modes = (await db.GetAllChannelsAsync()).ToDictionary(c => c.AlphaTag, c => c.P25Demodulation);
+        Assert.Equal("auto", modes["Default"]);
+        Assert.Null(modes["Fixed"]);
+        Assert.Equal("lsm", modes["Simulcast"]);
+        Assert.Null(modes["Analog"]);
+    }
+
+    [Fact]
     public async Task ReplacePreservesRadioAndConflictLeavesEverythingUnchanged()
     {
         await db.AddChannelAsync(Ch(155, "Radio", "DM1701"));

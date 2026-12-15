@@ -27,7 +27,9 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
         // Entries for another mode stay in the form while modes are being tried out, but aren't saved.
         const keys = keysForMode(editing.encryptionKeys, editing.mode);
         if (keyListError(keys)) return;
-        onSave({ ...editing, encryptionKeys: keys });
+        const saved = { ...editing, encryptionKeys: keys };
+        if (!channel.id && (editing.mode !== 'P25' || onRadio)) delete saved.p25Demodulation;
+        onSave(saved);
         onClose();
     };
 
@@ -122,8 +124,8 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                         onChange={e => setEditing({ ...editing, p25Demodulation:
                             e.target.value === 'c4fm' ? null : e.target.value as 'auto' | 'lsm' })}
                         helperText="Try simulcast for broken audio on a strong signal. Auto and simulcast are experimental.">
-                        <MenuItem value="c4fm">C4FM (default)</MenuItem>
-                        <MenuItem value="auto">Auto</MenuItem>
+                        <MenuItem value="c4fm">C4FM</MenuItem>
+                        <MenuItem value="auto">Auto (default)</MenuItem>
                         <MenuItem value="lsm">Simulcast (LSM / CQPSK)</MenuItem>
                     </TextField>
                 )}

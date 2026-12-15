@@ -134,7 +134,20 @@ public class Channel
     public string? Bandwidth { get; set; }
 
     /// <summary>SDR P25 demodulation. Null keeps the original C4FM path.</summary>
-    public string? P25Demodulation { get; set; }
+    public string? P25Demodulation
+    {
+        get;
+        set { field = value; _demodulationSpecified = true; }
+    }
+
+    private bool _demodulationSpecified;
+
+    // Only apply at creation. Explicit null is the existing API value for fixed C4FM.
+    internal void ApplyNewChannelDefaults()
+    {
+        if (!_demodulationSpecified && !IsOnRadio && string.Equals(Mode, "P25", StringComparison.OrdinalIgnoreCase))
+            P25Demodulation = "auto";
+    }
 
     /// <summary>
     /// Keys for decrypting this channel's voice, for P25 and DMR. In an update, leaving this

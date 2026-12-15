@@ -55,7 +55,11 @@ See [Multiple SDRs](multiple-sdrs.md).
 For SDR channels, edit the channel and choose **P25 demodulation**. Save the
 channel and compare several calls on the same frequency.
 
-- **C4FM** keeps the original FM discriminator. This is the default.
+New SDR P25 channels default to **Auto**, including imports without a
+demodulation setting. Existing channels keep their saved settings.
+Use `c4fm` in the CSV `p25Demodulation` column to force C4FM.
+
+- **C4FM** keeps the original FM discriminator.
 - **Simulcast (LSM / CQPSK)** uses the phase of the IQ samples to recover
   Phase 1 symbols. Try it if a strong signal breaks up where transmitters overlap.
 - **Auto** checks the signal envelope and phase every 10 ms and chooses between

@@ -62,6 +62,7 @@ public class ScannerController : ControllerBase
                 ? Failed(error)
                 : CreatedAtAction(nameof(GetAllChannels), new { id = channel.Id }, channel);
 
+        channel.ApplyNewChannelDefaults();
         var id = await _db.AddChannelAsync(channel);
         channel.Id = id;
         _radio.ReloadChannels();
