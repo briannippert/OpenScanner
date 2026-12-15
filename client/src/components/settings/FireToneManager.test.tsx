@@ -25,3 +25,17 @@ it('reviews a discovered page without saving until it is named and confirmed', a
         vi.unstubAllGlobals();
     }
 });
+
+it('keeps saved tones usable when discovery returns a list instead of its status', async () => {
+    const tones = [{ id: 1, name: 'Engine 1', frequencyA: 600, frequencyB: 800 }];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => tones }));
+    try {
+        render(<ThemeProvider theme={theme}><FireToneManager open onClose={vi.fn()} channels={[]}
+            tones={tones} onSave={vi.fn()} onDelete={vi.fn()} /></ThemeProvider>);
+        await screen.findByText('Could not sync discovery settings.');
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Engine 1' }));
+        expect(screen.getByDisplayValue('Engine 1')).toBeVisible();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});

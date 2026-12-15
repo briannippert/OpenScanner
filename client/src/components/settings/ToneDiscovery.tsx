@@ -18,6 +18,11 @@ interface Props {
 }
 const endpoint = '/api/firetones/discovery';
 
+async function loadDiscovery(init?: RequestInit) {
+    const result = await apiJson<DiscoveryState>(endpoint, init);
+    return typeof result?.enabled === 'boolean' && Array.isArray(result.candidates) ? result : null;
+}
+
 export default function ToneDiscovery({ tones, channelLabel, onReview }: Props) {
     const [state, setState] = useState<DiscoveryState | null>(null);
     const [busy, setBusy] = useState(false);
@@ -26,7 +31,7 @@ export default function ToneDiscovery({ tones, channelLabel, onReview }: Props) 
         if (busy) return;
         let active = true;
         async function load() {
-            const result = await apiJson<DiscoveryState>(endpoint);
+            const result = await loadDiscovery();
             if (!active) return;
             if (result) setState(result);
             setError(!result);
@@ -38,7 +43,7 @@ export default function ToneDiscovery({ tones, channelLabel, onReview }: Props) 
 
     async function toggle(enabled: boolean) {
         setBusy(true);
-        const result = await apiJson<DiscoveryState>(endpoint, {
+        const result = await loadDiscovery({
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(enabled),
         });
         if (result) setState(result);
