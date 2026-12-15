@@ -140,3 +140,22 @@ mkdocs serve
 ```
 
 Then open `http://127.0.0.1:8000`. Pages live in `docs/`, navigation in `mkdocs.yml`, and the theme colors in `docs/stylesheets/openscanner.css`. Changes merged to `main` are published automatically.
+
+## Profile FastScan
+
+Run the offline benchmark from the repository root. It needs no radio and never contacts a scanner.
+
+```bash
+dotnet build server/OpenScanner.Bench -c Release -p:SkipFrontendBuild=true
+DOTNET_TieredCompilation=0 dotnet server/OpenScanner.Bench/bin/Release/net10.0/OpenScanner.Bench.dll --fastscan 10
+```
+
+The number after `--fastscan` is the duration of synthetic IQ in seconds. The first table gives the time to channelize and demodulate one second of IQ per channel, plus the cost of filtering analog audio. LSM uses the P25 simulcast demodulator. Append `--dsp-only` when collecting a sampling profile of these paths.
+
+The second table compares scheduling policies with 20, 4 and 4 simultaneous channels at 2.40, 1.44 and 0.96 MSPS. It models both fragmented 8 KiB reads and full 64 KiB reads. The original policy runs a parallel loop per read. FastScan now groups short reads until it has at least 10 ms of IQ, processes small banks on the reader, and allows one worker per ten channels rounded up, capped by the logical CPU count. Dispatch stays sequential within each bank.
+
+Compare CPU milliseconds, managed allocations and completed thread pool work items per second of IQ. A value above 1× real time indicates headroom for this DSP workload. The benchmark excludes USB, external decoders, squelch, recording and the UI. Run it on an idle machine for repeatable results.
+
+### Decoder logs
+
+To inspect raw sync, idle and call metadata, set the log level for `OpenScanner.Server.Devices.RtlDevice` to `Debug` in the server logging configuration. Use `Information` for routine operation. Decoder parsing and channel quality metrics run at either level.

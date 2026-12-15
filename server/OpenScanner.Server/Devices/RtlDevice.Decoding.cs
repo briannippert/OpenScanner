@@ -160,7 +160,7 @@ public partial class RtlDevice
 
             _currentDecoder.OnActivity += (src, tgt, tone) => HandleActivity(channel, src, tgt, tone);
             _currentDecoder.OnEncrypted += (label) => HandleEncrypted(channel, label);
-            _currentDecoder.OnMetadata += (line) => _logger.LogInformation($"Decoder: {line}");
+            _currentDecoder.OnMetadata += (line) => LogDecoderMetadata(channel.AlphaTag, line);
 
             // Start safely
             Task.Run(async () => 
