@@ -40,10 +40,10 @@ public class P25 : DSDBase
     private EncryptionTracker? _encryption;
     private EncryptionTracker Encryption => _encryption ??= new EncryptionTracker(Time);
 
-    private readonly P25DataStore? _data;
+    private readonly RadioDataStore? _data;
     private P25DataParser? _parser;
 
-    public P25(ILogger<P25> logger, P25DataStore? data = null) : base(logger)
+    public P25(ILogger<P25> logger, RadioDataStore? data = null) : base(logger)
     {
         _data = data;
     }

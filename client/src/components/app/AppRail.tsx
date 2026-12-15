@@ -1,4 +1,3 @@
-import DnsIcon from '@mui/icons-material/Dns';
 import React, { memo, useState } from 'react';
 import { Box, ButtonBase, Divider, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -31,7 +30,6 @@ interface Props {
   onToggleFullscreen: () => void;
   onOpenFireTones: () => void;
   onOpenSettings: () => void;
-  onOpenData?: () => void;
   onOpenStats: () => void;
   onOpenAliases: () => void;
   onOpenMap?: () => void;
@@ -53,7 +51,7 @@ interface RailAction {
  * Desktop navigation rail with an optional labeled view.
  */
 const AppRail: React.FC<Props> = ({
-  view, onOpenLiveOps, isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenData, onOpenStats,
+  view, onOpenLiveOps, isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, onOpenMap, onOpenReport, updateAvailable = false,
 }) => {
   const [expanded, setExpanded] = useState(initialExpanded);
@@ -66,7 +64,6 @@ const AppRail: React.FC<Props> = ({
   const topActions: RailAction[] = [
     { label: 'Live Ops', icon: <DashboardIcon fontSize="small" />, onClick: onOpenLiveOps, active: view === 'live' },
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon fontSize="small" />, onClick: onOpenMap, active: view === 'map' }] : []),
-    ...(onOpenData ? [{ label: 'P25 Data', icon: <DnsIcon fontSize="small" />, onClick: onOpenData, active: view === 'p25-data' }] : []),
     { label: 'Statistics', icon: <InsightsIcon fontSize="small" />, onClick: onOpenStats, active: view === 'stats' },
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', visibleLabel: 'Daily Report', icon: <SummarizeIcon fontSize="small" />, onClick: onOpenReport, active: view === 'report' }] : []),
     {

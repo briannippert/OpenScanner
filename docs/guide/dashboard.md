@@ -38,7 +38,7 @@ can accompany missing audio.
 
 ## P25 Data
 
-Open **P25 Data** from the navigation rail or phone menu. Choose a channel
+Open **Settings → Diagnostics → P25 Data**. Choose a channel
 to see its reports, map and counts. **Reports** hides preambles, responses
 and errors. **All** is the default and includes packet CRC failures and failed P25 voice link-control and synchronization checks. The counts cover the
 latest 500 events across channels before applying the channel filter. The
@@ -51,7 +51,23 @@ identifies a packet destination. **From** identifies a source. Aliases are
 resolved on the same channel. A packet header can be readable even if the
 message isn't. Idle terminators don't create events or trigger recordings.
 
-The server keeps the latest 5,000 reports in the local database, separate
+## DMR Data
+
+Open **Settings → Diagnostics → DMR Data** to review the latest 500 DMR
+events. Each row shows the channel, color code and time slot. Use the event
+filter to find packet headers, responses, registration traffic, decoded TMS
+text, packet CRC errors or GPS reports. Receiving a header alone does not
+mean the full packet arrived.
+
+On SDR channels, OpenScanner reads DSD-FME output for LRRP and NMEA/LOCN
+reports with a source ID and valid coordinates. The map shows the newest
+report for each radio on each frequency and color code. A configured
+talkgroup filter requires a matching packet destination. Some private data
+packets have a different destination from the voice talkgroup.
+
+## Stored radio reports
+
+The server keeps the latest 5,000 P25 and DMR reports combined in the local database, separate
 from audio and transcripts. Collection starts after upgrading. Previous
 decoder logs aren't imported. Anyone with access to the scanner API can
 read stored reports, including locations and text. Restrict access accordingly.

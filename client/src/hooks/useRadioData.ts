@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import { apiJson } from '../components/common/apiBase';
 import type { NameFor } from '../lib/aliasLabels';
 
+export type Protocol = 'P25' | 'DMR';
+
 export interface Report {
+  protocol: Protocol;
+  colorCode: number | null;
+  slot: number | null;
   id: number;
   received: string;
   frequency: number;
@@ -26,14 +31,14 @@ export function latestPositions(rows: Report[]) {
   const seen = new Set<string>();
   return rows.filter(r => {
     if (r.kind !== 'GPS' || r.lat == null || r.lon == null) return false;
-    const key = `${r.frequency}/${r.nac}/${r.unitId ?? [r.lat, r.lon].join(',')}`;
+    const key = `${r.protocol}/${r.frequency}/${r.protocol === 'DMR' ? r.colorCode : r.nac}/${r.unitId ?? [r.lat, r.lon].join(',')}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 }
 
-export function useP25Data(enabled = true, gpsOnly = false) {
+export function useRadioData(protocol: Protocol, enabled = true, gpsOnly = false) {
   const [rows, setRows] = useState<Report[]>([]);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -41,7 +46,7 @@ export function useP25Data(enabled = true, gpsOnly = false) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      const result = await apiJson<Report[]>('/api/p25-data' + (gpsOnly ? '?gpsOnly=true' : ''), { signal: controller.signal });
+      const result = await apiJson<Report[]>((protocol === 'DMR' ? '/api/dmr-data' : '/api/p25-data') + (gpsOnly ? '?gpsOnly=true' : ''), { signal: controller.signal });
       if (controller.signal.aborted) return;
       setError(!Array.isArray(result));
       if (Array.isArray(result)) setRows(previous => previous.length === result.length && previous[0]?.id === result[0]?.id ? previous : result);
@@ -49,6 +54,6 @@ export function useP25Data(enabled = true, gpsOnly = false) {
     };
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [enabled, gpsOnly]);
+  }, [protocol, enabled, gpsOnly]);
   return { rows, error };
 }

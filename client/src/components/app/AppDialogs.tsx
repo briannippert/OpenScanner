@@ -42,6 +42,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           // Only needed while open; withholding it lets the closed dialog skip state updates.
           scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
           onOpenRfDebug={app.openDebug}
+          onOpenData={app.openData}
           hasSdr={app.receiver.hasSdr}
           section={app.settingsSection}
           onSectionChange={app.setSettingsSection}

@@ -1,4 +1,4 @@
-import { unitName, type Report } from '../../hooks/useP25Data';
+import { unitName, type Report } from '../../hooks/useRadioData';
 import type { NameFor } from '../../lib/aliasLabels';
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
@@ -344,10 +344,10 @@ const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, on
   }, [fitKey]);
 
   // Radio reports are independent of incident markers and the incident heat map.
-  const fittedRadios = useRef(false);
+  const fittedRadios = useRef(new Set<string>());
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !positions?.length) { fittedRadios.current = false; return; }
+    if (!map || !positions?.length) { fittedRadios.current.clear(); return; }
     const layer = L.layerGroup().addTo(map);
     const bounds = L.latLngBounds([]);
     for (const r of positions) {
@@ -355,17 +355,18 @@ const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, on
       const point = L.latLng(r.lat, r.lon);
       bounds.extend(point);
       const label = document.createElement('span');
-      label.textContent = r.alphaTag + ' · ' + unitName(r, nameFor);
+      label.textContent = (r.protocol === 'DMR' ? 'DMR · ' : '') + r.alphaTag + ' · ' + unitName(r, nameFor);
       const detail = document.createElement('div');
       detail.textContent = label.textContent + ' · ' + r.detail + ' · Received ' +
         new Date(r.received).toLocaleString() + ' · ' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5);
       L.circleMarker(point, { radius: 8, color: '#092438', weight: 2, fillOpacity: 1,
-        fillColor: r.detail === 'Last fix' ? '#ffb547' : '#45dbeb' })
+        fillColor: r.protocol === 'DMR' ? '#ac90ff' : r.detail === 'Last fix' ? '#ffb547' : '#45dbeb' })
         .bindTooltip(label).bindPopup(detail).addTo(layer);
     }
-    if (!fittedRadios.current && bounds.isValid()) {
+    // The two protocol feeds can finish their initial requests in either order.
+    if (bounds.isValid() && positions.some(r => !fittedRadios.current.has(r.protocol))) {
       map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: false });
-      fittedRadios.current = true;
+      for (const r of positions) fittedRadios.current.add(r.protocol);
     }
     return () => { layer.remove(); };
   }, [positions, nameFor]);

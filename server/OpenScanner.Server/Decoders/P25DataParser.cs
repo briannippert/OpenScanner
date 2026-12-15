@@ -6,7 +6,7 @@ using OpenScanner.Server.Services;
 namespace OpenScanner.Server.Decoders;
 
 /// <summary>One decoder stream. A fix can follow a voice ID in a later LDU of the same call.</summary>
-internal sealed class P25DataParser(Channel channel, Action<P25Report> emit, TimeProvider clock)
+internal sealed class P25DataParser(Channel channel, Action<RadioReport> emit, TimeProvider clock)
 {
     private static readonly Regex Sync = new(@"NAC/CC:\s*([0-9A-Fa-f]{3});\s*(\w+)");
     private static readonly Regex Source = new(@"Voice Channel User .*?Source (\d+)");
@@ -41,7 +41,7 @@ internal sealed class P25DataParser(Channel channel, Action<P25Report> emit, Tim
         if (_nac == null || now - _syncTime > TimeSpan.FromSeconds(2)) return;
 
         void Report(string kind, string detail, int? id = null, string? direction = null, double? lat = null, double? lon = null) =>
-            emit(new P25Report(now.UtcDateTime.ToString("O"), channel.Frequency, channel.AlphaTag ?? "",
+            emit(new RadioReport(now.UtcDateTime.ToString("O"), channel.Frequency, channel.AlphaTag ?? "",
                 _nac, kind, detail, id, direction, lat, lon));
 
         if ((_frame == "LDU1" && line.Contains("LCW FEC ERR")) ||

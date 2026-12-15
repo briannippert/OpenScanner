@@ -164,6 +164,7 @@ describe('channel groups and priority', () => {
   it('keeps a failed group name for retry and clears it after success', async () => {
     renderManager();
     await screen.findByDisplayValue('Dispatch');
+    fireEvent.click(screen.getByRole('tab', { name: /Groups/ }));
     const input = screen.getByLabelText('New group');
     fireEvent.change(input, { target: { value: 'County' } });
     fetchMock.mockResolvedValueOnce({ ok: false });
@@ -176,5 +177,41 @@ describe('channel groups and priority', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/scan-groups', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ name: 'County', avoid: false }),
     }));
+  });
+});
+
+describe('browsing channels', () => {
+  beforeEach(() => {
+    fetchMock.mockReset().mockImplementation(async (url: string) =>
+      respond(url === '/api/scan-groups' ? [{ id: 3, name: 'Dispatch', avoid: true }] : radios('auto')));
+    render(<ChannelManager open onClose={() => {}} onSave={() => {}} onDelete={() => {}}
+      channels={[{ ...channels[0], groupId: 3 }, { ...channels[1], alphaTag: 'Central' }]} />);
+  });
+
+  const choose = (label: string, option: string) => {
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: label }));
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  it('combines search with group and status filters, including group avoidance', async () => {
+    await screen.findByText('Group avoided', { exact: false });
+    choose('Group', 'Dispatch');
+    choose('Status', 'Avoided');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'FIRE 155.00' } });
+    expect(screen.getByText('1 of 2 channels')).toBeVisible();
+    expect(screen.getByText('Fire')).toBeVisible();
+    choose('Status', 'Included');
+    expect(screen.getByText('No matching channels')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('2 of 2 channels')).toBeVisible();
+  });
+
+  it('keeps name order after visiting the group editor', async () => {
+    await screen.findByText('Group avoided', { exact: false });
+    choose('Sort by', 'Name');
+    fireEvent.click(screen.getByRole('tab', { name: /Groups/ }));
+    expect(screen.getByLabelText('New group')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Channels/ }));
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Central');
   });
 });
