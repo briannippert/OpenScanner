@@ -10,7 +10,7 @@ import PanTool from '@mui/icons-material/PanTool';
 import type { Channel, ScannerState } from '../../types';
 import { chainLabel, srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
 import { accent, status, surface, text, typography } from '../../theme/tokens';
-import { dbToPercent } from './opsData';
+import { signalLevel } from '../../lib/signalLevel';
 import { Led, ModeChip } from './OpsParts';
 
 interface Props {
@@ -105,7 +105,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
   const primary = active[0];
   const receiving = state.status === 'RECEIVING' || state.status === 'MONITORING' || active.length > 0;
   const ch = primary?.channel ?? (receiving || manualHold ? state.currentChannel : undefined);
-  const signal = primary ? dbToPercent(primary.signalStrength) : receiving ? state.signalStrength : 0;
+  const signal = signalLevel(state);
   const src = primary ? primary.sourceID : state.sourceID;
   const tg = primary ? primary.targetID : state.targetID;
   const chain = primary ? primary.speakerChain : state.speakerChain;
@@ -139,19 +139,19 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
         <span style={{ color: accent.main, fontWeight: 600 }}>{ch.frequency.toFixed(4)}</span>
         <ModeChip mode={ch.mode} />
         {receiving && who}
-        {receiving && !primary && state.currentSignalDb != null && <span>{state.currentSignalDb.toFixed(1)} dB</span>}
       </> : <span>Watching {channelCount} channel{channelCount === 1 ? '' : 's'}</span>}
     </Box>
   );
 
-  const ring = (
-    <Box aria-hidden style={{ background: `conic-gradient(${statusColor} ${(signal * 3.6).toFixed(0)}deg, ${alpha('#fff', 0.08)} 0)` }}
-      sx={{ width: 48, height: 48, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center' }}>
-      <Box sx={{ width: 39, height: 39, borderRadius: '50%', bgcolor: '#101720', display: 'grid', placeItems: 'center' }}>
-        <Typography sx={{ fontFamily: MONO, fontSize: '0.72rem', fontWeight: 700, color: receiving ? statusColor : text.disabled }}>
-          {receiving ? `${Math.round(signal)}%` : '—'}
-        </Typography>
-      </Box>
+  const level = (
+    <Box sx={{ flexShrink: 0, minWidth: 68, textAlign: 'center', borderRight: `1px solid ${surface.border}`, pr: 1.5 }}>
+      <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', color: text.secondary }}>
+        SIGNAL
+      </Typography>
+      <Typography sx={{ fontFamily: MONO, fontSize: '0.76rem', fontWeight: 700, whiteSpace: 'nowrap',
+        color: receiving ? statusColor : text.disabled }}>
+        {signal}
+      </Typography>
     </Box>
   );
 
@@ -181,7 +181,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
       transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
     }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, flex: card ? undefined : '0 1 auto' }}>
-        {ring}
+        {level}
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
             <Led on={receiving || held} color={statusColor} />

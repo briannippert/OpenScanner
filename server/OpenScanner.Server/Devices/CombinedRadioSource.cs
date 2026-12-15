@@ -108,7 +108,7 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
     private static ParallelChannelState Live(ScannerState s, string? deviceId) => new(
         Channel: s.CurrentChannel!,
         IsActive: s.EncryptedCall == null,
-        // 0-100 here, but dB in the list, where clients show -60 dB as nothing and -10 dB as full scale.
+        // Preserve the old meter scale for older clients. Only CurrentSignalDb is a measurement.
         SignalStrength: s.SignalStrength / 2 - 60,
         IsRecording: s.EncryptedCall == null,
         SourceID: s.SourceID,
@@ -116,7 +116,7 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
         SpeakerChain: s.SpeakerChain,
         CurrentTone: s.CurrentTone,
         DeviceId: deviceId,
-        EncryptedCall: s.EncryptedCall);
+        EncryptedCall: s.EncryptedCall) { CurrentSignalDb = s.CurrentSignalDb };
 
     private SdrDeviceState RadioDevice(ScannerState radio) => new(
         Id: RadioDeviceId,

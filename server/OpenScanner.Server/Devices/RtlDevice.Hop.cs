@@ -181,12 +181,12 @@ public partial class RtlDevice
         UpdateState(_state with { RfSpectrum = spectrumPoints });
     }
 
-        // Normalize (Empirical)
     private void CheckChannels(SpectrumEstimate spectrum, double centerFreq)
     {
         Channel? bestChannel = null;
         double bestSnr = double.NegativeInfinity;
-        double maxDetectedDb = -100;
+        double? maxDetectedDb = null;
+        double? selectedDb = null;
         double squelchSnr = _state.Squelch ?? DefaultSquelchSnrDb;
 
         // Clean up old lockouts to prevent memory leak
@@ -236,7 +236,7 @@ public partial class RtlDevice
             int halfWidth = spectrum.HalfWidthBins(ChannelBandwidthHz(channel));
             double snr = spectrum.ChannelSnrDb(binIndex, halfWidth);
             double db = spectrum.ChannelPowerDb(binIndex, halfWidth);
-            if (db > maxDetectedDb) maxDetectedDb = db;
+            if (maxDetectedDb == null || db > maxDetectedDb) maxDetectedDb = db;
 
             if (snr <= squelchSnr)
             {
@@ -254,12 +254,13 @@ public partial class RtlDevice
             if (_channelHits[channel.Frequency] >= hitsNeeded && snr > bestSnr)
             {
                 bestSnr = snr;
+                selectedDb = db;
                 bestChannel = channel;
             }
         }
 
         // Map dB to 0-100% (Assumes -60dB noise floor, 0dB max)
-        double strength = Math.Clamp((maxDetectedDb + 60) / 60.0 * 100, 0, 100);
+        double strength = Math.Clamp(((maxDetectedDb ?? -100) + 60) / 60.0 * 100, 0, 100);
         UpdateState(_state with { CurrentSignalDb = maxDetectedDb, SignalStrength = strength });
 
         if (bestChannel != null)
@@ -269,7 +270,7 @@ public partial class RtlDevice
                 $"{spectrum.NoiseFloorDb:F1}dB floor)");
             StopScanning();
             _recordingLockoutUntil = DateTime.UtcNow.AddSeconds(3);
-            LockOn(bestChannel);
+            LockOn(bestChannel, selectedDb);
         }
     }
 

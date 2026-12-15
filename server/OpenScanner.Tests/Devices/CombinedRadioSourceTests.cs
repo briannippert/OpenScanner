@@ -180,12 +180,14 @@ public sealed class CombinedRadioSourceTests : IAsyncLifetime
         var uhf = new Channel(460.1, "UHF", "", "NFM");
         _sdrState = fastScan
             ? _sdrState with { Status = "RECEIVING", ParallelChannels = new[] { new ParallelChannelState(uhf, true, -20, true) } }
-            : _sdrState with { Status = "RECEIVING", CurrentChannel = uhf, SignalStrength = 80 };
+            : _sdrState with { Status = "RECEIVING", CurrentChannel = uhf, SignalStrength = 80, CurrentSignalDb = -26.4 };
         _radio.Receive(0);
         await Until(() => _both.GetState().ParallelChannels?.Length == 2, "both are listed");
         var live = _both.GetState().ParallelChannels!;
         Assert.All(live, p => Assert.True(p.IsActive));
         Assert.All(live, p => Assert.InRange(p.SignalStrength, -60, -10));
+        Assert.Equal(-80d, live.Single(p => p.Channel.AlphaTag == "POLICE").CurrentSignalDb);
+        Assert.Equal(fastScan ? -20d : -26.4, live.Single(p => p.Channel.AlphaTag == "UHF").CurrentSignalDb);
         Assert.Equal(new[] { "POLICE", "UHF" }, live.Select(p => p.Channel.AlphaTag).Order());
         Assert.Equal(CombinedRadioSource.RadioDeviceId, live.Single(p => p.Channel.AlphaTag == "POLICE").DeviceId);
     }

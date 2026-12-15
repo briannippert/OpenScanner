@@ -9,6 +9,21 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 
 ![The OpenScanner dashboard (Ops layout) with the navigation menu expanded](../assets/screenshot.png){ .screenshot }
 
+## Signal level
+
+Ops and Classic show the first active FastScan channel's measured power.
+Classic also shows each channel's level, including background noise when idle.
+A dash means there is no current reading.
+
+- **RTL-SDR (dBFS)** measures power relative to digital full scale. For example,
+  a reading of −18 dBFS is 15 dB above an idle level of −33 dBFS on the same
+  channel. Compare readings with the same receiver, gain and bandwidth.
+  A hopping receiver shows the power measured when it detected the call.
+- **DM-1701 (dBm)** shows the signal strength reported by the handheld.
+  Converting an SDR reading to dBm requires calibration for that receiver and gain.
+
+Strong signals can still have decoding errors. For P25, check the LC results below.
+
 ## P25 reception quality
 
 Both layouts show **LC** beside FastScan channels once the decoder reports P25

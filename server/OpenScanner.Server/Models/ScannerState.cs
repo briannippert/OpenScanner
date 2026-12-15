@@ -67,7 +67,11 @@ public record ParallelChannelState(
     string? EncryptedCall = null,
     ChannelQuality? Quality = null,
     CalibrationReading? Calibration = null
-);
+)
+{
+    /// <summary>FastScan power in dBFS, or the original receiver reading for a combined call.</summary>
+    public double? CurrentSignalDb { get; init; } = SignalStrength;
+}
 
 /// <summary>Recent link-control and LDU2 encryption sync checks, each limited to 100 results.</summary>
 public record ChannelQuality(int Checks, int Errors, int Ldu2Checks = 0, int Ldu2Errors = 0);

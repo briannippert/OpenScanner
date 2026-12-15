@@ -14,7 +14,7 @@ namespace OpenScanner.Server.Devices;
 // The channel a hopping or held dongle is locked to: its decoder, activity and timeouts.
 public partial class RtlDevice
 {
-    internal void LockOn(Channel channel)
+    internal void LockOn(Channel channel, double? detectedDb = null)
     {
         _logger.LogInformation($"Locked on to {channel.AlphaTag} ({channel.Frequency} MHz)");
 
@@ -23,6 +23,7 @@ public partial class RtlDevice
             Status = _manualOverride ? "MONITORING" : "RECEIVING",
             CurrentFrequency = channel.Frequency,
             CurrentChannel = channel,
+            CurrentSignalDb = detectedDb,
             IsAudioStreaming = true,
             ParallelChannels = null
         });

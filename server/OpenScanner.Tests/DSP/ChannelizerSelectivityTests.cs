@@ -27,6 +27,18 @@ public class ChannelizerSelectivityTests
     /// </summary>
     private const int MeasurementSamples = 250000;
 
+    [Fact]
+    public void HalfScaleCarrierMeasuresMinusSixDbfsOnlyAfterACompleteWindow()
+    {
+        var ch = new Channelizer(InputRate, OutputRate, 120000, channelCutoffHz: 6250);
+        Assert.Null(ch.MeasuredPowerDb);
+        var iq = Carrier(120000, MeasurementSamples, amplitude: 127.5 / 2);
+        ch.ProcessIQ(iq, iq.Length, new byte[ch.MaxOutputBytes(iq.Length)]);
+        Assert.InRange(ch.MeasuredPowerDb!.Value, -6.2, -5.8);
+        ch.Reset();
+        Assert.Null(ch.MeasuredPowerDb);
+    }
+
     /// <summary>
     /// Generates a constant-amplitude carrier at <paramref name="toneOffsetHz"/> from the SDR
     /// centre, as unsigned 8-bit interleaved IQ (what rtl_sdr emits).

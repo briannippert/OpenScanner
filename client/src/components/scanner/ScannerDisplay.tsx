@@ -1,3 +1,4 @@
+import { channelLevel, signalLevel } from '../../lib/signalLevel';
 import LinkQuality from '../common/LinkQuality';
 import React from 'react';
 import { Box, Typography, Paper, Chip, ThemeProvider } from '@mui/material';
@@ -96,12 +97,12 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                         )}
                         <Chip
                             icon={<SignalCellularAltIcon />}
-                            label={`${state.signalStrength.toFixed(0)}%`}
+                            label={signalLevel(state)}
                             size="small"
                             variant="outlined"
                             sx={{
-                                borderColor: state.signalStrength > 20 ? activeColor : surface.border,
-                                color: state.signalStrength > 20 ? activeColor : text.disabled,
+                                borderColor: isActive ? activeColor : surface.border,
+                                color: isActive ? activeColor : text.disabled,
                                 '& .MuiChip-icon': { color: 'inherit' },
                             }}
                         />
@@ -184,8 +185,8 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                         }}
                                                     />
                                                 </Box>
-                                                <Typography sx={{ ...monoFont, fontSize: '0.6rem', color: text.disabled, minWidth: 36, textAlign: 'right' }}>
-                                                    {pc.signalStrength > -90 ? `${pc.signalStrength.toFixed(0)}dB` : '---'}
+                                                <Typography sx={{ ...monoFont, fontSize: '0.6rem', color: text.disabled, minWidth: 68, whiteSpace: 'nowrap', textAlign: 'right' }}>
+                                                    {channelLevel(pc)}
                                                 </Typography>
                                             </Box>
                                         );
