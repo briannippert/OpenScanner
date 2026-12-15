@@ -47,6 +47,8 @@ public class ChannelPipeline : IDisposable
     // that has just refreshed it.
     private readonly object _activityLock = new();
     private volatile bool _isActive;
+    private readonly bool _p25;
+    private (int? Source, int? Target, DateTime When) _pendingIds;
     private DateTime _lastActivityTime = DateTime.MinValue;
 
     // Analog squelch: per-5 ms decisions on in-channel power and FM noise quieting, with a
@@ -149,7 +151,8 @@ public class ChannelPipeline : IDisposable
         double squelchDb = -55.0)
     {
         _channel = channel;
-        Diagnostics = new ChannelDiagnostics(string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase));
+        _p25 = string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase);
+        Diagnostics = new ChannelDiagnostics(_p25);
         _decoderFactory = decoderFactory;
         _logger = logger;
         _loggerFactory = loggerFactory;
@@ -497,11 +500,21 @@ public class ChannelPipeline : IDisposable
             // filler between calls, which must not keep the channel "active".
             if (HasVoiceSignal(chunk))
             {
+                bool start;
+                int? src = null, tgt = null;
                 lock (_activityLock)
                 {
+                    var now = DateTime.UtcNow;
+                    start = _p25 && !_isActive;
+                    if (start && (now - _pendingIds.When).TotalSeconds < 1)
+                        (src, tgt) = (_pendingIds.Source, _pendingIds.Target);
+                    _pendingIds = default;
                     _isActive = true;
-                    _lastActivityTime = DateTime.UtcNow;
+                    _lastActivityTime = now;
                 }
+                // Start recording before handing off the first audible chunk, even
+                // when we joined mid-call and have no usable link control yet.
+                if (start) OnActivity?.Invoke(_channel, src, tgt, null);
             }
 
             OnAudio?.Invoke(_channel, chunk);
@@ -513,8 +526,23 @@ public class ChannelPipeline : IDisposable
 
             lock (_activityLock)
             {
-                _isActive = true;
-                _lastActivityTime = DateTime.UtcNow;
+                // DSD-FME announces LDU sync before checking FEC. Failed frames
+                // can produce no audio at all. Keep IDs until voice confirms a
+                // call, but never delay an emergency or extend a call on sync.
+                if (_p25 && tone == null)
+                {
+                    if (src == null && tgt == null) return;
+                    if (!_isActive)
+                    {
+                        _pendingIds = (src, tgt, DateTime.UtcNow);
+                        return;
+                    }
+                }
+                else
+                {
+                    _isActive = true;
+                    _lastActivityTime = DateTime.UtcNow;
+                }
             }
             OnActivity?.Invoke(_channel, src, tgt, tone);
         };

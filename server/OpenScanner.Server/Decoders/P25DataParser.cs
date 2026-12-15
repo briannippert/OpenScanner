@@ -44,6 +44,14 @@ internal sealed class P25DataParser(Channel channel, Action<P25Report> emit, Tim
             emit(new P25Report(now.UtcDateTime.ToString("O"), channel.Frequency, channel.AlphaTag ?? "",
                 _nac, kind, detail, id, direction, lat, lon));
 
+        if ((_frame == "LDU1" && line.Contains("LCW FEC ERR")) ||
+            (_frame == "LDU2" && line.Contains("LDU2 FEC ERR")))
+        {
+            Report("Error", _frame == "LDU1" ? "Voice link control failed (LDU1)" : "Voice sync check failed (LDU2)");
+            _frame = null;
+            _source = null;
+            return;
+        }
         if (_frame == "LDU1")
         {
             if (line.Contains("Voice Channel User"))
@@ -51,7 +59,6 @@ internal sealed class P25DataParser(Channel channel, Action<P25Report> emit, Tim
                 _source = Id(Source.Match(line), 1);
                 _sourceTime = now;
             }
-            if (line.Contains("LCW FEC ERR")) _source = null;
             var fix = Fix.Match(line);
             if (!fix.Success || line.Contains("Protected")) return;
             if (!double.TryParse(fix.Groups[1].Value, CultureInfo.InvariantCulture, out double lat) ||
@@ -64,7 +71,7 @@ internal sealed class P25DataParser(Channel channel, Action<P25Report> emit, Tim
         if (_frame != "MPDU") return;
         if (line.Contains("CRC Error"))
         {
-            Report("Error", "Packet CRC failure");
+            Report("Error", line.Contains("Header CRC Error") ? "Packet header CRC failure" : "Packet CRC failure");
             _frame = null;
             return;
         }
