@@ -11,6 +11,7 @@ A channel is one frequency for the scanner to listen on. Open **Manage Channels*
 | **Description** | Optional note shown under the name in lists. |
 | **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
 | **Mode** | How to decode the channel. See below. |
+| **P25 demodulation** | SDR P25 channels only. Choose [Auto, C4FM or Simulcast](#p25-demodulation). |
 | **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. It doesn't affect squelch: the channel opens for any signal, whatever its tone. |
 | **Bandwidth** | NFM only. See [Analog options](#analog-options). |
 | **License** | Optional reference, such as the FCC callsign. |
@@ -52,22 +53,33 @@ See [Multiple SDRs](multiple-sdrs.md).
 
 ### P25 demodulation
 
-For SDR channels, edit the channel and choose **P25 demodulation**. Save the
-channel and compare several calls on the same frequency.
+In **Manage Channels**, add or edit an SDR channel, set **Mode** to
+**P25 (Digital)** and choose **P25 demodulation**. Save the channel.
+Each frequency has its own setting, even when several share one SDR.
+Changing this setting leaves the receiver assignment and PPM correction alone.
 
-New SDR P25 channels default to **Auto**, including imports without a
-demodulation setting. Existing channels keep their saved settings.
-Use `c4fm` in the CSV `p25Demodulation` column to force C4FM.
+| Setting | When to use it |
+|---|---|
+| **Auto** (default for new channels) | Start here if you don't know the modulation. Every 10 ms, OpenScanner checks the signal and chooses between C4FM and CQPSK. |
+| **C4FM** | Try this if a previously clear channel sounds choppy on Auto. It uses the FM discriminator. Some simulcast networks also use C4FM. |
+| **Simulcast (LSM / CQPSK)** | Try this if the signal is strong but speech breaks up where transmitters overlap. It uses the phase of the received signal to recover symbols. |
 
-- **C4FM** keeps the original FM discriminator.
-- **Simulcast (LSM / CQPSK)** uses the phase of the IQ samples to recover
-  Phase 1 symbols. Try it if a strong signal breaks up where transmitters overlap.
-- **Auto** checks the signal envelope and phase every 10 ms and chooses between
-  the two paths. Use a fixed setting if Auto changes paths during a call.
+Auto and Simulcast are experimental. For CQPSK, aim for a residual
+[frequency error](settings.md#frequency-correction) within about ±600 Hz.
+These settings apply to P25 Phase 1 on SDRs. Handheld receivers handle their
+own demodulation. Trunk tracking and Phase 2 are unsupported.
 
-Both new modes are experimental. Keep the SDR frequency error within about
-±600 Hz for CQPSK. Some simulcast systems use C4FM. This setting doesn't add
-trunk tracking or Phase 2. Handheld receivers do their own demodulation.
+**Comparing modes.** Listen to several calls on the same frequency with the
+same SDR, gain and antenna. Note the [LC results](dashboard.md#p25-reception-quality)
+before switching modes because restarting the channel resets the counter.
+Compare similar numbers of checks and listen for missing words. A call that
+never syncs won't appear in the LC count.
+
+**Upgrades and imports.** Existing channels keep their saved settings.
+New channels and imports without a demodulation setting use Auto.
+In CSV files, use `auto`, `c4fm` or `lsm` in the `p25Demodulation` column.
+A blank CSV cell selects Auto on import. In JSON, an explicit `null` retains
+the original C4FM behavior. Omit the field to use Auto on creation.
 
 During active calls, debug logs report signal power, CQPSK blocks per roughly
 one second and RMS phase error in degrees. Lower phase error means samples
