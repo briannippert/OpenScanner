@@ -23,6 +23,20 @@ public class P25DataTests
     }
 
     [Fact]
+    public void VoiceCheckFailuresAreDiagnosticsWithoutUnverifiedIds()
+    {
+        Feed(Sync + "LDU1", Source, Sync + "LDU1", " LCW FEC ERR", " LCW FEC ERR",
+            Sync + "LDU2", " LDU2 FEC ERR", Sync + "TDU");
+        Assert.Equal(2, _rows.Count);
+        Assert.All(_rows, r =>
+        {
+            Assert.Equal("Error", r.Kind);
+            Assert.Equal("827", r.Nac);
+            Assert.Null(r.UnitId);
+        });
+    }
+
+    [Fact]
     public void EmbeddedGpsUsesRecentSourceInSameCallOnly()
     {
         Feed(Sync + "LDU1", Source, Sync + "LDU2", Sync + "LDU1", Fix);
@@ -58,6 +72,7 @@ public class P25DataTests
         Assert.Equal((67, "DST"), (_rows[0].UnitId, _rows[0].Direction));
         Assert.Equal((86, "SRC"), (_rows[1].UnitId, _rows[1].Direction));
         Assert.Null(_rows[2].UnitId);
+        Assert.Equal("Packet header CRC failure", _rows[2].Detail);
     }
 
     [Fact]

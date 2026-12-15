@@ -8,7 +8,7 @@ export default function LinkQuality({ quality }: { quality: ParallelChannelState
   const warning = errors / checks >= 0.1 || ldu2Errors / ldu2Checks >= 0.1;
   const detail = ldu2Checks ? ` · LDU2 sync: ${ldu2Errors} failed out of ${ldu2Checks}` : '';
   return (
-    <Tooltip title={`P25 link control · ${errors} failed out of ${checks} checks${detail} · last 100 results at most`}>
+    <Tooltip title={`P25 link control · ${errors} failed out of ${checks} checks${detail} · Up to 100 results per check. A failed LC check means call details such as the radio ID could not be recovered. Voice may still be audible.`}>
       <Typography component="span" sx={{ flexShrink: 0, whiteSpace: 'nowrap', fontFamily: typography.mono,
         fontSize: '0.65rem', color: warning ? status.warn : text.secondary }}>
         {checks ? `LC ${checks - errors}/${checks}` : `LDU2 ${ldu2Checks - ldu2Errors}/${ldu2Checks}`}

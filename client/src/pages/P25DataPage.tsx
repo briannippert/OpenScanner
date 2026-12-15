@@ -9,7 +9,7 @@ const fresh = new Map<string, number>();
 export default function P25DataPage({ nameFor }: { nameFor: NameFor }) {
   const { rows, error } = useP25Data();
   const [channel, setChannel] = useState('');
-  const [kind, setKind] = useState('Reports');
+  const [kind, setKind] = useState('All');
   const channels = new Map(rows.map(r => [String(r.frequency), r.alphaTag]));
   const scoped = useMemo(() => rows.filter(r => !channel || String(r.frequency) === channel), [rows, channel]);
   const positions = useMemo(() => latestPositions(scoped), [scoped]);
@@ -48,7 +48,8 @@ export default function P25DataPage({ nameFor }: { nameFor: NameFor }) {
       <Typography variant="body2" color="text.secondary" my={1.5}>
         {kind === 'Reports' ? 'Reports hide acknowledgements, preambles and errors. Choose All for diagnostic traffic.' : 'Event times are local.'}
       </Typography>
-      {!visible.length && <Typography>No matching reports yet.</Typography>}
+      {!rows.length && !error && <Typography>Waiting for decoded reports. Voice calls and idle signals alone don’t create data events.</Typography>}
+      {rows.length > 0 && !visible.length && <Typography>No matching reports. Choose All to include diagnostic events.</Typography>}
       {visible.map(r => <Box key={r.id} sx={{ py: 1.25, borderTop: 1, borderColor: 'divider', display: 'grid',
         gridTemplateColumns: { xs: '1fr', md: '170px 200px 130px 1fr' }, gap: 0.75, alignItems: 'center' }}>
         <Typography variant="body2" color="text.secondary">{new Date(r.received).toLocaleString()}</Typography>
