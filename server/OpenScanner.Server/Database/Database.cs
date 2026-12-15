@@ -103,6 +103,7 @@ public partial class Database : IDatabase
         try { conn.Execute("ALTER TABLE channels ADD COLUMN city TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: city column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN state TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: state column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN bandwidth TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: bandwidth column already exists or failed"); }
+        try { conn.Execute("ALTER TABLE channels ADD COLUMN p25Demodulation TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: p25Demodulation column already exists or failed"); }
         try { conn.Execute("ALTER TABLE channels ADD COLUMN encryptionKeys TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: encryptionKeys column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: incidentId column already exists or failed"); }
         try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: relatedCallId column already exists or failed"); }

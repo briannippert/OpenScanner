@@ -50,6 +50,25 @@ See [Multiple SDRs](multiple-sdrs.md).
 | **DMR (Digital)** | DMR digital voice. Adds the fields below. |
 | **NFM (Analog)** | Conventional analog FM, narrow or wide. Shown as **ANALOG** on the display. |
 
+### P25 demodulation
+
+For SDR channels, edit the channel and choose **P25 demodulation**. Save the
+channel and compare several calls on the same frequency.
+
+- **C4FM** keeps the original FM discriminator. This is the default.
+- **Simulcast (LSM / CQPSK)** uses the phase of the IQ samples to recover
+  Phase 1 symbols. Try it if a strong signal breaks up where transmitters overlap.
+- **Auto** checks the signal envelope and phase every 10 ms and chooses between
+  the two paths. Use a fixed setting if Auto changes paths during a call.
+
+Both new modes are experimental. Keep the SDR frequency error within about
+±600 Hz for CQPSK. Some simulcast systems use C4FM. This setting doesn't add
+trunk tracking or Phase 2. Handheld receivers do their own demodulation.
+
+During active calls, debug logs report signal power, CQPSK blocks per roughly
+one second and RMS phase error in degrees. Lower phase error means samples
+cluster closer to the ideal transitions. It doesn't measure corrected voice bit errors.
+
 ### Analog options
 
 **Bandwidth** sets how wide a signal the channel expects:

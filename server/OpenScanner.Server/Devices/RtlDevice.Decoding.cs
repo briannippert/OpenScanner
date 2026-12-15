@@ -110,8 +110,11 @@ public partial class RtlDevice
 
         try 
         {
-            _currentDecoder = _decoderFactory.GetDecoder(channel.Mode);
-            // The decoder runs its own rtl_fm, so it needs the same front-end settings as the
+            _currentDecoder = string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase)
+                && channel.P25Demodulation is "auto" or "lsm"
+                ? new IqCaptureDecoder(_logger, _decoderFactory)
+                : _decoderFactory.GetDecoder(channel.Mode);
+            // The decoder runs its own capture, so it needs the same front-end settings as the
             // wideband scan that found the signal — otherwise the scanner detects at one gain
             // and listens at another.
             _currentDecoder.Tuning = CurrentTuning(channel);

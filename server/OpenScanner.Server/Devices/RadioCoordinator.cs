@@ -152,7 +152,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         {
             sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone)
               .Append(':').Append(c.DmrSlot).Append(':').Append(c.DmrColorCode).Append(':').Append(c.DmrTalkgroup)
-              .Append(':').Append(c.Bandwidth).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
+              .Append(':').Append(c.Bandwidth).Append(':').Append(c.P25Demodulation).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
         }
         return sb.ToString();
     }

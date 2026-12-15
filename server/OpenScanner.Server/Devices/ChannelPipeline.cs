@@ -171,7 +171,8 @@ public class ChannelPipeline : IDisposable
                     : null);
         }
         _channelizer = new Channelizer(
-            inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz);
+            inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz,
+            string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase) ? channel.P25Demodulation : null);
 
         // Pre-allocate audio buffers (generous size for typical IQ chunk of 65536 bytes)
         _audioBuffer = new byte[_channelizer.MaxOutputBytes(65536 * 2)];
@@ -261,7 +262,13 @@ public class ChannelPipeline : IDisposable
 
         if (needsDecoder)
         {
-            // Feed channelized FM audio to the decoder process stdin
+            if (_channelizer.Simulcast is { } demod && demod.TryReadQuality(out var blocks, out var error) && _isActive)
+            {
+                _logger.LogDebug("P25 {Channel}: {Power:F1} dB, {Blocks} CQPSK blocks, RMS phase error {Error:F1} degrees",
+                    _channel.AlphaTag, SignalLevelDb, blocks, blocks == 0 ? (double?)null : error);
+            }
+
+            // Feed channelized samples to the decoder process stdin
             if (_decoder?.CanFeedInput == true)
             {
                 _decoder.FeedInput(_audioBuffer, 0, audioBytes);

@@ -62,6 +62,17 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task P25Demodulation_RoundTripsAndCanBeCleared()
+    {
+        var channel = new Channel(155, "Test", "") { P25Demodulation = "lsm" };
+        channel.Id = await _db.AddChannelAsync(channel);
+        Assert.Equal("lsm", (await _db.GetChannelByFrequencyAsync(155))?.P25Demodulation);
+        channel.P25Demodulation = null;
+        await _db.UpdateChannelAsync(channel);
+        Assert.Null(Assert.Single(await _db.GetAllChannelsAsync()).P25Demodulation);
+    }
+
+    [Fact]
     public async Task UpdateChannel_ShouldReflectChanges()
     {
         var channel = new Channel(155.000, "Old Tag", "Old Desc");

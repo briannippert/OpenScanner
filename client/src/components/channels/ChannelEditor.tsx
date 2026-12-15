@@ -116,6 +116,17 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                         </Select>
                     </FormControl>
                 )}
+                {!onRadio && editing.mode === 'P25' && (
+                    <TextField select label="P25 demodulation" fullWidth
+                        value={editing.p25Demodulation ?? 'c4fm'}
+                        onChange={e => setEditing({ ...editing, p25Demodulation:
+                            e.target.value === 'c4fm' ? null : e.target.value as 'auto' | 'lsm' })}
+                        helperText="Try simulcast for broken audio on a strong signal. Auto and simulcast are experimental.">
+                        <MenuItem value="c4fm">C4FM (default)</MenuItem>
+                        <MenuItem value="auto">Auto</MenuItem>
+                        <MenuItem value="lsm">Simulcast (LSM / CQPSK)</MenuItem>
+                    </TextField>
+                )}
                 {editing.mode === 'DMR' && (
                     <Box display="flex" gap={2}>
                         <FormControl sx={{ flex: 1 }}>

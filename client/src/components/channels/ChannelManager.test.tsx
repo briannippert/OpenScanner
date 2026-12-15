@@ -127,6 +127,19 @@ describe('ChannelManager with a radio and an SDR', () => {
   });
 });
 
+it('saves the simulcast demodulator on an SDR P25 channel', async () => {
+  fetchMock.mockReset().mockImplementation(async (url: string) =>
+    respond(url === '/api/scan-groups' ? [] : radios('auto')));
+  const onSave = vi.fn();
+  const channel = { ...channels[0], mode: 'P25' };
+  render(<ChannelManager open onClose={() => {}} channels={[channel]} onSave={onSave} onDelete={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Fire' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 demodulation' }));
+  fireEvent.click(screen.getByRole('option', { name: /Simulcast/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, p25Demodulation: 'lsm' }));
+});
+
 describe('channel groups and priority', () => {
   const group = { id: 3, name: 'Dispatch', avoid: false };
   beforeEach(() => {

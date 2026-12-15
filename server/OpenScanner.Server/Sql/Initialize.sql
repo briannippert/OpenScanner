@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS channels (
     city TEXT,
     state TEXT,
     bandwidth TEXT,
+    p25Demodulation TEXT,
     encryptionKeys TEXT
 );
 
