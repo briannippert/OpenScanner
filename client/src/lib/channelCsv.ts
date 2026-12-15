@@ -31,7 +31,11 @@ export function writeCsv(rows: Row[]) {
   return [
     fields.join(','),
     ...rows.map((row) =>
-      fields.map((f) => quote(f === 'encryptionKeys' && row[f] ? JSON.stringify(row[f]) : row[f])).join(','),
+      fields.map((f) => {
+        // A blank CSV cell omits the setting, while JSON null explicitly selects C4FM.
+        if (f === 'p25Demodulation' && row[f] === null && row.mode === 'P25') return quote('c4fm');
+        return quote(f === 'encryptionKeys' && row[f] ? JSON.stringify(row[f]) : row[f]);
+      }).join(','),
     ),
   ].join('\r\n');
 }
@@ -86,7 +90,8 @@ export function readCsv(text: string): Row[] {
       header.forEach((f, n) => {
         const v = line[n];
         if (!v) return;
-        if (numbers.has(f)) {
+        if (f === 'p25Demodulation' && v.toLowerCase() === 'c4fm') result[f] = null;
+        else if (numbers.has(f)) {
           const num = Number(v);
           if (!Number.isFinite(num)) throw new Error(`CSV row ${i + 2}: invalid ${f}.`);
           result[f] = num;

@@ -9,6 +9,7 @@ describe('channel CSV', () => {
       { frequency: 155.125, alphaTag: 'Fire, "West"', description: 'First\r\nSecond', mode: 'DMR',
         groupName: 'Dispatch', highPriority: true, groupAvoid: false, dmrColorCode: 0,
         encryptionKeys: [{ type: 'test', keyId: 3, key: 'sample' }] },
+      { frequency: 459, alphaTag: 'Fixed', mode: 'P25', p25Demodulation: null },
       { frequency: 460, alphaTag: 'Police', mode: 'P25', avoid: false },
     ];
     expect(readCsv(writeCsv(rows))).toEqual(rows);

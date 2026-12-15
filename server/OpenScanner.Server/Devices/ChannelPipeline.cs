@@ -94,6 +94,7 @@ public class ChannelPipeline : IDisposable
 
     /// <summary>Latest measured signal level in dB (in-channel power before demod, updated every ~100ms).</summary>
     public double SignalLevelDb => _channelizer.SignalPowerDb;
+    internal double? MeasuredPowerDb => _channelizer.MeasuredPowerDb;
 
     /// <summary>
     /// Measured frequency error of the received carrier, in Hz. Over a transmitter known to be

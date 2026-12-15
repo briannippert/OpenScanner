@@ -49,6 +49,7 @@ export interface ParallelChannelState {
     channel: Channel;
     isActive: boolean;
     signalStrength: number;
+    currentSignalDb?: number | null;
     isRecording: boolean;
     sourceID?: number;
     targetID?: number;
@@ -77,7 +78,7 @@ export interface ScannerState {
     /** Describes the encrypted call on the current channel, if it has no key for it. */
     encryptedCall?: string | null;
     signalStrength: number; // 0-100
-    currentSignalDb?: number;
+    currentSignalDb?: number | null;
     isAudioStreaming?: boolean;
     squelch?: number;
     gain?: number;

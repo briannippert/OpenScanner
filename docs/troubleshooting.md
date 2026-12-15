@@ -53,10 +53,16 @@ Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in 
 
 ## Receiving a signal but digital audio is garbled or silent
 
-Most often the dongle is off frequency.
-
-- Set **Frequency Correction** in [Settings](guide/settings.md#frequency-correction): the dongle's **PPM** under **Radios**. This is the single most common fix.
-- Check the channel's **Mode** matches the system (P25, DMR or NFM).
+- Check that **Mode** matches the channel (P25, DMR or NFM).
+- If one P25 channel breaks up while others on the same SDR sound clear,
+  compare [P25 demodulation settings](guide/channels.md#p25-demodulation).
+  Try fixed **Simulcast (LSM / CQPSK)** for a strong but garbled signal,
+  or **C4FM** if Auto made a previously clear channel worse.
+- If the scanner shows activity without speech, open [P25 Data](guide/dashboard.md#p25-data),
+  select the channel and choose **All**. Preambles and acknowledgments are
+  data traffic. Repeated voice frame errors can explain gaps in speech.
+- If several channels on one dongle are affected, check its **PPM** under
+  **Radios** using the [frequency correction guide](guide/settings.md#frequency-correction).
 - For DMR, check the **Color Code** and **Slot**.
 - Try adjusting the gain: too low misses weak signals, too high overloads on strong ones. Digital channels often decode better with less gain; with **Radios** you can set the **Digital** gain on its own.
 

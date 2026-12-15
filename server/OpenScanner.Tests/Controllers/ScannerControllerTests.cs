@@ -57,6 +57,7 @@ public class ScannerControllerTests
         Assert.NotNull(result);
         Assert.Equal(201, result.StatusCode);
         Assert.Equal(10, ((Channel)result.Value!).Id);
+        Assert.Equal("auto", channel.P25Demodulation);
         _radioMock.Verify(r => r.ReloadChannels(), Times.Once);
     }
 

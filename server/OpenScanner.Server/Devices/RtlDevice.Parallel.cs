@@ -479,7 +479,7 @@ public partial class RtlDevice
             Calibration: p.Diagnostics.Reading,
             DeviceId: DeviceId,
             EncryptedCall: _parallelEncrypted.TryGetValue(p.Channel.Frequency, out var enc) ? enc.Label : null
-        )).ToArray();
+        ) { CurrentSignalDb = p.MeasuredPowerDb }).ToArray();
 
         UpdateState(_state with { ParallelChannels = states });
     }

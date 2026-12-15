@@ -98,6 +98,10 @@ public class Channelizer
     /// </summary>
     public double SignalPowerDb => _signalPowerDb;
 
+    /// <summary>Null until the first complete measurement window after startup or reset.</summary>
+    internal double? MeasuredPowerDb => _hasPowerReading ? _signalPowerDb : null;
+    private bool _hasPowerReading;
+
     /// <summary>
     /// Mean FM discriminator output over the last measurement window, in Hz. For a signal
     /// centred in the passband this is zero; a non-zero reading is the frequency error between
@@ -385,6 +389,7 @@ public class Channelizer
         {
             double rmsMag = Math.Sqrt(_iqPowerAccum / _iqPowerCount);
             _signalPowerDb = 20.0 * Math.Log10(rmsMag + 1e-12);
+            _hasPowerReading = true;
             _frequencyOffsetHz = _phaseDiffAccum / _iqPowerCount * _outputRate / (2.0 * Math.PI);
             _iqPowerAccum = 0;
             _phaseDiffAccum = 0;
@@ -412,6 +417,7 @@ public class Channelizer
         _prevI = 0; _prevQ = 0;
         _amDcEstimate = 0;
         _iqPowerAccum = 0; _phaseDiffAccum = 0; _iqPowerCount = 0;
+        _hasPowerReading = false;
         _signalPowerDb = -90.0; _frequencyOffsetHz = 0;
     }
 

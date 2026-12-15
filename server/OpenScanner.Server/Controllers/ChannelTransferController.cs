@@ -60,6 +60,7 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
                 return BadRequest($"Channel {i + 1}: a name, mode and positive frequency are required.");
             if (c.IsOnRadio || (c.Receiver != null && c.Receiver != Channel.OnSdr)) return BadRequest($"Channel {i + 1}: only SDR channels can be imported.");
             c.Id = null; c.Receiver = Channel.OnSdr;
+            c.ApplyNewChannelDefaults();
             if (ChannelKeyValidator.Apply(c, null) is string error) return BadRequest($"Channel {i + 1}: {error}");
             if (incoming.Take(i).Any(other => Same(other, c))) return BadRequest($"Channel {i + 1}: duplicate frequency in file.");
         }
