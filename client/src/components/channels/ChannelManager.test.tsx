@@ -128,7 +128,7 @@ describe('ChannelManager with a radio and an SDR', () => {
   });
 });
 
-it('saves the simulcast demodulator on an SDR P25 channel', async () => {
+it('saves the narrow filter and simulcast demodulator independently on SDR P25', async () => {
   fetchMock.mockReset().mockImplementation(async (url: string) =>
     respond(url === '/api/scan-groups' ? [] : radios('auto')));
   const onSave = vi.fn();
@@ -136,10 +136,15 @@ it('saves the simulcast demodulator on an SDR P25 channel', async () => {
   render(<ChannelManager open onClose={() => {}} channels={[channel]} onSave={onSave} onDelete={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Fire' }));
   expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('C4FM');
+  const filter = screen.getByRole('combobox', { name: 'P25 filter' });
+  expect(filter).toHaveTextContent('Standard');
+  fireEvent.mouseDown(filter);
+  fireEvent.click(screen.getByRole('option', { name: /Narrow/ }));
+  expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('C4FM');
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 demodulation' }));
   fireEvent.click(screen.getByRole('option', { name: /Simulcast/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, p25Demodulation: 'lsm' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, bandwidth: 'p25-narrow', p25Demodulation: 'lsm' }));
 });
 
 describe('channel groups and priority', () => {

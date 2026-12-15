@@ -31,13 +31,15 @@ public class OffAirDecodeTests
     [InlineData("auto", false)]
     [InlineData("lsm", true)]
     [InlineData("auto", true)]
-    public async Task P25_DecodesTalkgroupSourceNacAndVoice(string? demodulation, bool simulcast)
+    [InlineData(null, false, "p25-narrow")]
+    [InlineData("auto", true, "p25-narrow")]
+    public async Task P25_DecodesTalkgroupSourceNacAndVoice(string? demodulation, bool simulcast, string? bandwidth = null)
     {
         if (!OffAirFixtures.DecoderToolsAvailable()) return;
 
         var r = await RunPipeline(P25Fixture, new Channel
         {
-            Frequency = ChannelMhz, Mode = "P25", AlphaTag = "P25", P25Demodulation = demodulation
+            Frequency = ChannelMhz, Mode = "P25", AlphaTag = "P25", P25Demodulation = demodulation, Bandwidth = bandwidth
         }, simulcast ? SimulcastFixture.Generate() : null);
 
         Assert.Contains(r.Metadata, l => l.Contains("NAC/CC: 113"));

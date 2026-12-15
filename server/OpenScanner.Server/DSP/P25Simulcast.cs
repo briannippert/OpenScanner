@@ -15,6 +15,7 @@ internal sealed class P25Simulcast(bool automatic, double deviationHz)
     private int _index;
     private double _power, _powerSquared, _held;
 
+    internal P25AutoSelector? Selector { get; } = automatic ? new() : null;
     private int _blocks, _decoded;
     private double _squaredError;
 
@@ -33,6 +34,7 @@ internal sealed class P25Simulcast(bool automatic, double deviationHz)
 
     public void Reset()
     {
+        Selector?.Reset();
         Array.Clear(_i);
         Array.Clear(_q);
         Array.Clear(_pcm);
@@ -64,9 +66,17 @@ internal sealed class P25Simulcast(bool automatic, double deviationHz)
     private void DecodeBlock()
     {
         _blocks++;
-        // Constant-envelope C4FM stays on the original discriminator in Auto.
-        if (_power == 0 || (automatic && Size * _powerSquared < 1.04 * _power * _power))
+        if (_power == 0)
+        {
+            Selector?.Choose(false);
             return;
+        }
+
+        // Preserve the cheap discriminator path for constant-envelope signals
+        // and locked C4FM. An error-triggered trial may still need the phase.
+        bool assessPhase = Selector != null && Selector.NeedsPhaseSearch
+            && Size * _powerSquared >= 1.04 * _power * _power;
+        if (Selector != null && !assessPhase && !Selector.Choose(false)) return;
 
         // All four ideal transitions (+/-45, +/-135 degrees) have the same
         // fourth power. Its concentration selects the most open sampling phase,
@@ -88,7 +98,7 @@ internal sealed class P25Simulcast(bool automatic, double deviationHz)
             phase = p;
             offset = Math.Atan2(y, x) / 4;
         }
-        if (automatic && best < 0.25 * Symbols * Symbols) return;
+        if (assessPhase && !Selector!.Choose(best >= 0.25 * Symbols * Symbols)) return;
 
         _decoded++;
         for (int n = 0; n < Size; n++)

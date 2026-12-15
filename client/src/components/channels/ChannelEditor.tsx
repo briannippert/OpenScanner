@@ -88,7 +88,7 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                         <Select value={editing.mode} label="Mode" onChange={e => {
                             // On the radio the tone field also holds a P25 NAC, which means nothing in another mode.
                             const sameKind = [e.target.value, editing.mode].every(m => m === 'NFM' || m === 'FM');
-                            setEditing({ ...editing, mode: e.target.value, ...(onRadio && !sameKind ? { tone: '' } : {}) });
+                            setEditing({ ...editing, mode: e.target.value, bandwidth: sameKind ? editing.bandwidth : null, ...(onRadio && !sameKind ? { tone: '' } : {}) });
                         }}>
                             <MenuItem value="P25">P25 (Digital)</MenuItem>
                             <MenuItem value="DMR">DMR (Digital)</MenuItem>
@@ -135,6 +135,15 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                         <MenuItem value="c4fm">C4FM</MenuItem>
                         <MenuItem value="auto">Auto (default)</MenuItem>
                         <MenuItem value="lsm">Simulcast (LSM / CQPSK)</MenuItem>
+                    </TextField>
+                )}
+                {!onRadio && editing.mode === 'P25' && (
+                    <TextField select label="P25 filter" fullWidth
+                        value={editing.bandwidth === 'p25-narrow' ? 'p25-narrow' : 'standard'}
+                        onChange={e => setEditing({ ...editing, bandwidth: e.target.value === 'p25-narrow' ? 'p25-narrow' : null })}
+                        helperText="Try Narrow if speech breaks up. Return to Standard if you miss calls.">
+                        <MenuItem value="standard">Standard (6.25 kHz cutoff)</MenuItem>
+                        <MenuItem value="p25-narrow">Narrow (3 kHz cutoff)</MenuItem>
                     </TextField>
                 )}
                 {editing.mode === 'DMR' && (

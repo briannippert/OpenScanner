@@ -112,7 +112,7 @@ public partial class RtlDevice
         try 
         {
             _currentDecoder = string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase)
-                && channel.P25Demodulation is "auto" or "lsm"
+                && (channel.P25Demodulation is "auto" or "lsm" || channel.Bandwidth == Channel.NarrowP25)
                 ? new IqCaptureDecoder(_logger, _decoderFactory)
                 : _decoderFactory.GetDecoder(channel.Mode);
             // The decoder runs its own capture, so it needs the same front-end settings as the

@@ -16,6 +16,7 @@ Search by name, frequency, city, mode, tag or group. Combine terms such as `fire
 | **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
 | **Mode** | How to decode the channel. See below. |
 | **P25 demodulation** | SDR P25 channels only. Choose [Auto, C4FM or Simulcast](#p25-demodulation). |
+| **P25 filter** | SDR P25 only. Choose Standard (6.25 kHz cutoff) or Narrow (3 kHz cutoff) for each channel. |
 | **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. This label does not enable SDR tone squelch. |
 | **CTCSS receive squelch (Hz)** | Optional for SDR FM and NFM. Enter the continuous subaudible tone, such as `136.5`, to restrict audio, recordings and paging alerts. Leave blank for ordinary carrier squelch. Monitor bypasses the gate for listening. |
 | **Bandwidth** | NFM only. See [Analog options](#analog-options). |
@@ -63,9 +64,22 @@ Changing this setting leaves the receiver assignment and PPM correction alone.
 
 | Setting | When to use it |
 |---|---|
-| **Auto** (default for new channels) | Start here if you don't know the modulation. Every 10 ms, OpenScanner checks the signal and chooses between C4FM and CQPSK. |
+| **Auto** (default for new channels) | Start here if you don't know the modulation. OpenScanner checks the signal every 10 ms and uses recent voice frame checks to stay with a working mode. |
 | **C4FM** | Try this if a previously clear channel sounds choppy on Auto. It uses the FM discriminator. Some simulcast networks also use C4FM. |
 | **Simulcast (LSM / CQPSK)** | Try this if the signal is strong but speech breaks up where transmitters overlap. It uses the phase of the received signal to recover symbols. |
+
+**P25 filter** is independent of the demodulation mode. Existing and new
+channels use **Standard** by default. Try **Narrow** on a channel with
+broken speech or frequent frame errors. It reduces noise outside the
+center of the channel, but may also cut off part of the signal. Compare
+several calls and switch back if reception gets worse. This works in
+FastScan, when hopping, and on manual hold.
+
+**Auto** starts with C4FM. Two consecutive blocks showing a simulcast
+signal can select CQPSK. A successful voice frame check keeps the current
+mode for 600 ms. Three consecutive failed checks close together trigger
+a trial of the other mode. After a switch, Auto gives the new mode 400 ms
+to settle. Fixed modes bypass this selection.
 
 Auto and Simulcast are experimental. For CQPSK, aim for a residual
 [frequency error](settings.md#frequency-correction) within about ±600 Hz.
@@ -80,6 +94,7 @@ never syncs won't appear in the LC count.
 
 **Upgrades and imports.** Existing channels keep their saved settings.
 New channels and imports without a demodulation setting use Auto.
+For Narrow, set `bandwidth` to `p25-narrow` in JSON or CSV.
 In CSV files, use `auto`, `c4fm` or `lsm` in the `p25Demodulation` column.
 A blank CSV cell selects Auto on import. In JSON, an explicit `null` retains
 the original C4FM behavior. Omit the field to use Auto on creation.
