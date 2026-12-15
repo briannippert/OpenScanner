@@ -1,3 +1,4 @@
+import LinkQuality from '../common/LinkQuality';
 import { useScanGroups } from '../../hooks/useScanGroups';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
 import { memo, useMemo, useState } from 'react';
@@ -100,6 +101,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
             {c.alphaTag}
           </Typography>
           <ModeChip mode={c.mode} />
+          <LinkQuality quality={r.live?.quality} />
         </Box>
         <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: text.secondary }} noWrap>
           {c.frequency.toFixed(4)}{receiver && ` · ${receiver}`}
@@ -161,6 +163,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
 const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.r.channel === b.r.channel && a.receiver === b.receiver && a.r.active === b.r.active && a.r.held === b.r.held &&
   Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
+  a.r.live?.quality?.checks === b.r.live?.quality?.checks && a.r.live?.quality?.errors === b.r.live?.quality?.errors &&
   a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
   a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);

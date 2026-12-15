@@ -78,6 +78,27 @@ public class SdrManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task FastScanOwnerSurvivesRestartWithThirdDeviceAndTemporaryUnplug()
+    {
+        Attach("A", "B");
+        _channelList = [Ch(1, 151.01), Ch(2, 153.995), Ch(3, 154.175), Ch(4, 155.6025), Ch(5, 158.4)];
+        await _manager.RefreshDevicesAsync();
+        string owner = _manager.Current.Plan.OwnerOf(154.175)!.Device.Id;
+        var restarted = new SdrManager(
+            new SdrDeviceService(_db, _enumerator.Object, NullLogger<SdrDeviceService>.Instance),
+            _channels.Object, _db, NullLogger<SdrManager>.Instance);
+        Attach("C", "B", "A");
+        await restarted.RefreshDevicesAsync();
+        Assert.Equal(owner, restarted.Current.Plan.OwnerOf(154.175)!.Device.Id);
+        Assert.Equal(5, restarted.Current.Plan.FastScannedCount);
+        Attach("C");
+        await restarted.RefreshDevicesAsync();
+        Attach("C", "A", "B");
+        await restarted.RefreshDevicesAsync();
+        Assert.Equal(owner, restarted.Current.Plan.OwnerOf(155.6025)!.Device.Id);
+    }
+
+    [Fact]
     public async Task UnchangedHardware_DoesNotReplanOnPoll()
     {
         Attach("A");

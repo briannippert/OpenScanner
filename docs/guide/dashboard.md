@@ -9,6 +9,16 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 
 ![The OpenScanner dashboard (Ops layout) with the navigation menu expanded](../assets/screenshot.png){ .screenshot }
 
+## P25 reception quality
+
+Both layouts show **LC** beside FastScan channels once the decoder reports P25
+voice link-control results. For example, **LC 57/67** means 57 successful checks
+and 10 failures. Hover for details. The count turns amber when at least 10%
+of checks fail. It covers up to 100 recent results and resets when the channel
+pipeline restarts. Compare similar sample sizes when changing antennas or
+tuning. Missed sync and idle terminators don't count, so even a perfect score
+can accompany missing audio.
+
 ## Header
 
 | Item | Meaning |

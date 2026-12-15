@@ -51,6 +51,8 @@ public record ScannerState(
 /// </param>
 /// <param name="DeviceId">The SDR (<see cref="SdrDeviceConfig.Id"/>) carrying this channel.</param>
 /// <param name="EncryptedCall">Describes the encrypted call on the air, if the channel has no key for it.</param>
+/// <param name="Quality">Recent P25 link-control results.</param>
+/// <param name="Calibration">Carrier offset statistics for this channel.</param>
 public record ParallelChannelState(
     Channel Channel,
     bool IsActive,
@@ -62,8 +64,16 @@ public record ParallelChannelState(
     string? CurrentTone = null,
     double? MeasuredOffsetHz = null,
     string? DeviceId = null,
-    string? EncryptedCall = null
+    string? EncryptedCall = null,
+    ChannelQuality? Quality = null,
+    CalibrationReading? Calibration = null
 );
+
+/// <summary>Recognized P25 link-control results and failed checks in the last 100 results.</summary>
+public record ChannelQuality(int Checks, int Errors);
+
+/// <summary>Median carrier offset and median absolute deviation, in Hz.</summary>
+public record CalibrationReading(int Samples, double OffsetHz, double MadHz);
 
 /// <summary>
 /// A single point in the RF spectrum.

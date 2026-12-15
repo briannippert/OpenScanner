@@ -14,6 +14,7 @@ namespace OpenScanner.Server.Devices;
 /// </summary>
 public class ChannelPipeline : IDisposable
 {
+    internal ChannelDiagnostics Diagnostics { get; }
     private readonly Channel _channel;
     private readonly Channelizer _channelizer;
     private readonly IDecoderFactory? _decoderFactory;
@@ -148,6 +149,7 @@ public class ChannelPipeline : IDisposable
         double squelchDb = -55.0)
     {
         _channel = channel;
+        Diagnostics = new ChannelDiagnostics(string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase));
         _decoderFactory = decoderFactory;
         _logger = logger;
         _loggerFactory = loggerFactory;
@@ -258,6 +260,7 @@ public class ChannelPipeline : IDisposable
         _pendingAudioBytes = 0;
         if (_disposed || audioBytes <= 0) return;
 
+        Diagnostics.Observe(Environment.TickCount64, _isActive, SignalLevelDb, _channelizer.FrequencyOffsetHz);
         bool needsDecoder = NeedsDecoderProcess(_channel.Mode);
 
         if (needsDecoder)
@@ -518,6 +521,7 @@ public class ChannelPipeline : IDisposable
 
         _decoder.OnMetadata += (line) =>
         {
+            Diagnostics.Metadata(line);
             OnMetadata?.Invoke(_channel, line);
         };
 

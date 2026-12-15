@@ -1,0 +1,68 @@
+using OpenScanner.Server.Models;
+
+namespace OpenScanner.Server.Devices;
+
+/// <summary>FastScan measurements for one channel, reset when its pipeline is rebuilt.</summary>
+internal sealed class ChannelDiagnostics(bool p25)
+{
+    private readonly Queue<double> _offsets = new();
+    private readonly Queue<bool> _links = new();
+    private double? _floor;
+    private long _lastSample, _lastCarrier, _lastLink;
+    private bool _pending;
+    private int _errors;
+    private ChannelQuality? _quality;
+    private CalibrationReading? _reading;
+    public ChannelQuality? Quality => Volatile.Read(ref _quality);
+    public CalibrationReading? Reading => Volatile.Read(ref _reading);
+
+    // DSD-FME prints one link-control result after a synchronized LDU1.
+    // Ignore idle terminators, data packets and LDU2 encryption metadata.
+    public void Metadata(string line)
+    {
+        if (!p25) return;
+        if (line.Contains("Sync:"))
+        {
+            _pending = line.Contains("LDU1");
+            return;
+        }
+        if (!_pending) return;
+        bool failed = line.Contains("LCW FEC ERR");
+        if (!failed && !line.Contains("Group Voice Channel User") && !line.Contains("Unit to Unit Voice Channel User")) return;
+        _pending = false;
+        _links.Enqueue(failed);
+        if (failed) _errors++;
+        if (_links.Count > 100 && _links.Dequeue()) _errors--;
+        Interlocked.Exchange(ref _lastLink, Environment.TickCount64);
+        Volatile.Write(ref _quality, new ChannelQuality(_links.Count, _errors));
+    }
+
+    // Called at the channelizer's 100 ms meter cadence. An activity hang
+    // includes silence, so require a carrier above the observed idle floor.
+    public void Observe(long now, bool active, double power, double hz)
+    {
+        if (now - _lastSample < 95) return;
+        _lastSample = now;
+        if (_reading != null && now - _lastCarrier > 300_000)
+            Volatile.Write(ref _reading, null);
+        if (!active)
+        {
+            if (power > -89) _floor = _floor is double floor ? Math.Min(power, floor + 0.03) : power;
+            return;
+        }
+        if (_floor == null || power < _floor + 8 || !double.IsFinite(hz) || Math.Abs(hz) > 4000) return;
+        long lastLink = Interlocked.Read(ref _lastLink);
+        if (p25 && (lastLink == 0 || now - lastLink > 500)) return;
+        if (now - _lastCarrier > 300_000) _offsets.Clear();
+        _lastCarrier = now;
+        _offsets.Enqueue(hz);
+        if (_offsets.Count > 51) _offsets.Dequeue();
+        var sorted = _offsets.ToArray();
+        Array.Sort(sorted);
+        double median = sorted[sorted.Length / 2];
+        for (int i = 0; i < sorted.Length; i++) sorted[i] = Math.Abs(sorted[i] - median);
+        Array.Sort(sorted);
+        double mad = sorted[sorted.Length / 2];
+        Volatile.Write(ref _reading, new CalibrationReading(sorted.Length, Math.Round(median, 1), Math.Round(mad, 1)));
+    }
+}

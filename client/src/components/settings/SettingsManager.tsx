@@ -1,3 +1,4 @@
+import { calibration } from '../../lib/radios';
 import React, { memo, useState, useEffect, Suspense } from 'react';
 import {
     Button, Switch,
@@ -94,28 +95,6 @@ interface Props {
 
 const NO_LOG: string[] = [];
 const noSeed = () => {};
-
-/**
- * Turns the live per-channel frequency error into a ppm figure the user can act on.
- *
- * Only parallel FastScan measures this — it comes from the channelizer's FM discriminator DC,
- * and the single-channel path hands demodulation to rtl_fm instead. Picks the strongest active
- * channel, since a weak one's discriminator reading is mostly noise.
- */
-const measuredPpm = (state?: ScannerState): { offsetHz: number; ppm: number; label: string } | null => {
-    const active = (state?.parallelChannels ?? [])
-        .filter(pc => pc.isActive && pc.measuredOffsetHz != null && pc.channel.frequency > 0)
-        .sort((a, b) => b.signalStrength - a.signalStrength);
-    if (active.length === 0) return null;
-
-    const best = active[0];
-    const offsetHz = best.measuredOffsetHz!;
-    return {
-        offsetHz,
-        ppm: offsetHz / (best.channel.frequency * 1e6) * 1e6,
-        label: best.channel.alphaTag || `${best.channel.frequency} MHz`,
-    };
-};
 
 const formatBytes = (bytes: number): string => {
     if (!bytes || bytes < 0) return '0 B';
@@ -471,10 +450,9 @@ const SettingsManager: React.FC<Props> = ({
         }
     };
 
-    // The measured error is relative to how we are *currently* tuned, so applying it means
-    // adding it to the correction already in force, not replacing it.
-    const measured = measuredPpm(scannerState);
     const currentPpm = parseFloat(settings['SdrPpm'] ?? '') || 0;
+
+    const measured = calibration(scannerState, currentPpm);
 
     // Define known settings with friendly names
     const knownSettings: { key: string; label: string; description: string }[] = [
@@ -771,8 +749,8 @@ const SettingsManager: React.FC<Props> = ({
                                 label="Frequency Correction"
                                 description={
                                     measured
-                                        ? `Measured on ${measured.label}: ${(measured.offsetHz / 1000).toFixed(2)} kHz off, about ${(currentPpm + measured.ppm).toFixed(1)} ppm. Apply it while a strong, known-accurate signal is up.`
-                                        : 'Crystal error in ppm. Dongles without a TCXO are commonly 20–60 ppm off, which at VHF is several kHz — enough to push a narrowband channel out of the passband and break digital decoding. Open this while a strong signal is being received in parallel scan and the measured value appears here.'
+                                        ? `Measured on ${measured.label}: ${(measured.offsetHz / 1000).toFixed(2)} kHz off, about ${String(measured.ppm)} ppm. Apply only for a known accurate transmitter.`
+                                        : 'Crystal error in ppm. Dongles without a TCXO are commonly 20–60 ppm off, which at VHF is several kHz — enough to push a narrowband channel out of the passband and break digital decoding. A suggestion appears after enough stable FastScan readings.'
                                 }
                                 control={
                                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
@@ -780,7 +758,7 @@ const SettingsManager: React.FC<Props> = ({
                                             <Button
                                                 size="small"
                                                 variant="outlined"
-                                                onClick={() => handleSdrChange('SdrPpm', (currentPpm + measured.ppm).toFixed(1))}
+                                                onClick={() => handleSdrChange('SdrPpm', String(measured.ppm))}
                                             >
                                                 Apply
                                             </Button>
