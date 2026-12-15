@@ -26,12 +26,19 @@ public class OffAirDecodeTests
 
     // ---- End-to-end through ChannelPipeline + dsd-fme ----
 
-    [Fact]
-    public async Task P25_DecodesTalkgroupSourceNacAndVoice()
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("auto", false)]
+    [InlineData("lsm", true)]
+    [InlineData("auto", true)]
+    public async Task P25_DecodesTalkgroupSourceNacAndVoice(string? demodulation, bool simulcast)
     {
         if (!OffAirFixtures.DecoderToolsAvailable()) return;
 
-        var r = await RunPipeline(P25Fixture, new Channel { Frequency = ChannelMhz, Mode = "P25", AlphaTag = "P25" });
+        var r = await RunPipeline(P25Fixture, new Channel
+        {
+            Frequency = ChannelMhz, Mode = "P25", AlphaTag = "P25", P25Demodulation = demodulation
+        }, simulcast ? SimulcastFixture.Generate() : null);
 
         Assert.Contains(r.Metadata, l => l.Contains("NAC/CC: 113"));
         Assert.Contains(r.Metadata, l => l.Contains("TDU"));
@@ -235,9 +242,9 @@ public class OffAirDecodeTests
         Frequency = ChannelMhz, Mode = "DMR", AlphaTag = "DMR", DmrSlot = 1, DmrColorCode = cc, DmrTalkgroup = tg,
     };
 
-    private static async Task<PipelineResult> RunPipeline(string fixture, Channel channel)
+    private static async Task<PipelineResult> RunPipeline(string fixture, Channel channel, byte[]? iq = null)
     {
-        var iq = OffAirFixtures.ReadIq(fixture);
+        iq ??= OffAirFixtures.ReadIq(fixture);
 
         var activity = new List<(int?, int?, string?)>();
         var metadata = new List<string>();

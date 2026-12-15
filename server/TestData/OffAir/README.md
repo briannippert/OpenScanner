@@ -39,3 +39,12 @@ scaled so the filtered signal doesn't clip again.
 
 The DMR capture is the one that exposed the FastScan scaling bug. Scaled so 1944 Hz hit 80 % of full scale, it
 decoded no call LC, no colour code and no audio. Scaled at 5 kHz it decodes completely.
+
+### Synthetic simulcast test
+
+`p25_nac113_tg1.dibits` contains one dibit per byte (0–3), captured with
+`dsd-fme -f1 -c call.bin -i - -o - -s 48000` from the filtered FM discriminator
+output of the P25 fixture above. It contains the same voice call, including
+any original bit errors. `SimulcastFixture` remodulates it with pi/4 DQPSK,
+raised cosine shaping, a delayed second path, tuning error and noise. This
+exercises the entire decoder but does not represent a local on-air LSM capture.

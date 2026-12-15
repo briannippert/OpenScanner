@@ -22,6 +22,7 @@ const fields = [
   'groupName',
   'groupAvoid',
   'highPriority',
+  'p25Demodulation',
 ];
 const numbers = new Set(['frequency', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup']);
 type Row = Record<string, unknown>;

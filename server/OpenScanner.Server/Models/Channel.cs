@@ -133,6 +133,9 @@ public class Channel
     /// </summary>
     public string? Bandwidth { get; set; }
 
+    /// <summary>SDR P25 demodulation. Null keeps the original C4FM path.</summary>
+    public string? P25Demodulation { get; set; }
+
     /// <summary>
     /// Keys for decrypting this channel's voice, for P25 and DMR. In an update, leaving this
     /// out keeps the saved keys and an empty list deletes them.

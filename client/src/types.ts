@@ -39,6 +39,7 @@ export interface Channel {
      * Analog FM channel width: 'narrow' (12.5 kHz) or 'wide' (25 kHz). Null/absent uses the
      * mode's default (NFM narrow, FM wide). Sets the receive filter; ignored for digital.
      */
+    p25Demodulation?: 'auto' | 'lsm' | null;
     bandwidth?: 'narrow' | 'wide' | null;
     /** Decryption keys for P25 and DMR. */
     encryptionKeys?: ChannelKey[] | null;

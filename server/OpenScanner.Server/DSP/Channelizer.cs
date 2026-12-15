@@ -27,6 +27,7 @@ public class Channelizer
     private readonly int _inputRate;
     private readonly int _outputRate;
     private readonly double _offsetHz;
+    internal P25Simulcast? Simulcast { get; }
     private readonly bool _amMode;
 
     // u8 RTL-SDR sample -> [-1, 1]; shared by all channelizers.
@@ -133,18 +134,25 @@ public class Channelizer
     /// analog voice; P25 C4FM peaks at 1800 and DMR 4FSK at 1944, and scaling those as if they
     /// were 5 kHz leaves the decoder ~11 dB of unused headroom.
     /// </param>
+    /// <param name="p25Demodulation">Optional Phase 1 SDR demodulator ("auto" or "lsm").</param>
     public Channelizer(
         int inputRate,
         int outputRate,
         double offsetHz,
         bool amMode = false,
         double channelCutoffHz = 0,
-        double deviationHz = 5000.0)
+        double deviationHz = 5000.0,
+        string? p25Demodulation = null)
     {
         _inputRate = inputRate;
         _outputRate = outputRate;
         _offsetHz = offsetHz;
         _amMode = amMode;
+        if (p25Demodulation is "lsm" or "auto")
+        {
+            if (outputRate != 48000) throw new ArgumentException("P25 simulcast requires 48 kHz output.", nameof(outputRate));
+            Simulcast = new P25Simulcast(p25Demodulation == "auto", deviationHz);
+        }
 
         int totalDecim = inputRate / outputRate;
         if (inputRate % outputRate != 0)
@@ -368,6 +376,7 @@ public class Channelizer
             // averages out over the window, leaving the frequency error behind.
             _phaseDiffAccum += phaseD;
             sample = phaseD * _fmScale;
+            if (Simulcast != null) sample = Simulcast.Process(fI, fQ, sample);
         }
         _prevI = fI;
         _prevQ = fQ;
@@ -396,6 +405,7 @@ public class Channelizer
     {
         _ncoRe = 1.0; _ncoIm = 0; _ncoSinceNormalize = 0;
         _dcI = 0; _dcQ = 0;
+        Simulcast?.Reset();
         _fir1.Reset(); _decimCount1 = 0;
         _fir2?.Reset(); _decimCount2 = 0;
         _fir3?.Reset();
