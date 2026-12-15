@@ -49,11 +49,33 @@ public class P25MetadataTests
         Assert.Equal((null, null, "EMRG"), Parse(line));
     }
 
+    [Theory]
+    [InlineData(" P25 TSBK Emergency Group Voice Channel Grant")]
+    [InlineData("20:49:20 Sync: +P25p1 NAC/CC: 827; MPDU")]
+    [InlineData("20:49:20 Sync: +P25p1 NAC/CC: 827; TDULC")]
+    [InlineData("20:49:20 Sync: +P25p1 NAC/CC: 827; duid:EE")]
+    [InlineData(" Call Termination; TGT: 100;")]
+    [InlineData(" P25 Data Header CRC Error")]
+    [InlineData(" Ignoring LDU2 not preceeded by LDU1")]
+    [InlineData(" Decoding only P25 Phase 1 frames.")]
+    [InlineData("20:49:20 Sync: +P25p1 NAC/CC: 827; HDU")]
+    [InlineData(" HDU  ALG ID: 0x80 KEY ID: 0x0000 MI: 0x0000000000000000")]
+    public void NonVoiceMetadata_DoesNotStartACall(string line) => Assert.Null(Parse(line));
+
     [Fact]
-    public void Tsbk_Emergency_Is_Ignored()
+    public void TerminatorBursts_DoNotStartOrExtendCalls()
     {
-        // A control-channel grant may still count as activity, but never as an emergency.
-        Assert.Null(Parse(" P25 TSBK Emergency Group Voice Channel Grant")?.Tone);
+        var decoder = new P25(NullLogger<P25>.Instance);
+        int events = 0;
+        decoder.OnActivity += (_, _, _) => events++;
+        const string idle = "20:49:21 Sync: +P25p1 \u001b[36mNAC/CC: 827; \u001b[0m TDU";
+        for (int i = 0; i < 504; i++) decoder.ParseLine(idle);
+        Assert.Equal(0, events);
+
+        decoder.ParseLine("20:49:22 Sync: +P25p1 NAC/CC: 827; LDU1");
+        decoder.ParseLine("20:49:22 Sync: +P25p1 NAC/CC: 827; LDU2");
+        decoder.ParseLine(idle);
+        Assert.Equal(2, events);
     }
 
     [Fact]

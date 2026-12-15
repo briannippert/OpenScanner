@@ -72,25 +72,17 @@ public class P25 : DSDBase
     {
         line = AnsiRegex.Replace(line, "");
 
-        // TSBKs are control-channel bursts (often grants for other talkgroups), so an
-        // emergency flag on one must not mark the call on this channel.
-        bool isTsbk = line.Contains("TSBK");
-        bool isEmergency = !isTsbk && EmergencyRegex.IsMatch(line);
+        // Sync alone says nothing about voice. Some repeaters send dozens of TDUs
+        // per second while idle. Those must neither start a recording nor reset
+        // the activity timer. DSD-FME also names both LDUs in a rejection message.
+        if (line.Contains("TSBK") || line.Contains("Ignoring LDU")) return;
+        bool isEmergency = EmergencyRegex.IsMatch(line);
+        bool voice = line.Contains("LDU1") || line.Contains("LDU2") ||
+            line.Contains("Voice Channel User") || ExtendedCallRegex.IsMatch(line);
+        // An HDU can establish muting before the first voice frame arrives.
+        if (!voice && !isEmergency && !AlgorithmRegex.IsMatch(line)) return;
 
-        // P25 activity detection — avoid TSBK (control channel data bursts)
-        bool isActivity = isEmergency ||
-            line.Contains("LDU") ||          // P25 Voice Frame (LDU1/LDU2)
-            line.Contains("HDU") ||          // Header Data Unit — start of call
-            line.Contains("TDU") ||          // Terminator — end of call
-            line.Contains("Voice") ||
-            line.Contains("Group Voice") ||
-            line.Contains("Unit to Unit") ||
-            line.Contains("TGT:") ||         // Extended unit-to-unit LCW
-            (line.Contains("P25") && !isTsbk);
-
-        if (!isActivity) return;
-
-        if (!isTsbk) TrackEncryption(line);
+        TrackEncryption(line);
         bool blocked = Encryption.IsBlocked;
         SetAudioMuted(blocked);
 
@@ -133,6 +125,7 @@ public class P25 : DSDBase
             return;
         }
         _blockedEmergencyRaised = false;
+        if (!voice && !isEmergency) return;
 
         string? tone = isEmergency ? "EMRG" : null;
         RaiseActivity(src, tgt, tone);
@@ -140,8 +133,7 @@ public class P25 : DSDBase
 
     private void TrackEncryption(string line)
     {
-        // Frames that don't repeat the algorithm, and the terminators after a call, belong to
-        // whatever call came before them. The next call's header says otherwise if it differs.
+        // Voice frames that omit the algorithm inherit the current call's state.
         Encryption.Touch();
 
         var m = AlgorithmRegex.Match(line);
