@@ -22,7 +22,7 @@ public class ChannelDiagnosticsTests
         meter.Observe(now - 150, true, -18, 99);
         Assert.Null(meter.Reading);
         foreach (var line in OffAirFixtures.ReadLog(OffAirFixtures.P25)) meter.Metadata(line);
-        Assert.Equal(new ChannelQuality(10, 0), meter.Quality);
+        Assert.Equal(new ChannelQuality(10, 0, 10, 0), meter.Quality);
         now = Environment.TickCount64;
         meter.Observe(now, true, -18, 15);
         meter.Observe(now + 600, true, -18, 700);
@@ -56,7 +56,10 @@ public class ChannelDiagnosticsTests
             meter.Metadata(i < 3 ? "LCW FEC ERR" : "Group Voice Channel User - Group 1");
             meter.Metadata("LCW FEC ERR");
         }
-        Assert.Equal(new ChannelQuality(100, 2), meter.Quality);
+        meter.Metadata("Sync: +P25p1 NAC/CC: 827; LDU2");
+        meter.Metadata(" LDU2 FEC ERR ");
+        meter.Metadata(" LDU2 FEC ERR ");
+        Assert.Equal(new ChannelQuality(100, 2, 1, 1), meter.Quality);
         Assert.Null(new ChannelDiagnostics(false).Quality);
     }
 }

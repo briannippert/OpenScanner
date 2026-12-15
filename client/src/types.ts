@@ -60,7 +60,7 @@ export interface ParallelChannelState {
      */
     measuredOffsetHz?: number;
     calibration?: { samples: number; offsetHz: number; madHz: number } | null;
-    quality?: { checks: number; errors: number } | null;
+    quality?: { checks: number; errors: number; ldu2Checks?: number; ldu2Errors?: number } | null;
     /** The SDR carrying this channel. */
     deviceId?: string;
     /** Describes the encrypted call on the air, if the channel has no key for it. */

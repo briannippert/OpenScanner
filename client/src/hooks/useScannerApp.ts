@@ -17,7 +17,7 @@ import { useAppView } from './useAppView';
  * pipeline, dialog state, and the commands built on them.
  */
 export function useScannerApp() {
-  const { view, openLiveOps, openMap, openReport, openStats } = useAppView();
+  const { view, openLiveOps, openMap, openReport, openData, openStats } = useAppView();
   const [volume, setVolume] = useState<number>(() => {
     const saved = localStorage.getItem('scannerVolume');
     return saved !== null ? parseFloat(saved) : 1.0;
@@ -260,7 +260,7 @@ export function useScannerApp() {
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,
     audio, scanner, scannerState, manualHold,
-    mapAvailable, view, openLiveOps, openMap, openReport, openStats, openTransmission,
+    mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
     updateAvailable,
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug: receiver.hasSdr ? openDebug : undefined, closeDebug,

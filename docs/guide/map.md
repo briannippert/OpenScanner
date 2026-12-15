@@ -68,3 +68,20 @@ If your system is set to reduce motion, the pop and ripple are skipped and cards
 - Only the newest 5,000 calls in a range are loaded. For long ranges, such as **All time**, pick a shorter or custom range to see older calls.
 - Locations are estimates from the spoken address and may be off, especially for intersections or vague landmarks.
 - The map tiles come from [OpenStreetMap](https://www.openstreetmap.org/copyright), so the browser viewing the map needs internet access.
+
+
+## Radio positions
+
+Turn on **Radio positions** to overlay P25 GPS reports on the Call Map. The
+layer uses the selected reception time range and up to the newest 500 GPS
+reports. The service and incident filters apply to calls. To filter radio
+reports by channel, use [P25 Data](dashboard.md#p25-data).
+
+A cyan dot means the transmitting radio marked the fix as current. Amber means
+**Last fix**, which may be much older. Click a dot for coordinates and the
+time the scanner received the report. Both types are historical observations
+and do not guarantee the radio is still there. The map keeps the newest
+report per channel, NAC and radio ID. If the decoder cannot associate a
+recent source ID within the call, the marker is labeled **Unidentified**.
+Unidentified reports at the same coordinates on the same channel and NAC
+share a dot.

@@ -13,11 +13,31 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 
 Both layouts show **LC** beside FastScan channels once the decoder reports P25
 voice link-control results. For example, **LC 57/67** means 57 successful checks
-and 10 failures. Hover for details. The count turns amber when at least 10%
+and 10 failures. Hover for details, including separate LDU2 error checks when available. The count turns amber when at least 10%
 of checks fail. It covers up to 100 recent results and resets when the channel
 pipeline restarts. Compare similar sample sizes when changing antennas or
 tuning. Missed sync and idle terminators don't count, so even a perfect score
 can accompany missing audio.
+
+## P25 Data
+
+Open **P25 Data** from the navigation rail or phone menu. Choose a channel
+to see its reports, map and counts. **Reports** hides preambles, responses
+and CRC failures. **All** includes those diagnostics. The counts cover the
+latest 500 events across channels before applying the channel filter. The
+list refreshes every five seconds and works with AI call analysis off.
+
+OpenScanner reads P25 Phase 1 metadata from DSD-FME on SDR channels. It
+recognizes registration traffic, acknowledgements, data headers, supported
+clear-text packet messages, CRC failures and embedded GPS fixes. **To**
+identifies a packet destination. **From** identifies a source. Aliases are
+resolved on the same channel. A packet header can be readable even if the
+message isn't. Idle terminators don't create events or trigger recordings.
+
+The server keeps the latest 5,000 reports in the local database, separate
+from audio and transcripts. Collection starts after upgrading. Previous
+decoder logs aren't imported. Anyone with access to the scanner API can
+read stored reports, including locations and text. Restrict access accordingly.
 
 ## Header
 

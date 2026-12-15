@@ -1,3 +1,5 @@
+import { unitName, type Report } from '../../hooks/useP25Data';
+import type { NameFor } from '../../lib/aliasLabels';
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import NavigationIcon from '@mui/icons-material/Navigation';
@@ -7,6 +9,8 @@ import { CALL_GROUPS, callTypeLabel, groupOf, type MapIncident } from '../../lib
 export type LayerMode = 'markers' | 'heat' | 'both';
 
 interface Props {
+  positions?: Report[];
+  nameFor?: NameFor;
   /** One entry per incident; several calls about the same incident share a marker. */
   calls: MapIncident[];
   layers: LayerMode;
@@ -206,7 +210,7 @@ function popupFor(call: MapIncident, onPlay: (call: MapIncident) => void): HTMLE
  * The Leaflet map: OpenStreetMap tiles (darkened to match the app), one marker per
  * incident and an optional heat layer. Leaflet is driven imperatively from props.
  */
-const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, onSelect, onPlay }) => {
+const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, onSelect, onPlay, positions, nameFor }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
@@ -338,6 +342,33 @@ const CallMap: React.FC<Props> = ({ calls, layers, selectedId, fresh, fitKey, on
     const bounds = L.latLngBounds(current.map(c => [c.lat, c.lon] as [number, number]));
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: false });
   }, [fitKey]);
+
+  // Radio reports are independent of incident markers and the incident heat map.
+  const fittedRadios = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !positions?.length) { fittedRadios.current = false; return; }
+    const layer = L.layerGroup().addTo(map);
+    const bounds = L.latLngBounds([]);
+    for (const r of positions) {
+      if (r.lat == null || r.lon == null) continue;
+      const point = L.latLng(r.lat, r.lon);
+      bounds.extend(point);
+      const label = document.createElement('span');
+      label.textContent = r.alphaTag + ' · ' + unitName(r, nameFor);
+      const detail = document.createElement('div');
+      detail.textContent = label.textContent + ' · ' + r.detail + ' · Received ' +
+        new Date(r.received).toLocaleString() + ' · ' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5);
+      L.circleMarker(point, { radius: 8, color: '#092438', weight: 2, fillOpacity: 1,
+        fillColor: r.detail === 'Last fix' ? '#ffb547' : '#45dbeb' })
+        .bindTooltip(label).bindPopup(detail).addTo(layer);
+    }
+    if (!fittedRadios.current && bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15, animate: false });
+      fittedRadios.current = true;
+    }
+    return () => { layer.remove(); };
+  }, [positions, nameFor]);
 
   // Bring the selected call into view and open its popup.
   useEffect(() => {

@@ -164,6 +164,7 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
   a.r.channel === b.r.channel && a.receiver === b.receiver && a.r.active === b.r.active && a.r.held === b.r.held &&
   Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
   a.r.live?.quality?.checks === b.r.live?.quality?.checks && a.r.live?.quality?.errors === b.r.live?.quality?.errors &&
+  a.r.live?.quality?.ldu2Checks === b.r.live?.quality?.ldu2Checks && a.r.live?.quality?.ldu2Errors === b.r.live?.quality?.ldu2Errors &&
   a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
   a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
