@@ -274,6 +274,26 @@ public class RecordingServiceTests
     }
 
     [Fact]
+    public async Task FilteredNfmRecordingIsTheFileQueuedForTranscription()
+    {
+        var channel = new Channel(154.19, "Dispatch", "", "NFM");
+        var filter = OpenScanner.Server.Devices.ChannelPipeline.CreateNoiseReducer(channel)!;
+        _service.StartParallelRecording(channel, null, null, null);
+        var rng = new Random(19);
+        foreach (var level in new[] { 0.02, 0.4, 0.02, 0.3 })
+            _service.ProcessAudio(channel.Frequency, filter.Process(Noise(0.5, level, rng), "moderate"));
+        await Task.Delay(600);
+        _service.StopParallelRecording(channel.Frequency, null);
+        await _service.WhenFinalized().WaitAsync(TimeSpan.FromSeconds(30));
+
+        var saved = Assert.Single(_db.Invocations, i => i.Method.Name == "SaveTransmissionAsync");
+        var log = Assert.IsType<CallLog>(saved.Arguments[0]);
+        var path = Path.Combine(OpenScanner.Server.AppPaths.RecordingsDir, log.AudioPath!);
+        Assert.True(File.Exists(path));
+        _transcription.Verify(t => t.QueueTranscription(log, path), Times.Once);
+    }
+
+    [Fact]
     public async Task DigitalClips_AreNeverJudgedAsStatic()
     {
         // dsd-fme output can be steady (e.g. a long held tone); the check is analog-only.

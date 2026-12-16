@@ -11,6 +11,10 @@ namespace OpenScanner.Server;
 /// </summary>
 public partial class Database : IDatabase
 {
+    private volatile string _nfmNoiseReduction;
+    /// <inheritdoc />
+    public string NfmNoiseReduction => _nfmNoiseReduction;
+
     private readonly string _connectionString;
     private readonly string _dataDir;
     private readonly ILogger<Database> _logger;
@@ -59,6 +63,7 @@ public partial class Database : IDatabase
         }
         
         Initialize();
+        _nfmNoiseReduction = GetSettingAsync("NfmNoiseReduction").GetAwaiter().GetResult() ?? "off";
     }
 
     private void Initialize()
@@ -249,6 +254,7 @@ public partial class Database : IDatabase
     {
         using var conn = GetConnection();
         await conn.ExecuteAsync("INSERT OR REPLACE INTO settings (key, value) VALUES (@Key, @Value)", new { Key = key, Value = value });
+        if (key == "NfmNoiseReduction") _nfmNoiseReduction = value;
     }
 
     /// <inheritdoc />

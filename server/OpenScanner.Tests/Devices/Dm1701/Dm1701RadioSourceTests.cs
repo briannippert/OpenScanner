@@ -214,13 +214,16 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
         int starts = Count("scan Zone");
         _radio.SendAudio(3);
         _radio.Receive(1);
-        await Until(() => Count("scan Skip") == 1, "it is skipped");
+        // The sweep and the receiving status can both request a skip. The radio
+        // can also receive retries until we report that the signal has ended.
+        await Until(() => _radio.Skipped.ContainsKey(1), "the FIRE channel is skipped");
         Assert.Equal(0, _audioBytes);
         Assert.Equal("SCANNING", _source.GetState().Status);
 
         _source.AvoidFrequency(154.28, 0.1);
         _radio.Receive(0, receiving: false);
         await Until(() => Count("scan Zone") > starts, "the scan restarts with the channel back in it");
+        Assert.Equal(0, _audioBytes); // Includes all audio queued before the status was processed.
     }
 
     [Fact]

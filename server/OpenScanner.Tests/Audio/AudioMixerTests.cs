@@ -35,6 +35,24 @@ public class AudioMixerTests : IDisposable
         return got;
     }
 
+    [Fact]
+    public void ChangingLayoutMovesQueuedAudioAndPreservesFrequencyOrder()
+    {
+        _mixer.SetLayout([4, 1, 2, 3, 2]);
+        _mixer.Open(2);
+        _mixer.Enqueue(2, Mono(1000));
+        _mixer.SetStereoLayout("alternate");
+        Assert.Equal((0, 1000), First(MixOnce()));
+        _mixer.SetStereoLayout("halves");
+        Assert.Equal((1000, 0), First(MixOnce()));
+        _mixer.SetLayout([5, 4, 3, 2, 1]);
+        Assert.Equal((1d, 0d), _mixer.PanFor(3));
+        Assert.Equal((0d, 1d), _mixer.PanFor(4));
+        _mixer.SetLayout([2]);
+        var (left, right) = _mixer.PanFor(2);
+        Assert.Equal(left, right, 10);
+    }
+
     /// <summary>
     /// A channel outside the layout (a hopper's lock-on) plays at full level on both sides,
     /// identical to the mono stream it replaced.

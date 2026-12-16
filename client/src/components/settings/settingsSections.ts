@@ -4,6 +4,7 @@
  */
 export type SettingsSection =
   | 'transcription'
+  | 'audio'
   | 'radios'
   | 'notifications'
   | 'integrations'

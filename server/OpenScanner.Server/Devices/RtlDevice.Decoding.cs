@@ -119,11 +119,14 @@ public partial class RtlDevice
             // wideband scan that found the signal — otherwise the scanner detects at one gain
             // and listens at another.
             _currentDecoder.Tuning = CurrentTuning(channel);
+            var filter = ChannelPipeline.CreateNoiseReducer(channel);
             if (_currentDecoder is InProcessAnalogDecoder analog)
             {
                 analog.SquelchDb = _state.Squelch ?? DefaultSquelchSnrDb;
                 // Monitor audio goes to the live stream only.
-                analog.OnMonitorAudio += chunk => _mixer.Enqueue(channel.Frequency, chunk);
+                var monitorFilter = ChannelPipeline.CreateNoiseReducer(channel);
+                analog.OnMonitorAudio += chunk => _mixer.Enqueue(channel.Frequency,
+                    monitorFilter?.Process(chunk, _db.NfmNoiseReduction) ?? chunk);
             }
 
             _lockedAudioFrequency = channel.Frequency;
@@ -131,6 +134,9 @@ public partial class RtlDevice
 
             _currentDecoder.OnAudio += (chunk) => 
             {
+                var original = chunk;
+                chunk = filter?.Process(chunk, _db.NfmNoiseReduction) ?? chunk;
+
                 // Maintain pre-roll buffer
                 lock (_preRollBuffer)
                 {
@@ -146,8 +152,8 @@ public partial class RtlDevice
 
                 // Analyze for Fire Tone Outs and MDC1200 signaling. The tone detector is shared
                 // with other SDRs, so this channel gets its own keyed stream.
-                _toneDetector.ProcessAudio(chunk, channel.Frequency);
-                _mdc.ProcessAudio(chunk);
+                _toneDetector.ProcessAudio(original, channel.Frequency);
+                _mdc.ProcessAudio(original);
                 _mixer.Enqueue(channel.Frequency, chunk);
 
                 _recordingService.ProcessAudio(channel.Frequency, chunk);

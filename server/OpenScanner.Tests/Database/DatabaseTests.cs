@@ -33,6 +33,16 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task NfmNoiseReductionFollowsSavedSetting()
+    {
+        IDatabase database = _db;
+        Assert.Equal("off", database.NfmNoiseReduction);
+        await database.SetSettingAsync("NfmNoiseReduction", "moderate");
+        Assert.Equal("moderate", database.NfmNoiseReduction);
+        Assert.Equal("moderate", await database.GetSettingAsync("NfmNoiseReduction"));
+    }
+
+    [Fact]
     public async Task DmrPacketReachesMapWithoutTriggeringVoice()
     {
         using var store = new RadioDataStore(_db, Mock.Of<ILogger<RadioDataStore>>());

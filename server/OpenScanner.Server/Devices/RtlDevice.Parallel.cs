@@ -45,9 +45,12 @@ public partial class RtlDevice
                 _decoderFactory, _logger, _loggerFactory, _state.Squelch ?? DefaultSquelchSnrDb);
 
             // Wire up events
-            pipeline.OnAudio += HandleParallelAudio;
+            var filter = ChannelPipeline.CreateNoiseReducer(ch);
+            pipeline.OnAudio += (channel, audio) => HandleParallelAudio(channel, audio, filter);
             // Monitor-only audio is for the live stream: never recorded or tone-analysed.
-            pipeline.OnMonitorAudio += (channel, audio) => _mixer.Enqueue(channel.Frequency, audio);
+            var monitorFilter = ChannelPipeline.CreateNoiseReducer(ch);
+            pipeline.OnMonitorAudio += (channel, audio) => _mixer.Enqueue(channel.Frequency,
+                monitorFilter?.Process(audio, _db.NfmNoiseReduction) ?? audio);
             pipeline.OnActivity += HandleParallelActivity;
             pipeline.OnActivityEnded += HandleParallelActivityEnded;
             pipeline.OnEncrypted += HandleParallelEncrypted;
@@ -295,9 +298,9 @@ public partial class RtlDevice
     /// <summary>
     /// Handle audio from a parallel channel pipeline. Enqueue the channel's mono samples for
     /// the stereo mixer (which sums all active channels into one panned stream) and route the
-    /// untouched mono audio to per-channel recording.
+    /// same mono audio to per-channel recording.
     /// </summary>
-    private void HandleParallelAudio(Channel channel, byte[] audio)
+    private void HandleParallelAudio(Channel channel, byte[] audio, NfmNoiseReducer? filter)
     {
         // Each channel gets its own tone-detection state: the detector is stateful, and
         // interleaving different channels' chunks into one state breaks Tone A -> Tone B
@@ -306,6 +309,8 @@ public partial class RtlDevice
         // MDC1200 is decoded per-channel inside each ChannelPipeline (analog modes),
         // which attributes the unit ID to the correct channel; the shared decoder here
         // could neither decode interleaved multi-channel audio nor attribute it.
+
+        audio = filter?.Process(audio, _db.NfmNoiseReduction) ?? audio;
 
         // Enqueue mono samples for the mixer instead of broadcasting per-channel stereo.
         _mixer.Enqueue(channel.Frequency, audio);

@@ -23,6 +23,28 @@ describe('SettingsManager sections', () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
   });
 
+  it('restores and saves the live stereo layout', async () => {
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ StereoLayout: 'halves' }) }));
+    render(<SettingsManager open onClose={() => {}} section="audio" />);
+    await screen.findByText('Split by halves');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Stereo layout' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Alternate left/right' }));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/settings/StereoLayout'),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify('alternate') }));
+  });
+
+  it('saves the NFM noise reduction level from Audio', async () => {
+    render(<SettingsManager open onClose={() => {}} />);
+    await screen.findByRole('heading', { name: 'Transcription' });
+    goTo('Audio');
+    const level = screen.getByRole('combobox', { name: 'NFM noise reduction' });
+    expect(level).toHaveTextContent('Off');
+    fireEvent.mouseDown(level);
+    fireEvent.click(await screen.findByRole('option', { name: 'Moderate' }));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/settings/NfmNoiseReduction'),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify('moderate') }));
+  });
+
   it('shows one page at a time, picked from the list', async () => {
     const onSectionChange = vi.fn();
     render(<SettingsManager open onClose={() => {}} onSectionChange={onSectionChange} />);
