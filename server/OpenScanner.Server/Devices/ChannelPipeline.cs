@@ -416,6 +416,10 @@ public class ChannelPipeline : IDisposable
             _ => (0, 5000),
         };
 
+    internal static NfmNoiseReducer? CreateNoiseReducer(Channel channel) =>
+        channel.Mode?.ToUpperInvariant() is "NFM" or "FM" &&
+        !IsWideband(channel.Mode, channel.Bandwidth) ? new() : null;
+
     /// <summary>
     /// Whether an analog FM channel is 25 kHz wideband. An explicit bandwidth wins; otherwise
     /// NFM means narrow and plain FM means wide.

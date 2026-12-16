@@ -11,7 +11,7 @@ namespace OpenScanner.Server.Audio;
 /// Overlapping transmissions play at the same time, even when different dongles hear them.</para>
 ///
 /// <para>Fast-scanned channels are spread left to right by frequency, so each keeps a fixed
-/// place in the stereo field. The layout only changes when the channel plan does. A channel
+/// place in the stereo field. Changing the stereo setting redistributes the current plan. A channel
 /// outside the layout (one a hopping SDR has locked on to) plays centred at full level, exactly
 /// as the mono stream did before audio was mixed.</para>
 ///
@@ -83,7 +83,9 @@ public sealed class AudioMixer : IDisposable
 
     private readonly object _lock = new();
     private readonly Dictionary<double, ChannelQueue> _queues = new();
-    private Dictionary<double, (double Left, double Right)> _pans = new();
+    private readonly Dictionary<double, (double Left, double Right)> _pans = new();
+    private double[] _frequencies = [];
+    private string _layout = "spread";
     private readonly Func<long> _nowMs;
     private readonly bool _runClock;
 
@@ -105,20 +107,46 @@ public sealed class AudioMixer : IDisposable
         _runClock = runClock;
     }
 
-    /// <summary>
-    /// Sets the stereo layout: these channels are spread left to right by frequency using
-    /// equal-power panning. A single channel sits in the centre.
-    /// </summary>
+    /// <summary>Assign stable positions by frequency across all fast-scanning receivers.</summary>
     public void SetLayout(IEnumerable<double> frequencies)
     {
-        var sorted = frequencies.Distinct().OrderBy(f => f).ToList();
-        var pans = new Dictionary<double, (double, double)>();
-        for (int i = 0; i < sorted.Count; i++)
+        var sorted = frequencies.Distinct().Order().ToArray();
+        lock (_lock)
         {
-            double pan = sorted.Count == 1 ? 0.5 : (double)i / (sorted.Count - 1); // 0 = left, 1 = right
-            pans[sorted[i]] = (Math.Cos(pan * Math.PI / 2.0), Math.Sin(pan * Math.PI / 2.0));
+            _frequencies = sorted;
+            UpdatePans();
         }
-        lock (_lock) _pans = pans;
+    }
+
+    /// <summary>Apply the listening preference without interrupting active audio queues.</summary>
+    public void SetStereoLayout(string? layout)
+    {
+        lock (_lock)
+        {
+            _layout = layout ?? "spread";
+            UpdatePans();
+        }
+    }
+
+    private void UpdatePans()
+    {
+        _pans.Clear();
+        int count = _frequencies.Length;
+        for (int i = 0; i < count; i++)
+        {
+            double pan = count == 1 ? 0.5 : _layout switch
+            {
+                "alternate" => i % 2,
+                "halves" => i < (count + 1) / 2 ? 0 : 1,
+                _ => (double)i / (count - 1)
+            };
+            _pans[_frequencies[i]] = pan switch
+            {
+                0 => (1, 0),
+                1 => (0, 1),
+                _ => (Math.Cos(pan * Math.PI / 2), Math.Sin(pan * Math.PI / 2))
+            };
+        }
     }
 
     /// <summary>The pan gains a channel would be mixed at.</summary>

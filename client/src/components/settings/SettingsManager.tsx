@@ -12,6 +12,7 @@ import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import MonitorIcon from '@mui/icons-material/Monitor';
 import DownloadIcon from '@mui/icons-material/Download';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
 import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
 import NotificationsIcon from '@mui/icons-material/Notifications';
@@ -468,6 +469,7 @@ const SettingsManager: React.FC<Props> = ({
     const hasRadios = !!sdrs.radios && sdrs.radios.devices.length > 0;
     type Page = { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' };
     const allPages: Page[] = [
+        { id: 'audio', label: 'Audio', icon: <GraphicEqIcon />, group: 'Settings' },
         { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
         ...(hasSdr ? [{ id: 'radios' as const, label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' as const }] : []),
         { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
@@ -518,6 +520,44 @@ const SettingsManager: React.FC<Props> = ({
                             label="Hide incomplete radio ID trails"
                             description="In call conversations, show the participant trail only when every radio has an alias. Saved for this browser only."
                             control={<Switch checked={hideIncompleteRadioIds} onChange={(_, checked) => setHideIncompleteRadioIds(checked)} inputProps={{ 'aria-label': 'Hide incomplete radio ID trails' }} />}
+                        />
+                    </Section>
+                );
+            case 'audio':
+                return (
+                    <Section>
+                        <Row
+                            label="Stereo layout"
+                            description="Fast Scan orders channels by frequency. Spread places them across the stereo field. Alternate switches sides with each channel. Split sends the lower half left and the upper half right. Only live audio changes."
+                            control={
+                                <Select
+                                    size="small"
+                                    inputProps={{ 'aria-label': 'Stereo layout' }}
+                                    value={settings['StereoLayout'] || 'spread'}
+                                    onChange={(e) => handleValueChange('StereoLayout', e.target.value)}
+                                >
+                                    <MenuItem value="spread">Stereo spread</MenuItem>
+                                    <MenuItem value="alternate">Alternate left/right</MenuItem>
+                                    <MenuItem value="halves">Split by halves</MenuItem>
+                                </Select>
+                            }
+                        />
+                        <Row
+                            label="NFM noise reduction"
+                            description="Reduce static on narrowband FM channels. Applies to live audio, new recordings and their transcriptions. Start with Moderate. Aggressive may soften quiet speech."
+                            control={
+                                <Select
+                                    size="small"
+                                    inputProps={{ 'aria-label': 'NFM noise reduction' }}
+                                    value={settings['NfmNoiseReduction'] || 'off'}
+                                    onChange={(e) => handleValueChange('NfmNoiseReduction', e.target.value)}
+                                >
+                                    <MenuItem value="off">Off</MenuItem>
+                                    <MenuItem value="light">Light</MenuItem>
+                                    <MenuItem value="moderate">Moderate</MenuItem>
+                                    <MenuItem value="aggressive">Aggressive</MenuItem>
+                                </Select>
+                            }
                         />
                     </Section>
                 );

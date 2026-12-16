@@ -12,6 +12,7 @@ public class SettingsControllerTests
 {
     private readonly Mock<IDatabase> _dbMock;
     private readonly Mock<ITranscriptionService> _transcriptionMock;
+    private readonly OpenScanner.Server.Audio.AudioMixer _mixer = new();
     private readonly SettingsController _controller;
 
     public SettingsControllerTests()
@@ -20,7 +21,18 @@ public class SettingsControllerTests
         _transcriptionMock = new Mock<ITranscriptionService>();
         var ntfy = new NtfyNotificationService(Mock.Of<IRadioSource>(), _transcriptionMock.Object, _dbMock.Object,
             Mock.Of<IHttpClientFactory>(), TimeProvider.System, NullLogger<NtfyNotificationService>.Instance);
-        _controller = new SettingsController(_dbMock.Object, _transcriptionMock.Object, ntfy);
+        _controller = new SettingsController(_dbMock.Object, _transcriptionMock.Object, ntfy, _mixer);
+    }
+
+    [Fact]
+    public async Task StereoLayoutAppliesToCurrentPlan()
+    {
+        _mixer.SetLayout([1, 2, 3, 4]);
+        Assert.IsType<OkResult>(await _controller.UpdateSetting("StereoLayout", "alternate"));
+        _dbMock.Verify(db => db.SetSettingAsync("StereoLayout", "alternate"), Times.Once);
+        Assert.Equal((0d, 1d), _mixer.PanFor(2));
+        Assert.IsType<BadRequestObjectResult>(await _controller.UpdateSetting("StereoLayout", "invalid"));
+        Assert.Equal((0d, 1d), _mixer.PanFor(2));
     }
 
     [Fact]

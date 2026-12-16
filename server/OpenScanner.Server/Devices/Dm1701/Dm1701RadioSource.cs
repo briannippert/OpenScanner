@@ -156,6 +156,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         public int? Source { get; set; }
         public int? Target { get; set; }
         public string? Tone { get; set; }
+        public NfmNoiseReducer? Filter { get; init; }
         public bool IsAnalog => Channel.Mode is "FM" or "NFM";
     }
 
@@ -686,7 +687,7 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
 
     private void StartCall(Session s, Dm1701Status status, Channel channel)
     {
-        s.Call = new Call { Channel = channel, Zone = status.Zone, Position = status.Position, LastActive = _time.GetUtcNow() };
+        s.Call = new Call { Channel = channel, Filter = ChannelPipeline.CreateNoiseReducer(channel), Zone = status.Zone, Position = status.Position, LastActive = _time.GetUtcNow() };
         s.LastCallInfo = default;
         _upsampler.Reset();
         UpdateState(_state with
@@ -728,13 +729,15 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
             lock (_preRoll) _preRoll.Clear();
             _recording.StartParallelRecording(call.Channel, call.Source, call.Target, null);
         }
-        OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
-        _recording.ProcessAudio(call.Channel.Frequency, chunk);
         if (call.IsAnalog)
         {
             _toneDetector.ProcessReceiverAudio(chunk, call.Channel.Frequency);
             _mdc.ProcessAudio(chunk);
         }
+
+        chunk = call.Filter?.Process(chunk, _db.NfmNoiseReduction) ?? chunk;
+        OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+        _recording.ProcessAudio(call.Channel.Frequency, chunk);
 
         lock (_preRoll)
         {

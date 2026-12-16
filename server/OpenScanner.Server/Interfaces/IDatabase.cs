@@ -291,6 +291,9 @@ public interface IDatabase
     /// <summary>Forgets an SDR and clears channel pins to it in one transaction. Returns false if unknown.</summary>
     Task<bool> ForgetSdrDeviceAsync(string id);
 
+    /// <summary>Cached for use on the SDR audio thread.</summary>
+    string NfmNoiseReduction => "off";
+
     /// <summary>
     /// Retrieves a system setting by key.
     /// </summary>

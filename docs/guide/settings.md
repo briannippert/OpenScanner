@@ -2,13 +2,27 @@
 
 Open **Settings** from the header. Pick a page from the list on the left (a row of tabs on a phone). Changes apply immediately.
 
-The pages are in two groups: **Settings** (Transcription, Radios, Notifications, Integrations, Storage, Display) and **System** (Software Update, Diagnostics, Power).
+The pages are in two groups: **Settings** (Audio, Transcription, Radios, Notifications, Integrations, Storage, Display) and **System** (Software Update, Diagnostics, Power).
 
 ![Settings, with the list of pages on the left](../assets/settings.png){ .screenshot }
 
 On a phone the pages are a row of tabs, and Settings fills the screen.
 
 ![Settings on a phone](../assets/settings-phone.png){ .screenshot width="320" }
+
+## Audio
+
+**Stereo layout** controls live Fast Scan audio for all listeners. OpenScanner sorts channels by frequency across receivers. Each channel keeps its position even when other channels go quiet.
+
+- **Stereo spread** (default) gradually pans from left to right.
+- **Alternate left/right** sends the lowest frequency left, the next right, then repeats.
+- **Split by halves** sends the lower frequencies left and the upper frequencies right. With an odd number of channels, the middle frequency goes left.
+
+A single channel stays centered. Recordings and transcription stay mono.
+
+**NFM noise reduction** reduces hiss on narrowband FM channels. It starts **Off**. Try **Moderate** first, **Light** if quiet words sound muffled, or **Aggressive** for especially noisy reception.
+
+The setting applies immediately to live listening and new audio recorded by the scanner. Local and remote transcription use the same recording. Existing recordings stay unchanged. Fire tone and MDC1200 detection use the original signal at every level.
 
 ## Transcription
 

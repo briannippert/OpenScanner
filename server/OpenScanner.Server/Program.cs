@@ -145,6 +145,8 @@ builder.Services.AddOpenApiDocument(config =>
 });
 
 var app = builder.Build();
+app.Services.GetRequiredService<OpenScanner.Server.Audio.AudioMixer>().SetStereoLayout(
+    await app.Services.GetRequiredService<IDatabase>().GetSettingAsync("StereoLayout"));
 
 app.UseResponseCompression();
 app.UseCors(c => c.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
