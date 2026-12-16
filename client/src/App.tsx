@@ -1,3 +1,4 @@
+import { MuteContext } from './components/channels/MuteContext';
 import { lazy, memo, Suspense, useEffect } from 'react';
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
@@ -52,6 +53,7 @@ function App() {
   }, [view, stopAudio]);
 
   return (
+    <MuteContext.Provider value={scanner}>
       <Box sx={{
         display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw',
         bgcolor: 'background.default', overflow: 'hidden', position: 'relative',
@@ -201,6 +203,7 @@ function App() {
           </Alert>
         </Snackbar>
       </Box>
+    </MuteContext.Provider>
   );
 }
 

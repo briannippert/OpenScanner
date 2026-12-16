@@ -36,6 +36,23 @@ public class AudioMixerTests : IDisposable
     }
 
     [Fact]
+    public void MutingDropsOnlyTheSelectedQueueAndUnmuteResumesWithoutReopening()
+    {
+        _mixer.Open(155);
+        _mixer.Open(156);
+        _mixer.Enqueue(155, Mono(100));
+        _mixer.Enqueue(156, Mono(200));
+        _mixer.ApplyMutes(new([], [], [155], []));
+        _mixer.Enqueue(155, Mono(300));
+        Assert.Equal(0, _mixer.QueuedSamples(155));
+        Assert.True(_mixer.QueuedSamples(156) > 0);
+        Assert.NotNull(MixOnce());
+        _mixer.ApplyMutes(new([], [], [], []));
+        _mixer.Enqueue(155, Mono(400));
+        Assert.True(_mixer.QueuedSamples(155) > 0);
+    }
+
+    [Fact]
     public void ChangingLayoutMovesQueuedAudioAndPreservesFrequencyOrder()
     {
         _mixer.SetLayout([4, 1, 2, 3, 2]);

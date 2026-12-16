@@ -1,5 +1,6 @@
 import { channelLevel, signalLevel } from '../../lib/signalLevel';
 import LinkQuality from '../common/LinkQuality';
+import { MutedLabel } from '../channels/LiveMute';
 import React from 'react';
 import { Box, Typography, Paper, Chip, ThemeProvider } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -143,7 +144,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                                                     transition: 'color 0.3s ease',
                                                 }}>
-                                                    {pc.channel.alphaTag || pc.channel.frequency}
+                                                    {pc.channel.alphaTag || pc.channel.frequency}<MutedLabel channel={pc.channel} />
                                                     {pc.isRecording ? ' [REC]' : ''}
                                                 </Typography>
                                                 <LinkQuality quality={pc.quality} />
@@ -230,7 +231,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                 </Typography>
                                 <Box display="flex" justifyContent="center" gap={1} alignItems="center">
                                     <Typography variant="caption" color="text.secondary" sx={{ letterSpacing: 2 }}>MHz</Typography>
-                                    {displayAlpha && <Chip label={displayAlpha} size="small" sx={infoChipSx} />}
+                                    {displayAlpha && <Chip label={<>{displayAlpha}<MutedLabel channel={state.currentChannel} /></>} size="small" sx={infoChipSx} />}
                                     {displayMode && (
                                         <Chip
                                             label={getModeLabel(displayMode)}

@@ -1,3 +1,4 @@
+import { MutedLabel } from '../channels/LiveMute';
 /**
  * Ops layout: what the scanner is doing right now, compact. `strip` is one wide band for the
  * center column; `card` stacks the same content for a narrow screen.
@@ -192,7 +193,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
             {state.lastDetectedTone && <Badge label={`ALERT · ${state.lastDetectedTone}`} color={status.warn} />}
           </Box>
           <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
-            {ch?.alphaTag || (ch ? `${ch.frequency.toFixed(4)} MHz` : state.status === 'IDLE' ? 'Idle' : 'Scanning…')}
+            {ch?.alphaTag || (ch ? `${ch.frequency.toFixed(4)} MHz` : state.status === 'IDLE' ? 'Idle' : 'Scanning…')}<MutedLabel channel={ch} />
           </Typography>
           {!card && meta}
         </Box>

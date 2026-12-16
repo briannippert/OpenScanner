@@ -188,6 +188,11 @@ app.MapControllers(); // Map the controllers
 
 // --- WebSockets ---
 var wsBroadcaster = app.Services.GetRequiredService<WebSocketBroadcaster>();
+var mutes = app.Services.GetRequiredService<IDatabase>().Mutes;
+var liveMixer = app.Services.GetRequiredService<AudioMixer>();
+mutes.Changed += liveMixer.ApplyMutes;
+liveMixer.ApplyMutes(mutes.Current);
+mutes.Changed += _ => wsBroadcaster.BroadcastMutes();
 // AI call analysis finishes after the transcript was already broadcast; re-send the log so
 // clients pick up its call type and incident location.
 app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsBroadcaster.BroadcastLog;

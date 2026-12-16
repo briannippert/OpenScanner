@@ -583,6 +583,8 @@ public partial class RtlDevice : ISdrWorker
     /// <inheritdoc />
     public byte[][] GetPreRollBuffer()
     {
+        // Only the live WebSocket reads this copy. Recording keeps the full buffer.
+        if (_lockedAudioFrequency is double frequency && _db.Mutes?.Current.Sdr.Contains(frequency) == true) return [];
         lock (_preRollBuffer)
         {
             return _preRollBuffer.ToArray();

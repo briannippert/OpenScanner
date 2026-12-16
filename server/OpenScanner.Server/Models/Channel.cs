@@ -75,6 +75,8 @@ public class Channel
     /// If true, the channel will be skipped during scanning.
     /// </summary>
     public bool Avoid { get; set; }
+    public bool Muted { get; set; }
+    public bool EffectiveMuted { get; set; }
 
     public bool HighPriority { get; set; }
 

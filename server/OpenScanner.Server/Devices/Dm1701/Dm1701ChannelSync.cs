@@ -26,7 +26,17 @@ public class Dm1701ChannelSync
     /// <summary>Initializes a new instance of the <see cref="Dm1701ChannelSync"/> class.</summary>
     public Dm1701ChannelSync(IDatabase db) => _db = db;
 
-    private record Notes(string Description, string Tag, string License, string? City, string? State, double? Lat, double? Lon, double? Range, bool Avoid, int? GroupId = null);
+    private record Notes(string Description, string Tag, string License, string? City, string? State, double? Lat, double? Lon, double? Range, bool Avoid, int? GroupId = null, bool Muted = false);
+
+    internal static async Task ClearSavedMutesAsync(IDatabase db)
+    {
+        var saved = await db.GetSettingAsync(NotesSetting);
+        if (saved == null) return;
+        var notes = JsonSerializer.Deserialize<Dictionary<string, Notes>>(saved);
+        if (notes == null || !notes.Values.Any(n => n.Muted)) return;
+        await db.SetSettingAsync(NotesSetting, JsonSerializer.Serialize(
+            notes.ToDictionary(pair => pair.Key, pair => pair.Value with { Muted = false })));
+    }
 
     /// <summary>Whether two frequencies in MHz are the same channel.</summary>
     internal static bool SameFrequency(double a, double b) => Math.Abs(a - b) < SameFrequencyMhz;
@@ -37,8 +47,8 @@ public class Dm1701ChannelSync
         var existing = (await _db.GetAllChannelsAsync()).ToList();
         var saved = await _db.GetSettingAsync(NotesSetting);
         var notes = (saved == null ? null : JsonSerializer.Deserialize<Dictionary<string, Notes>>(saved)) ?? new();
-        foreach (var c in existing)
-            notes[Key(c.Frequency)] = new Notes(c.Description, c.Tag, c.License, c.City, c.State, c.Lat, c.Lon, c.Range, c.Avoid, c.GroupId);
+        foreach (var c in existing.Where(c => c.IsOnRadio))
+            notes[Key(c.Frequency)] = new Notes(c.Description, c.Tag, c.License, c.City, c.State, c.Lat, c.Lon, c.Range, c.Avoid, c.GroupId, c.Muted);
         await _db.SetSettingAsync(NotesSetting, JsonSerializer.Serialize(notes));
 
         // The channels table holds one channel per frequency: the SDR's if it has one, else the zone's first.
@@ -54,7 +64,7 @@ public class Dm1701ChannelSync
             if (notes.TryGetValue(Key(c.Frequency), out var n))
             {
                 (c.Description, c.Tag, c.License, c.City, c.State) = (n.Description, n.Tag, n.License, n.City, n.State);
-                (c.Lat, c.Lon, c.Range, c.Avoid) = (n.Lat, n.Lon, n.Range, n.Avoid);
+                (c.Lat, c.Lon, c.Range, c.Avoid, c.Muted) = (n.Lat, n.Lon, n.Range, n.Avoid, n.Muted);
                 c.GroupId = n.GroupId;
             }
 

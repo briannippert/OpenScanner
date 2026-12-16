@@ -63,8 +63,12 @@ public partial class Database : IDatabase
         }
         
         Initialize();
+        Mutes = new(this);
+        Mutes.Refresh();
         _nfmNoiseReduction = GetSettingAsync("NfmNoiseReduction").GetAwaiter().GetResult() ?? "off";
     }
+
+    public Services.LiveAudioMuteService Mutes { get; }
 
     private void Initialize()
     {
@@ -139,6 +143,10 @@ public partial class Database : IDatabase
             conn.Execute("ALTER TABLE fire_tones ADD COLUMN channelFrequency REAL");
         if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('channels') WHERE name='ctcssHz'") == 0)
             conn.Execute("ALTER TABLE channels ADD COLUMN ctcssHz REAL");
+        if (conn.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('channels') WHERE name='muted'") == 0)
+            conn.Execute("ALTER TABLE channels ADD COLUMN muted INTEGER NOT NULL DEFAULT 0");
+        conn.Execute("CREATE TABLE IF NOT EXISTS MutedScanGroups(id INTEGER PRIMARY KEY)");
+        conn.Execute("CREATE TABLE IF NOT EXISTS MutedGroups(tag TEXT PRIMARY KEY)");
 
         conn.Execute(@"
             CREATE TABLE IF NOT EXISTS radio_events (

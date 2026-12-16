@@ -57,7 +57,9 @@ public class ScanGroupsController(IDatabase db, IRadioSource radio) : Controller
         var count = await conn.ExecuteAsync("DELETE FROM scan_groups WHERE id=@Id", new { Id = id }, tx);
         if (count == 0) return NotFound();
         await conn.ExecuteAsync("UPDATE channels SET groupId=NULL WHERE groupId=@Id", new { Id = id }, tx);
+        await conn.ExecuteAsync("DELETE FROM MutedScanGroups WHERE id=@id", new { id }, tx);
         tx.Commit();
+        db.Mutes.Refresh();
         radio.ReloadChannels();
         return Ok();
     }

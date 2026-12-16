@@ -1,3 +1,4 @@
+import type { ScanMute } from '../components/channels/MuteContext';
 import { groupsChanged } from './useScanGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState, IncidentSummary } from '../types';
@@ -95,17 +96,42 @@ export function useScannerSocket() {
     body: JSON.stringify(body),
   });
 
+  const [scanMutes, setScanMutes] = useState<ScanMute[]>([]);
+  const [mutedGroups, setMutedGroups] = useState<string[]>([]);
+  const channelRevision = useRef(0);
   const refreshChannels = useCallback(() => {
+    const revision = ++channelRevision.current;
+    fetch('/api/scanner/mutes').then(r => r.json()).then(data => {
+      if (revision === channelRevision.current) {
+        setMutedGroups(data.groups ?? []);
+        setScanMutes(data.scanGroups ?? []);
+      }
+    }).catch(err => console.error('Failed to fetch mutes:', err));
     fetch('/api/channels')
       .then(res => res.json())
-      .then(data => setChannels(data))
-      .catch(err => console.error('Failed to fetch channels:', err));
+      .then(data => { if (revision === channelRevision.current) setChannels(data); })
+      .catch(err => console.error('Failed to fetch channels:', err))
+      .finally(() => setChannelsLoaded(true));
   }, []);
 
   useEffect(() => {
     window.addEventListener(groupsChanged, refreshChannels);
     return () => window.removeEventListener(groupsChanged, refreshChannels);
   }, [refreshChannels]);
+
+  const changeMute = async (target?: Channel | string | number) => {
+    if (typeof target === 'number') {
+      const muted = !scanMutes.find(g => g.id === target)?.muted;
+      if (await request('Changing scan group mute', '/api/scan-groups/' + target + '/mute', { method: 'PUT', ...jsonBody({ muted }) }))
+        refreshChannels();
+      return;
+    }
+    const group = typeof target === 'string';
+    const url = group ? '/api/scanner/mutes/group' : target ? '/api/channels/' + target.id + '/mute' : '/api/scanner/mutes';
+    const body = group ? { tag: target, muted: !mutedGroups.includes(target) } : { muted: !target?.muted };
+    if (await request('Changing live audio mute', url, target ? { method: 'PUT', ...jsonBody(body) } : { method: 'DELETE' }))
+      refreshChannels();
+  };
 
   const refreshFireTones = useCallback(() => {
     fetch('/api/firetones')
@@ -197,8 +223,8 @@ export function useScannerSocket() {
     const wsControlUrl = `${wsProtocol}//${window.location.host}/ws/control`;
     let closed = false;
 
-    fetch('/api/channels').then(r => r.json()).then(setChannels)
-      .catch(err => console.error('Failed to fetch channels:', err)).finally(() => setChannelsLoaded(true));
+    refreshChannels();
+    let pendingRefresh: ReturnType<typeof setTimeout> | undefined;
     fetch('/api/firetones').then(r => r.json()).then(setFireTones)
       .catch(err => console.error('Failed to fetch fire tones:', err));
     fetch('/api/history').then(r => r.json()).then(setCallLog)
@@ -210,7 +236,7 @@ export function useScannerSocket() {
 
     const connectControlWs = () => {
       wsControl.current = new WebSocket(wsControlUrl);
-      wsControl.current.onopen = () => { setIsConnected(true); setHasConnected(true); setReconnectAt(null); };
+      wsControl.current.onopen = () => { refreshChannels(); setIsConnected(true); setHasConnected(true); setReconnectAt(null); };
       wsControl.current.onclose = () => {
         setIsConnected(false);
         if (!closed) {
@@ -227,7 +253,10 @@ export function useScannerSocket() {
             lastStateRaw.current = event.data;
           }
           const message = JSON.parse(event.data);
-          if (message.type === 'STATE_UPDATE') {
+          if (message.type === 'MUTES_CHANGED') {
+            clearTimeout(pendingRefresh);
+            pendingRefresh = setTimeout(refreshChannels, 50);
+          } else if (message.type === 'STATE_UPDATE') {
             const newState = message.payload as ScannerState;
             setScannerState(newState);
           } else if (message.type === 'NEW_LOG') {
@@ -268,10 +297,11 @@ export function useScannerSocket() {
 
     connectControlWs();
     return () => {
+      clearTimeout(pendingRefresh);
       closed = true;
       wsControl.current?.close();
     };
-  }, []);
+  }, [refreshChannels]);
 
   return {
     scannerState,
@@ -300,7 +330,7 @@ export function useScannerSocket() {
     setCallLog,
     sendCommand,
     handleSkip,
-    refreshChannels,
+    refreshChannels, scanMutes, mutedGroups, changeMute,
     handleSaveChannel,
     handleDeleteChannel,
     handleSaveFireTone,

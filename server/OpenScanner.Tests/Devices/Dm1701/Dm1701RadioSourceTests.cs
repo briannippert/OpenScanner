@@ -193,6 +193,27 @@ public sealed class Dm1701RadioSourceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MutedGroupRecordsWithoutLiveOrReconnectAudio()
+    {
+        await StartScanning();
+        var police = (await _db.GetAllChannelsAsync()).Single(c => c.AlphaTag == "POLICE");
+        police.Tag = "Dispatch";
+        await _db.UpdateChannelAsync(police);
+        var api = new MutesController(_db);
+        api.Group(new("dispatch", true));
+        _radio.Receive(0);
+        _radio.SendAudio(3);
+        await Until(() => _recording.Invocations.Count(i => i.Method.Name == "ProcessAudio") == 3, "audio reaches recorder");
+        Assert.Equal("RECEIVING", _source.GetState().Status);
+        Assert.Equal(0, _audioBytes);
+        Assert.Empty(_source.GetPreRollBuffer());
+        api.Group(new("dispatch", false));
+        _radio.SendAudio(1);
+        await Until(() => _audioBytes == 1920, "live audio resumes during the same call");
+        _recording.Verify(r => r.StartParallelRecording(It.IsAny<Channel>(), null, null, It.IsAny<LinkedList<byte[]>?>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ChannelsSharingAFrequency_KeepTheirOwnNames()
     {
         await StartScanning();

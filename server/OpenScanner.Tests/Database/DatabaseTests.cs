@@ -1,3 +1,4 @@
+using Dapper;
 using OpenScanner.Server;
 using OpenScanner.Server.Decoders;
 using OpenScanner.Server.Models;
@@ -30,6 +31,51 @@ public class DatabaseTests : IDisposable
         var loggerMock = new Mock<ILogger<Database>>();
 
         _db = new Database(configuration, loggerMock.Object);
+    }
+
+    [Fact]
+    public async Task ScanGroupMuteFollowsMembershipAndSurvivesRename()
+    {
+        using var conn = _db.GetConnection();
+        var id = conn.ExecuteScalar<int>("INSERT INTO scan_groups(name) VALUES ('County') RETURNING id");
+        var api = new OpenScanner.Server.Controllers.MutesController(_db);
+        api.ScanGroup(id, new(true));
+        var member = new Channel(155, "Dispatch", "") { GroupId = id };
+        member.Id = await _db.AddChannelAsync(member);
+        Assert.True(_db.Mutes.IsMuted(member));
+        conn.Execute("UPDATE scan_groups SET name='City' WHERE id=@id", new { id });
+        _db.Mutes.Refresh();
+        Assert.True(_db.Mutes.IsMuted(member));
+        member.GroupId = null;
+        await _db.UpdateChannelAsync(member);
+        Assert.False(_db.Mutes.IsMuted(member));
+    }
+
+    [Fact]
+    public async Task LiveMutesAreIndependentAndFollowTagChanges()
+    {
+        var api = new OpenScanner.Server.Controllers.MutesController(_db);
+        var channel = new Channel(155, "Dispatch", "", tag: " Fire ");
+        channel.Id = await _db.AddChannelAsync(channel);
+        api.Group(new("fire", true));
+        Assert.True((await _db.GetAllChannelsAsync()).Single().EffectiveMuted);
+        var other = new Channel(156, "Other", "", tag: "FIRE");
+        other.Id = await _db.AddChannelAsync(other);
+        Assert.True(_db.Mutes.IsMuted(other));
+        api.Channel(channel.Id.Value, new(true));
+        api.Group(new("Fire", false));
+        Assert.True(_db.Mutes.IsMuted(channel));
+        Assert.False(_db.Mutes.IsMuted(other));
+        api.Group(new("Fire", true));
+        other.Tag = "EMS";
+        await _db.UpdateChannelAsync(other);
+        Assert.False(_db.Mutes.IsMuted(other));
+        var restored = new LiveAudioMuteService(_db);
+        restored.Refresh();
+        Assert.True(restored.IsMuted(channel));
+        Assert.Contains(channel.Id.Value, restored.Current.ChannelIds);
+        await api.Clear();
+        Assert.All(await _db.GetAllChannelsAsync(), c => Assert.False(c.Muted || c.EffectiveMuted || c.Avoid));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public interface IDatabase
     /// </summary>
     /// <returns>A configured <see cref="SqliteConnection"/>.</returns>
     SqliteConnection GetConnection();
+    Services.LiveAudioMuteService Mutes { get; }
 
     /// <summary>
     /// Retrieves all configured channels.

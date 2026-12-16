@@ -155,6 +155,23 @@ public sealed class AudioMixer : IDisposable
         lock (_lock) return _pans.TryGetValue(frequency, out var g) ? g : Centre;
     }
 
+    private HashSet<double> _muted = [];
+    private HashSet<double> _radioMuted = [];
+
+    internal void ApplyMutes(Services.LiveAudioMuteService.Snapshot state)
+    {
+        lock (_lock)
+        {
+            _muted = state.Sdr;
+            foreach (var key in _muted)
+                if (_queues.ContainsKey(key)) _queues[key] = new ChannelQueue();
+            const double radio = Devices.CombinedRadioSource.RadioQueue;
+            if (state.Radio.Except(_radioMuted).Any() && _queues.ContainsKey(radio))
+                _queues[radio] = new ChannelQueue();
+            _radioMuted = state.Radio;
+        }
+    }
+
     /// <summary>Opens a channel's queue so its audio is mixed in.</summary>
     public void Open(double frequency)
     {
@@ -197,7 +214,7 @@ public sealed class AudioMixer : IDisposable
         int samples = audio.Length / 2;
         lock (_lock)
         {
-            if (!_queues.TryGetValue(frequency, out var queue)) return;
+            if (_muted.Contains(frequency) || !_queues.TryGetValue(frequency, out var queue)) return;
             for (int i = 0; i < samples; i++)
                 queue.Push((short)(audio[i * 2] | (audio[i * 2 + 1] << 8)));
             queue.LastEnqueueMs = _nowMs();
