@@ -1,11 +1,33 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { MuteContext } from '../channels/MuteContext';
 import OpsChannelList from './OpsChannelList';
 import type { Channel } from '../../types';
 
 const channel: Channel = { id: 1, frequency: 155, alphaTag: 'Fire', description: '', license: '', type: 'RM', tone: '', mode: 'NFM', tag: '', avoid: false, groupId: 3 };
 
 describe('scan groups on the dashboard', () => {
+  it('toggles live mute while the group stays collapsed and included in scanning', async () => {
+    const group = { id: 3, name: 'Dispatch', avoid: false };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [group] })));
+    const changeMute = vi.fn();
+    const view = (muted: number) => (
+      <MuteContext.Provider value={{ channels: [channel], scanMutes: [{ ...group, muted }], mutedGroups: [], changeMute }}>
+        <OpsChannelList rows={[{ channel, active: false, signal: 0, held: false, count: 0 }]}
+          loaded onHold={() => {}} onToggleAvoid={() => {}} onEdit={() => {}} />
+      </MuteContext.Provider>
+    );
+    const { rerender } = render(view(0));
+    expect(screen.queryByRole('button', { name: /Mute groups/i })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mute group Dispatch', pressed: false }));
+    expect(changeMute).toHaveBeenCalledWith(3);
+    rerender(view(1));
+    expect(screen.getByRole('button', { name: 'Avoid group Dispatch', pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand Dispatch', expanded: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute group Dispatch', pressed: true }));
+    expect(changeMute).toHaveBeenCalledTimes(2);
+  });
+
   it('starts collapsed, expands channels, and toggles group avoidance', async () => {
     const group = { id: 3, name: 'Dispatch', avoid: false };
     const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => ({ ok: true, json: async () => options?.method === 'PUT' ? {} : [group] }));

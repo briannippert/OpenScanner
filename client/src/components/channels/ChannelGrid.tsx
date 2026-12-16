@@ -1,4 +1,4 @@
-import { GroupMenu, MuteButton } from '../channels/LiveMute';
+import { MuteButton } from '../channels/LiveMute';
 import React, { memo } from 'react';
 import { Box, Card, Grid, Typography, Button, IconButton, Tooltip } from '@mui/material';
 import AssessmentIcon from '@mui/icons-material/Assessment';
@@ -37,11 +37,11 @@ const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, on
       title="Channel Control"
       icon={<AssessmentIcon fontSize="small" />}
       action={
-        <><GroupMenu /><Tooltip title="Manage channels">
+        <Tooltip title="Manage channels">
           <IconButton size="small" onClick={onEdit} aria-label="Manage channels">
             <EditIcon fontSize="small" />
           </IconButton>
-        </Tooltip></>
+        </Tooltip>
       }
       sx={{ flexGrow: 1, minHeight: { xs: 300, md: 0 } }}
     >

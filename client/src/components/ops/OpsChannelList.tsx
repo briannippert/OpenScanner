@@ -1,6 +1,6 @@
 import LinkQuality from '../common/LinkQuality';
 import { useScanGroups } from '../../hooks/useScanGroups';
-import { GroupMenu, MuteButton } from '../channels/LiveMute';
+import { GroupMuteButton, MuteButton } from '../channels/LiveMute';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
 import { memo, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
@@ -193,9 +193,9 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
     <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0, overflow: 'hidden' }}>
       <Box sx={{ px: 1.25, pt: 1, pb: presentServices.size > 1 ? 0.5 : 0.25, borderBottom: `1px solid ${surface.border}` }}>
         <Label right={
-          <><GroupMenu /><Tooltip title="Manage channels">
+          <Tooltip title="Manage channels">
             <IconButton size="small" onClick={onEdit} aria-label="Manage channels" sx={{ p: 0.4 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
-          </Tooltip></>
+          </Tooltip>
         }>
           Channels <span style={{ color: text.disabled, letterSpacing: 0 }}>· {rows.length}{live > 0 && <> · <span style={{ color: accent.main }}>{live} live</span></>}</span>
         </Label>
@@ -249,6 +249,7 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
                   <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
                   <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
                 </ButtonBase>
+                <GroupMuteButton group={g} />
                 <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void changeGroup('PUT', { ...g, avoid: !g.avoid })}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
               </Box>
               {open && <Box sx={{ p: 0.5 }}>{members.map(r => <ChannelRow key={r.channel.id ?? r.channel.frequency} r={r} receiver={receiverOf?.(r.channel)} nameFor={nameFor} onHold={onHold} onToggleAvoid={onToggleAvoid} monitoring={monitoring != null && Math.abs(monitoring - r.channel.frequency) < 0.0001} onMonitor={onMonitor} />)}</Box>}
