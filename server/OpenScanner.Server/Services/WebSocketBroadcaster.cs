@@ -398,6 +398,8 @@ public class WebSocketBroadcaster
         BroadcastJson(new { type = "INCIDENT_SUMMARY", payload = summary });
     }
 
+    public void BroadcastMutes() => BroadcastJson(new { type = "MUTES_CHANGED" });
+
     private void BroadcastEvent(RadioEvent e)
     {
         var msg = new { type = "NEW_EVENT", payload = e };

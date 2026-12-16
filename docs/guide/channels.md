@@ -30,6 +30,14 @@ Search by name, frequency, city, mode, tag or group. Combine terms such as `fire
 
 ![Edit Channel with Law enforcement selected and High priority enabled](../assets/channel-editor.png){ .screenshot }
 
+## Mute live audio
+
+Click the speaker beside a channel in either dashboard, or use **Mute Live Audio** in the channel editor. Changes to existing channels apply immediately, even if you close the editor without saving. Mutes persist across restarts and affect everyone listening through OpenScanner. They do not control a physical radio’s speaker.
+
+Open **Mute groups** to silence a **Scan group** or all channels with the same **Tag**. Scan group mutes follow the group when renamed. Tags ignore capitalization and surrounding spaces. New channels with that tag inherit the mute. Untagged channels can be muted individually. A channel stays silent while either its own mute or its group mute is on. **Unmute all** clears both.
+
+Muted channels still scan, show activity, record, transcribe and trigger alerts according to your settings. Hold and Monitor respect mutes. You can play recordings from History. Use **Avoid** to skip scanning a channel or adjust the player volume to change your own listening level.
+
 ## Scan groups
 
 1. In **Manage Channels**, open **Groups**, enter a **New group** name, such as *County Fire*, and select **Add group**.

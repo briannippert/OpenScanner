@@ -1,3 +1,4 @@
+import { EditorMute } from './LiveMute';
 import { useState } from 'react';
 import { Button, Box, TextField, FormControl, InputLabel, Select, MenuItem, Switch, FormControlLabel, FormGroup } from '@mui/material';
 import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
@@ -213,6 +214,7 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
                     {groups.map(g => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
                 </TextField>
                 <FormGroup>
+                    <EditorMute channel={editing} set={muted => setEditing({ ...editing, muted })} />
                     {!onRadio && <FormControlLabel
                         control={<Switch checked={!!editing.highPriority} onChange={e => handleChange('highPriority', e.target.checked)} />}
                         label="High priority (prefer continuous wideband scanning)"

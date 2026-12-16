@@ -13,7 +13,9 @@ public partial class Database
     public async Task<IEnumerable<Channel>> GetAllChannelsAsync()
     {
         using var conn = GetConnection();
-        return await conn.QueryAsync<Channel>(SqlLoader.GetSql("Channels/GetAll.sql"));
+        var channels = await conn.QueryAsync<Channel>(SqlLoader.GetSql("Channels/GetAll.sql"));
+        foreach (var c in channels) c.EffectiveMuted = Mutes.IsMuted(c);
+        return channels;
     }
 
     /// <inheritdoc />
@@ -51,7 +53,9 @@ public partial class Database
     public async Task<int> AddChannelAsync(Channel channel)
     {
         using var conn = GetConnection();
-        return await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Channels/Insert.sql"), channel);
+        var id = await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Channels/Insert.sql"), channel);
+        Mutes.Refresh();
+        return id;
     }
 
     /// <inheritdoc />
@@ -59,6 +63,7 @@ public partial class Database
     {
         using var conn = GetConnection();
         await conn.ExecuteAsync(SqlLoader.GetSql("Channels/Update.sql"), channel);
+        Mutes.Refresh();
     }
 
     /// <inheritdoc />
@@ -66,6 +71,7 @@ public partial class Database
     {
         using var conn = GetConnection();
         await conn.ExecuteAsync(SqlLoader.GetSql("Channels/Delete.sql"), new { Id = id });
+        Mutes.Refresh();
     }
 
     /// <inheritdoc />

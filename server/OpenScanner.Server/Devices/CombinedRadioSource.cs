@@ -19,7 +19,7 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
 
     // The mixer's queues are keyed by frequency. The radio plays one call at a time, so it gets one queue of its own,
     // centred like everything outside the stereo layout.
-    private const double RadioQueue = -1;
+    internal const double RadioQueue = -1;
 
     private readonly IRadioSource _sdr;
     private readonly IRadioSource _radio;

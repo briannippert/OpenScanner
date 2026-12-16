@@ -1,5 +1,6 @@
 import LinkQuality from '../common/LinkQuality';
 import { useScanGroups } from '../../hooks/useScanGroups';
+import { GroupMenu, MuteButton } from '../channels/LiveMute';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
 import { memo, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
@@ -76,7 +77,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
   const c = r.channel;
   const svc = channelService(c);
   const svcColor = SERVICE_COLOR[svc];
-  const pinnedActions = r.active || r.held || c.avoid || monitoring;
+  const pinnedActions = r.active || r.held || c.avoid || c.effectiveMuted || monitoring;
 
   return (
     <Box data-testid="ops-channel" sx={{
@@ -144,6 +145,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
               <PanTool sx={{ fontSize: 14, color: r.held ? status.warn : text.disabled }} />
             </IconButton>
           </Tooltip>
+          <MuteButton channel={c} />
           <Tooltip title={c.avoid ? 'Stop avoiding' : 'Avoid'}>
             <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.35 }} aria-pressed={c.avoid}
               aria-label={`${c.avoid ? 'Stop avoiding' : 'Avoid'} ${c.alphaTag}`}>
@@ -191,9 +193,9 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
     <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0, overflow: 'hidden' }}>
       <Box sx={{ px: 1.25, pt: 1, pb: presentServices.size > 1 ? 0.5 : 0.25, borderBottom: `1px solid ${surface.border}` }}>
         <Label right={
-          <Tooltip title="Manage channels">
+          <><GroupMenu /><Tooltip title="Manage channels">
             <IconButton size="small" onClick={onEdit} aria-label="Manage channels" sx={{ p: 0.4 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
-          </Tooltip>
+          </Tooltip></>
         }>
           Channels <span style={{ color: text.disabled, letterSpacing: 0 }}>· {rows.length}{live > 0 && <> · <span style={{ color: accent.main }}>{live} live</span></>}</span>
         </Label>

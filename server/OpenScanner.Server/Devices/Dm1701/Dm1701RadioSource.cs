@@ -736,12 +736,14 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
         }
 
         chunk = call.Filter?.Process(chunk, _db.NfmNoiseReduction) ?? chunk;
-        OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+        var muted = _db.Mutes?.IsMuted(call.Channel) == true;
+        if (!muted) OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
         _recording.ProcessAudio(call.Channel.Frequency, chunk);
 
         lock (_preRoll)
         {
-            _preRoll.AddLast(chunk);
+            if (muted) _preRoll.Clear();
+            else _preRoll.AddLast(chunk);
             while (_preRoll.Count * chunk.Length > PreRollMaxBytes) _preRoll.RemoveFirst();
         }
     }
@@ -952,6 +954,8 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
     /// <inheritdoc />
     public byte[][] GetPreRollBuffer()
     {
+        // Only the live WebSocket reads this copy. Recording keeps the full buffer.
+        if (_db.Mutes?.IsMuted(_state.CurrentChannel) == true) return [];
         lock (_preRoll) return _preRoll.ToArray();
     }
 

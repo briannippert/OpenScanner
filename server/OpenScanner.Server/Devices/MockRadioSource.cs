@@ -199,6 +199,8 @@ public class MockRadioSource : BackgroundService, IRadioSource
 
     public byte[][] GetPreRollBuffer()
     {
+        // Only the live WebSocket reads this copy. Recording keeps the full buffer.
+        if (_db.Mutes?.IsMuted(_state.CurrentChannel) == true) return [];
         lock (_preRollBuffer)
         {
             return _preRollBuffer.ToArray();
@@ -379,7 +381,7 @@ public class MockRadioSource : BackgroundService, IRadioSource
 
     private void HandleAudioChunk(byte[] chunk)
     {
-        OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+        if (_db.Mutes?.IsMuted(_state.CurrentChannel) != true) OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
         _recordingService.ProcessAudio(chunk);
         _toneDetector.ProcessReceiverAudio(chunk, _state.CurrentChannel?.Frequency ?? _state.CurrentFrequency);
         _mdc.ProcessAudio(chunk);

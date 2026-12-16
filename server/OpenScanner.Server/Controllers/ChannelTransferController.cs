@@ -89,6 +89,7 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
         if (request.Mode == "replace") await conn.ExecuteAsync("DELETE FROM channels WHERE receiver IS NULL OR receiver <> 'DM1701'", transaction: tx);
         foreach (var c in add) await conn.ExecuteScalarAsync<int>(SqlLoader.GetSql("Channels/Insert.sql"), c, tx);
         tx.Commit();
+        db.Mutes.Refresh();
         radio.ReloadChannels();
         return Ok(new { added = add.Count, skipped });
     }

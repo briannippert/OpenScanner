@@ -23,6 +23,8 @@ export interface Channel {
     mode: string;
     tag: string;
     avoid: boolean;
+    muted?: boolean;
+    effectiveMuted?: boolean;
     highPriority?: boolean;
     groupId?: number | null;
     groupAvoid?: boolean;
