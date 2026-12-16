@@ -18,6 +18,7 @@ describe('scan groups on the dashboard', () => {
       </MuteContext.Provider>
     );
     const { rerender } = render(view(0));
+    expect(screen.queryByRole('button', { name: /Mute groups/i })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Mute group Dispatch', pressed: false }));
     expect(changeMute).toHaveBeenCalledWith(3);
     rerender(view(1));

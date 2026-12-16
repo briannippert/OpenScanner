@@ -1,5 +1,5 @@
-import { useContext, useState } from 'react';
-import { Button, IconButton, Menu, MenuItem, Tooltip, FormControlLabel, Switch } from '@mui/material';
+import { useContext } from 'react';
+import { Button, IconButton, Box, Tooltip, FormControlLabel, Switch } from '@mui/material';
 import VolumeOff from '@mui/icons-material/VolumeOff';
 import VolumeUp from '@mui/icons-material/VolumeUp';
 import type { ScanGroup } from '../../hooks/useScanGroups';
@@ -45,9 +45,8 @@ export function EditorMute({ channel, set }: { channel: Channel; set: (value: bo
     control={<Switch checked={!!(saved ?? channel).muted} onChange={(_, value) => saved ? changeMute(saved) : set(value)} />} />;
 }
 
-export function GroupMenu() {
+export function TagMuteControls() {
   const { channels, mutedGroups, scanMutes, changeMute } = useContext(MuteContext);
-  const [anchor, open] = useState<HTMLElement | null>(null);
   const tags = new Map<string, { name: string; count: number }>();
   for (const channel of channels) {
     const name = channel.tag?.trim();
@@ -59,25 +58,17 @@ export function GroupMenu() {
   }
   for (const key of mutedGroups) if (!tags.has(key)) tags.set(key, { name: key, count: 0 });
   const count = channels.filter(c => c.effectiveMuted).length;
-  return <>
-    <Button size="small" color={count ? 'warning' : 'inherit'} onClick={e => open(e.currentTarget)}
-      aria-haspopup="menu" aria-expanded={!!anchor} sx={{ fontSize: 11 }}>
-      Mute groups{count ? ' · ' + count + ' muted' : ''}
-    </Button>
-    <Menu anchorEl={anchor} open={!!anchor} onClose={() => open(null)}>
-      {scanMutes.map(g => <MenuItem key={'scan-' + g.id} role="menuitemcheckbox" aria-checked={!!g.muted}
-        sx={{ gap: 1 }} onClick={() => changeMute(g.id)}>
-        {g.muted ? <VolumeOff color="warning" /> : <VolumeUp />} Group · {g.name} ({channels.filter(c => c.groupId === g.id).length})
-      </MenuItem>)}
-      {!scanMutes.length && !tags.size && <MenuItem disabled>Assign channel tags to create groups</MenuItem>}
-      {[...tags].sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => {
-        const muted = mutedGroups.includes(key);
-        return <MenuItem key={key} role="menuitemcheckbox" aria-checked={muted} sx={{ gap: 1 }}
-          onClick={() => changeMute(key)}>
-          {muted ? <VolumeOff color="warning" /> : <VolumeUp />} Tag · {item.name} ({item.count})
-        </MenuItem>;
-      })}
-      <MenuItem disabled={!count && !mutedGroups.length && !scanMutes.some(g => g.muted)} onClick={() => { changeMute(); open(null); }}>Unmute all</MenuItem>
-    </Menu>
-  </>;
+  const hasMutes = count > 0 || mutedGroups.length > 0 || scanMutes.some(g => g.muted);
+  if (!tags.size && !hasMutes) return null;
+  return <Box sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+    {tags.size > 0 && <Box component="span">Mute by tag</Box>}
+    {[...tags].sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => {
+      const muted = mutedGroups.includes(key);
+      return <Button key={key} size="small" aria-pressed={muted} color={muted ? 'warning' : 'inherit'}
+        startIcon={muted ? <VolumeOff /> : <VolumeUp />} onClick={() => changeMute(key)}>
+        {item.name} ({item.count})
+      </Button>;
+    })}
+    {hasMutes && <Button size="small" onClick={() => changeMute()}>Unmute all</Button>}
+  </Box>;
 }

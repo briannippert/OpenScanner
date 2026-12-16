@@ -36,7 +36,7 @@ Click the speaker beside a channel in either dashboard, or use **Mute Live Audio
 
 Click the speaker beside **Avoid group** in **Manage Channels → Groups** or on an Ops group heading. You can mute a collapsed group.
 
-Open **Mute groups** to silence a **Scan group** or all channels with the same **Tag**. Scan group mutes follow the group when renamed. Tags ignore capitalization and surrounding spaces. New channels with that tag inherit the mute. Untagged channels can be muted individually. A channel stays silent while either its own mute or its group mute is on. **Unmute all** clears both.
+In **Manage Channels → Groups**, use **Mute by tag** to silence all channels with the same **Tag**. Scan group mutes follow the group when renamed. Tags ignore capitalization and surrounding spaces. New channels with that tag inherit the mute. Untagged channels can be muted individually. A channel stays silent while either its own mute or its group mute is on. **Unmute all** clears both.
 
 Muted channels still scan, show activity, record, transcribe and trigger alerts according to your settings. Hold and Monitor respect mutes. You can play recordings from History. Use **Avoid** to skip scanning a channel or adjust the player volume to change your own listening level.
 

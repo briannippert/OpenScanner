@@ -1,4 +1,4 @@
-import { GroupMuteButton } from './LiveMute';
+import { GroupMuteButton, TagMuteControls } from './LiveMute';
 import { useState } from 'react';
 import { Box, Button, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -76,6 +76,7 @@ export default function ScanGroupManager({
           </IconButton>
         </Box>
       ))}
+      <TagMuteControls />
     </Box>
   );
 }

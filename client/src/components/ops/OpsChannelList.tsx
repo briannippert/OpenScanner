@@ -1,6 +1,6 @@
 import LinkQuality from '../common/LinkQuality';
 import { useScanGroups } from '../../hooks/useScanGroups';
-import { GroupMenu, GroupMuteButton, MuteButton } from '../channels/LiveMute';
+import { GroupMuteButton, MuteButton } from '../channels/LiveMute';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
 import { memo, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
@@ -193,9 +193,9 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
     <Panel sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, p: 0, overflow: 'hidden' }}>
       <Box sx={{ px: 1.25, pt: 1, pb: presentServices.size > 1 ? 0.5 : 0.25, borderBottom: `1px solid ${surface.border}` }}>
         <Label right={
-          <><GroupMenu /><Tooltip title="Manage channels">
+          <Tooltip title="Manage channels">
             <IconButton size="small" onClick={onEdit} aria-label="Manage channels" sx={{ p: 0.4 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton>
-          </Tooltip></>
+          </Tooltip>
         }>
           Channels <span style={{ color: text.disabled, letterSpacing: 0 }}>· {rows.length}{live > 0 && <> · <span style={{ color: accent.main }}>{live} live</span></>}</span>
         </Label>
