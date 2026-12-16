@@ -2,12 +2,26 @@ import { useContext, useState } from 'react';
 import { Button, IconButton, Menu, MenuItem, Tooltip, FormControlLabel, Switch } from '@mui/material';
 import VolumeOff from '@mui/icons-material/VolumeOff';
 import VolumeUp from '@mui/icons-material/VolumeUp';
+import type { ScanGroup } from '../../hooks/useScanGroups';
 import type { Channel } from '../../types';
 import { MuteContext } from './MuteContext';
 
 export function MutedLabel({ channel }: { channel?: Channel | null }) {
   const { channels } = useContext(MuteContext);
   return channel?.id && channels.some(c => c.id === channel.id && c.effectiveMuted) ? <> · MUTED</> : null;
+}
+
+export function GroupMuteButton({ group }: { group: ScanGroup }) {
+  const { scanMutes, changeMute } = useContext(MuteContext);
+  const muted = !!scanMutes.find(g => g.id === group.id)?.muted;
+  const action = muted ? 'Unmute group' : 'Mute group';
+  const Speaker = muted ? VolumeOff : VolumeUp;
+  return <Tooltip title={action}>
+    <IconButton size="small" aria-label={action + ' ' + group.name} aria-pressed={muted}
+      color={muted ? 'warning' : 'default'} onClick={() => changeMute(group.id)}>
+      <Speaker sx={{ fontSize: 17 }} />
+    </IconButton>
+  </Tooltip>;
 }
 
 export function MuteButton({ channel }: { channel: Channel }) {

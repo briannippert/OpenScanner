@@ -1,3 +1,4 @@
+import { GroupMuteButton } from './LiveMute';
 import { useState } from 'react';
 import { Box, Button, FormControlLabel, IconButton, Switch, TextField, Typography } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -54,6 +55,7 @@ export default function ScanGroupManager({
                 void changeGroup('PUT', g, e.target.value);
             }}
           />
+          <GroupMuteButton group={g} />
           <FormControlLabel
             label="Avoid group"
             control={
