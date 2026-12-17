@@ -34,6 +34,16 @@ CREATE TABLE IF NOT EXISTS aliases (
     UNIQUE(kind, value, alphaTag, frequency)
 );
 
+-- The user's changes to the 10-code lists that ship with the client. state is a two-letter
+-- code, or 'ALL' for the common list; code is what follows "10-" (e.g. '50', '70L').
+CREATE TABLE IF NOT EXISTS ten_code_overrides (
+    state TEXT NOT NULL,
+    code TEXT NOT NULL,
+    meaning TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (state, code)
+);
+
 CREATE TABLE IF NOT EXISTS channels (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     frequency REAL UNIQUE,

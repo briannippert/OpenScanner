@@ -32,6 +32,7 @@ const importers = {
   FireToneManager: () => import('./components/settings/FireToneManager'),
   SettingsManager: () => import('./components/settings/SettingsManager'),
   AliasManager: () => import('./components/settings/AliasManager'),
+  TenCodeManager: () => import('./components/settings/TenCodeManager'),
   CommandPalette: () => import('./components/app/CommandPalette'),
   RfDebugDialog: () => import('./components/debug/RfDebugDialog'),
   // Pages of Settings, split out of its chunk because they are large and seldom shown.
@@ -43,6 +44,7 @@ export const ChannelManager = lazy(() => load(importers.ChannelManager));
 export const FireToneManager = lazy(() => load(importers.FireToneManager));
 export const SettingsManager = lazy(() => load(importers.SettingsManager));
 export const AliasManager = lazy(() => load(importers.AliasManager));
+export const TenCodeManager = lazy(() => load(importers.TenCodeManager));
 export const CommandPalette = lazy(() => load(importers.CommandPalette));
 export const RfDebugDialog = lazy(() => load(importers.RfDebugDialog));
 export const UpdatePanel = lazy(() => load(importers.UpdatePanel));

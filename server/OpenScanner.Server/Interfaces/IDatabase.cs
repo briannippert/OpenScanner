@@ -255,6 +255,17 @@ public interface IDatabase
     /// </summary>
     Task<IEnumerable<AliasCandidate>> GetAliasCandidatesAsync(int days);
 
+    // 10-codes (the user's changes to the lists that ship with the client)
+
+    /// <summary>Retrieves every changed, added or hidden 10-code.</summary>
+    Task<IEnumerable<TenCodeOverride>> GetTenCodeOverridesAsync();
+
+    /// <summary>Adds or replaces the change for one state's code.</summary>
+    Task SaveTenCodeOverrideAsync(TenCodeOverride entry);
+
+    /// <summary>Removes the change for one state's code, so the shipped meaning applies again.</summary>
+    Task DeleteTenCodeOverrideAsync(string state, string code);
+
     // Radio Events (fire tone-out and MDC1200 detections)
 
     /// <summary>

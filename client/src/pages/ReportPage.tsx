@@ -20,6 +20,7 @@ import SummarizeIcon from '@mui/icons-material/Summarize';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import NowPlayingBar from '../components/scanner/NowPlayingBar';
 import EmptyState from '../components/common/EmptyState';
+import TenCodeText from '../components/history/TenCodeText';
 import SegmentedControl from '../components/common/SegmentedControl';
 import { apiJson } from '../components/common/apiBase';
 import { useAudioPipeline } from '../hooks/useAudioPipeline';
@@ -207,9 +208,9 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
               {r.channels.join(', ')} · {r.calls.length} call{r.calls.length === 1 ? '' : 's'}
             </Typography>
           </Box>
-          <Typography component="h3" sx={{ fontSize: '1.05rem', fontWeight: 700, color: 'text.primary', lineHeight: 1.3 }}>{r.headline}</Typography>
+          <Typography component="h3" sx={{ fontSize: '1.05rem', fontWeight: 700, color: 'text.primary', lineHeight: 1.3 }}><TenCodeText text={r.headline} alphaTag={r.calls[0].alphaTag} frequency={r.calls[0].frequency} /></Typography>
           {r.address && <Typography sx={{ fontSize: '0.8rem', color: 'text.secondary', mt: 0.1 }}>{r.address}</Typography>}
-          {s?.summary && <Typography sx={{ fontSize: '0.88rem', color: 'text.primary', mt: 0.75, lineHeight: 1.5 }}>{s.summary}</Typography>}
+          {s?.summary && <Typography sx={{ fontSize: '0.88rem', color: 'text.primary', mt: 0.75, lineHeight: 1.5 }}><TenCodeText text={s.summary} alphaTag={r.calls[0].alphaTag} frequency={r.calls[0].frequency} /></Typography>}
           {r.units.length > 0 && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.9 }}>
               {r.units.map(u => (
@@ -228,7 +229,7 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
                     <Typography sx={{ fontFamily: MONO, fontSize: '0.72rem', color: 'text.secondary', flexShrink: 0, minWidth: 64 }}>{f.time}</Typography>
                     <Typography sx={{ fontSize: '0.82rem', color: 'text.primary', minWidth: 0, flex: 1 }}>
                       {f.unit && <Box component="b" sx={{ fontFamily: MONO, fontSize: '0.76rem', mr: 0.75 }}>{f.unit}</Box>}
-                      {f.text}
+                      {f.call ? <TenCodeText text={f.text} alphaTag={f.call.alphaTag} frequency={f.call.frequency} /> : f.text}
                     </Typography>
                     {play(f.call)}
                   </Box>
@@ -255,7 +256,7 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
                   <Typography sx={{ fontFamily: MONO, fontSize: '0.72rem', color: 'text.secondary', flexShrink: 0 }}>{clock(c.timestamp)}</Typography>
                   <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.secondary', flexShrink: 0 }}>{c.alphaTag}</Typography>
                   <Typography sx={{ fontSize: '0.82rem', fontStyle: 'italic', color: c.transcription ? 'text.primary' : 'text.disabled', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                    {c.transcription || 'No transcript'}
+                    {c.transcription ? <TenCodeText text={c.transcription} alphaTag={c.alphaTag} frequency={c.frequency} /> : 'No transcript'}
                   </Typography>
                   {play(c)}
                 </Box>

@@ -314,6 +314,16 @@ export interface RadioEvent {
 }
 
 /** A per-channel display name for a source ID (SRC) or talkgroup (TG). */
+/** The user's change to one 10-code; the default lists ship with the app (see lib/tenCodes). */
+export interface TenCodeOverride {
+    /** Two-letter state code, or "ALL" for the common list. */
+    state: string;
+    /** What follows "10-", e.g. "50" or "70L". */
+    code: string;
+    meaning: string;
+    hidden: boolean;
+}
+
 export interface RadioAlias {
     id?: number;
     kind: 'SRC' | 'TG';

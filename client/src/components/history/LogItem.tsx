@@ -10,6 +10,7 @@ import { CALL_GROUPS, callTypeLabel, groupOf } from '../../lib/callTypes';
 import { allRadiosAliased, chainLabel, srcLabel, tgLabel } from '../../lib/aliasLabels';
 import { accent, status, surface, text } from '../../theme/tokens';
 import { channelColor } from '../ops/opsData';
+import TenCodeText from './TenCodeText';
 import {
     AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext,
     type LogNodeProps, denseGrid, formatLogTime, indent, monoFont,
@@ -78,6 +79,15 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             });
     };
 
+
+    const transcript = <TenCodeText text={log.transcription} alphaTag={log.alphaTag} frequency={log.frequency} />;
+
+    // The AI summary and where it happened. Only the summary can hold 10-codes; an address can look like one.
+    const insightLine = (...more: string[]) => {
+        const rest = [log.insight?.matchedAddress || log.insight?.address, ...more].filter(Boolean).join(' · ');
+        const summary = log.insight?.summary;
+        return <>{summary && <TenCodeText text={summary} alphaTag={log.alphaTag} frequency={log.frequency} />}{summary && rest && ' · '}{rest}</>;
+    };
 
     const playing = playingId === log.id;
     const actions = (
@@ -154,7 +164,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         );
         const message = (italic: boolean) => summarized && messageOpen && (
             <Box component="span" sx={{ display: 'block', mt: 0.3, color: 'text.secondary', fontWeight: 400, fontStyle: italic ? 'italic' : 'normal' }}>
-                {log.transcription}
+                {transcript}
             </Box>
         );
         const inlineUnit = showRadioTrail && (who || log.targetID != null) && (
@@ -204,7 +214,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         </Box>
                         {summarized ? (
                             <Typography component="div" sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary', mt: 0.2, overflowWrap: 'anywhere' }}>
-                                {marks}{[insightText, location].filter(Boolean).join(' · ')}
+                                {marks}{insightText ? insightLine(location) : location}
                                 <Box component="span" sx={{ display: 'inline-block', ml: 0.5 }}>{messageToggle}</Box>
                                 {message(true)}
                             </Typography>
@@ -212,12 +222,12 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                             <>
                                 {(insightText || location) && (
                                     <Typography sx={{ fontSize: '0.72rem', color: 'text.primary', mt: 0.2 }}>
-                                        {[insightText, location].filter(Boolean).join(' · ')}
+                                        {insightText ? insightLine(location) : location}
                                     </Typography>
                                 )}
                                 {/* No hover on a touch screen, so the whole transcript is shown. */}
                                 <Typography sx={{ fontSize: '0.78rem', color: log.transcription ? 'text.secondary' : 'text.disabled', mt: 0.2, overflowWrap: 'anywhere' }}>
-                                    {marks}{log.transcription}
+                                    {marks}{transcript}
                                 </Typography>
                             </>
                         )}
@@ -256,14 +266,14 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     {marks}
                     {summarized ? (
                         <>
-                            <Box component="span" sx={{ fontWeight: 600, mr: 0.5 }}>{insightText}</Box>
+                            <Box component="span" sx={{ fontWeight: 600, mr: 0.5 }}>{insightLine()}</Box>
                             {messageToggle}
                             {message(true)}
                         </>
                     ) : (
                         <>
-                            {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightText}{log.transcription ? ' —' : ''}</Box>}
-                            {log.transcription}
+                            {insightText && <Box component="span" sx={{ fontWeight: 600, mr: 0.75 }}>{insightLine()}{log.transcription ? ' —' : ''}</Box>}
+                            {transcript}
                         </>
                     )}
                 </Typography>
@@ -411,13 +421,13 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                         }}
                                     />
                                     <Typography variant="caption" noWrap sx={{ color: 'text.primary', fontSize: '0.7rem', minWidth: 0 }}>
-                                        {[log.insight.summary, log.insight.matchedAddress || log.insight.address].filter(Boolean).join(' · ')}
+                                        {insightLine()}
                                     </Typography>
                                 </Box>
                             )}
                             {log.transcription && (
                                 <Typography variant="body2" sx={{ color: 'text.secondary', fontStyle: 'italic', fontSize: '0.72rem', mt: 0.4, lineHeight: 1.3 }}>
-                                    "{log.transcription}"
+                                    "{transcript}"
                                 </Typography>
                             )}
                         </Box>

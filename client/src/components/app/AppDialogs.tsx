@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
-  CommandPalette,
+  CommandPalette, TenCodeManager,
 } from '../../lazyDialogs';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 
@@ -43,6 +43,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
           onOpenRfDebug={app.openDebug}
           onOpenData={app.openData}
+          onOpenTenCodes={dialog.tenCodes.open}
           hasSdr={app.receiver.hasSdr}
           section={app.settingsSection}
           onSectionChange={app.setSettingsSection}
@@ -63,6 +64,17 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onDelete={scanner.handleDeleteAlias}
           onImport={scanner.importAliases}
           onOpened={app.loadAliasCandidates}
+        />
+      )}
+      {dialogs.wasOpened('tenCodes') && (
+        <TenCodeManager
+          open={dialogs.isOpen('tenCodes')}
+          onClose={dialog.tenCodes.close}
+          overrides={app.tenCodes.overrides}
+          defaultState={app.tenCodes.defaultState}
+          onSave={app.tenCodes.save}
+          onReset={app.tenCodes.reset}
+          onOpened={app.tenCodes.refresh}
         />
       )}
       {dialogs.wasOpened('palette') && (

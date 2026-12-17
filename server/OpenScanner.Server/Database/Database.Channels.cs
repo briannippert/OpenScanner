@@ -6,7 +6,7 @@ using OpenScanner.Server.Interfaces;
 
 namespace OpenScanner.Server;
 
-// Channels and the dongles that receive them, aliases, and fire tones.
+// Channels and the dongles that receive them, aliases, 10-codes, and fire tones.
 public partial class Database
 {
     /// <inheritdoc />
@@ -111,6 +111,27 @@ public partial class Database
         // ON CONFLICT DO NOTHING means conflicting rows affect 0; the sum is the number
         // of blanks actually filled.
         return await conn.ExecuteAsync(SqlLoader.GetSql("Aliases/InsertIfAbsent.sql"), list);
+    }
+
+    /// <inheritdoc />
+    public async Task<IEnumerable<TenCodeOverride>> GetTenCodeOverridesAsync()
+    {
+        using var conn = GetConnection();
+        return await conn.QueryAsync<TenCodeOverride>(SqlLoader.GetSql("TenCodes/GetAll.sql"));
+    }
+
+    /// <inheritdoc />
+    public async Task SaveTenCodeOverrideAsync(TenCodeOverride entry)
+    {
+        using var conn = GetConnection();
+        await conn.ExecuteAsync(SqlLoader.GetSql("TenCodes/Save.sql"), entry);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteTenCodeOverrideAsync(string state, string code)
+    {
+        using var conn = GetConnection();
+        await conn.ExecuteAsync(SqlLoader.GetSql("TenCodes/Delete.sql"), new { State = state, Code = code });
     }
 
     /// <inheritdoc />

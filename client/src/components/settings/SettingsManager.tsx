@@ -34,6 +34,8 @@ import type { SettingsSection } from './settingsSections';
 import { isDesktopApp } from '../../lib/desktop';
 import RadiosSection from './RadiosSection';
 import { useRadios } from '../../hooks/useRadios';
+import { TEN_CODE_STATE_SETTING } from '../../hooks/useTenCodes';
+import { US_STATES } from '../../lib/tenCodes';
 import { formatDuration } from '../../lib/stats';
 import { SystemDebugPanel, UpdatePanel } from '../../lazyDialogs';
 
@@ -144,6 +146,8 @@ interface Props {
     /** Open RF Spectrum Debug. Settings closes itself first; this just opens the tool. */
     onOpenData?: (protocol: 'P25' | 'DMR') => void;
     onOpenRfDebug?: () => void;
+    /** Open the 10-code editor, a dialog of its own like RF debug. */
+    onOpenTenCodes?: () => void;
     /** False when the only receiver is a radio, which has no tuner settings here. */
     hasSdr?: boolean;
     /** The page showing. Optional: without it Settings keeps track of the page itself. */
@@ -236,7 +240,7 @@ const UptimeRow: React.FC<{ bootedAt: number }> = ({ bootedAt }) => {
 };
 
 const SettingsManager: React.FC<Props> = ({
-    open, onClose, onRecordingsDeleted, scannerState, onOpenData, onOpenRfDebug, hasSdr = true,
+    open, onClose, onRecordingsDeleted, scannerState, onOpenData, onOpenRfDebug, onOpenTenCodes, hasSdr = true,
     section: sectionProp, onSectionChange, updateAvailable,
     updateLog = NO_LOG, updateState = 'idle', onSeedUpdate = noSeed, onDownloadSupport,
 }) => {
@@ -568,6 +572,29 @@ const SettingsManager: React.FC<Props> = ({
                             description="In call conversations, show the participant trail only when every radio has an alias. Saved for this browser only."
                             control={<Switch checked={hideIncompleteRadioIds} onChange={(_, checked) => setHideIncompleteRadioIds(checked)} inputProps={{ 'aria-label': 'Hide incomplete radio ID trails' }} />}
                         />
+                        <Row
+                            label="Default 10-code state"
+                            description="Point at a 10-code in a transcript to see its meaning. A channel uses the codes of its own state; this one applies to channels without a state."
+                            control={
+                                <Select
+                                    size="small"
+                                    displayEmpty
+                                    inputProps={{ 'aria-label': 'Default 10-code state' }}
+                                    value={settings[TEN_CODE_STATE_SETTING] ?? ''}
+                                    onChange={(e) => handleValueChange(TEN_CODE_STATE_SETTING, e.target.value)}
+                                >
+                                    <MenuItem value="">None (common codes)</MenuItem>
+                                    {Object.entries(US_STATES).map(([code, name]) => <MenuItem key={code} value={code}>{name}</MenuItem>)}
+                                </Select>
+                            }
+                        />
+                        {onOpenTenCodes && (
+                            <Row
+                                label="10-code meanings"
+                                description="Correct, add or hide codes for each state."
+                                control={<Button size="small" variant="outlined" aria-label="Edit 10-codes" onClick={openTool(onOpenTenCodes)}>Edit</Button>}
+                            />
+                        )}
                     </Section>
                 );
             case 'audio':

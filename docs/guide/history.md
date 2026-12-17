@@ -26,6 +26,14 @@ Click play on any entry. A player bar appears at the bottom with:
 
 Each entry also has its own **Download** and **Delete** buttons. Delete asks for confirmation first: it removes the audio file as well as the entry, and cannot be undone.
 
+## 10-codes
+
+A 10-code in a transcript or AI summary, such as `10-50`, has a dotted underline. Point at it, or tap it on a touch screen, to see what it means. The same works in the [daily report](daily-report.md).
+
+The meaning comes from the state set on the [channel](channels.md). For channels without a state, choose one under [Settings → Display](settings.md#display) → **Default 10-code state**. Otherwise the common meanings are used.
+
+The lists are a best guess, and agencies in the same state can use different codes. To correct them, open **Settings → Display → 10-code meanings**, pick a state, and edit, add or hide a code. The button next to a changed code restores the default. Changes are saved on the scanner, so every browser sees them, and updates don't overwrite them.
+
 ## Favorites
 
 Click the star on a recording to keep it in **Favorites**. Starred recordings are never removed by automatic cleanup.
