@@ -43,7 +43,8 @@ export default function ChannelTransfer() {
       link.href = url;
       link.download = `openscanner-channels.${format}`;
       link.click();
-      URL.revokeObjectURL(url);
+      // Revoked later: revoking straight after click() can cancel the download in Firefox and Safari.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       fail(e);
     } finally {

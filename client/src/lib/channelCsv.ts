@@ -27,8 +27,16 @@ const fields = [
 ];
 const numbers = new Set(['frequency', 'ctcssHz', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup']);
 type Row = Record<string, unknown>;
+/**
+ * Text that a spreadsheet would run as a formula (=, +, -, @, or a leading tab/CR) is
+ * exported with a leading apostrophe, which spreadsheets show as plain text. Import strips it.
+ */
+const FORMULA = /^[=+\-@\t\r]/;
+const guardFormula = (v: unknown) => typeof v === 'string' && FORMULA.test(v) ? `'${v}` : v;
+const unguardFormula = (v: string) => v.startsWith("'") && FORMULA.test(v.slice(1)) ? v.slice(1) : v;
+
 export function writeCsv(rows: Row[]) {
-  const quote = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;
+  const quote = (v: unknown) => `"${String(guardFormula(v) ?? '').replaceAll('"', '""')}"`;
   return [
     fields.join(','),
     ...rows.map((row) =>
@@ -41,6 +49,8 @@ export function writeCsv(rows: Row[]) {
   ].join('\r\n');
 }
 export function readCsv(text: string): Row[] {
+  // The BOM comes off first: left on, a quoted first header ("\uFEFF\"frequency\"") failed.
+  text = text.replace(/^\uFEFF/, '');
   const lines: string[][] = [];
   let row: string[] = [],
     cell = '',
@@ -56,7 +66,11 @@ export function readCsv(text: string): Row[] {
         quoted = false;
         closed = true;
       } else cell += c;
-    } else if (c === '"' && !cell && !closed) quoted = true;
+    } else if (c === '"' && !cell.trim() && !closed) {
+      // A quoted cell may follow spaces after the comma: a, "b"
+      quoted = true;
+      cell = '';
+    } else if (closed && (c === ' ' || c === '\t')) continue; // spaces after a closing quote
     else if (c === ',') {
       row.push(cell);
       cell = '';
@@ -76,32 +90,44 @@ export function readCsv(text: string): Row[] {
     row.push(cell);
     lines.push(row);
   }
-  const header = lines.shift()?.map((s) => s.replace(/^\uFEFF/, '').trim()) ?? [];
+  const header = lines.shift()?.map((s) => s.trim()) ?? [];
+  // Spreadsheets often add empty columns at the end.
+  while (header.length && !header[header.length - 1]) header.pop();
   if (
     !['frequency', 'alphaTag', 'mode'].every((h) => header.includes(h)) ||
     new Set(header).size !== header.length ||
     header.some((h) => !fields.includes(h))
   )
     throw new Error('CSV headers must include frequency, alphaTag and mode and use supported field names.');
+  // Row numbers count every record after the header, blank ones included, so they match
+  // what a spreadsheet shows.
   return lines
-    .filter((line) => line.some(Boolean))
-    .map((line, i) => {
-      if (line.length !== header.length) throw new Error(`CSV row ${i + 2} has the wrong number of fields.`);
+    .map((line, i) => ({ line, rowNumber: i + 2 }))
+    .filter(({ line }) => line.some((cell) => cell.trim()))
+    .map(({ line, rowNumber }) => {
+      // Trailing empty cells (a spreadsheet's extra columns) are not extra fields.
+      while (line.length > header.length && !line[line.length - 1].trim()) line = line.slice(0, -1);
+      if (line.length !== header.length) throw new Error(`CSV row ${rowNumber} has the wrong number of fields.`);
       const result: Row = {};
       header.forEach((f, n) => {
-        const v = line[n];
+        const raw = line[n];
+        // Numbers and booleans ignore surrounding spaces; a blank one is omitted. Number(' ')
+        // is 0, so a whitespace-only frequency used to import as 0 MHz.
+        const v = numbers.has(f) || f === 'avoid' || f === 'groupAvoid' || f === 'highPriority' ? raw.trim() : raw;
         if (!v) return;
         if (f === 'p25Demodulation' && v.toLowerCase() === 'c4fm') result[f] = null;
         else if (numbers.has(f)) {
           const num = Number(v);
-          if (!Number.isFinite(num)) throw new Error(`CSV row ${i + 2}: invalid ${f}.`);
+          if (!Number.isFinite(num)) throw new Error(`CSV row ${rowNumber}: invalid ${f}.`);
           result[f] = num;
         } else if (f === 'avoid' || f === 'groupAvoid' || f === 'highPriority') {
           if (!['true', 'false'].includes(v.toLowerCase()))
-            throw new Error(`CSV row ${i + 2}: ${f} must be true or false.`);
+            throw new Error(`CSV row ${rowNumber}: ${f} must be true or false.`);
           result[f] = v.toLowerCase() === 'true';
-        } else result[f] = f === 'encryptionKeys' ? JSON.parse(v) : v;
+        } else result[f] = f === 'encryptionKeys' ? JSON.parse(v) : unguardFormula(v);
       });
+      if (typeof result.frequency !== 'number' || result.frequency <= 0)
+        throw new Error(`CSV row ${rowNumber}: frequency is required.`);
       return result;
     });
 }

@@ -26,6 +26,7 @@ import {
   typesInGroup, type CallGroup, type MapIncident, type ServiceFilter,
 } from '../lib/callTypes';
 import type { AiCapabilities, CallLog, IncidentSummary, MapCall } from '../types';
+import { mergeById } from '../lib/mergeById';
 
 type RelativeRange = '1h' | '6h' | '24h' | '7d' | '30d';
 type Range = RelativeRange | 'all' | 'custom';
@@ -181,15 +182,20 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
   const untilRef = useRef<number | null>(null);
   useEffect(() => { untilRef.current = query.until ? Date.parse(query.until) : null; }, [query]);
 
+  // Live calls received since the current range started loading.
+  const liveSinceLoadRef = useRef<MapCall[]>([]);
+
   // Historical calls for the selected range. Filtering by type/service is client-side so
   // it is instant and applies to live calls the same way.
   useEffect(() => {
     let cancelled = false;
+    liveSinceLoadRef.current = [];
     const until = query.until ? `&until=${encodeURIComponent(query.until)}` : '';
     void apiJson<MapCall[]>(`/api/ai/calls?since=${encodeURIComponent(query.since)}${until}&limit=${QUERY_LIMIT}`).then(result => {
       if (cancelled) return;
       setLoadError(result == null);
-      setCalls(result ?? []);
+      // Calls that arrived live during the load are newer than the response; keep them.
+      setCalls(mergeById(liveSinceLoadRef.current, result ?? [], QUERY_LIMIT));
       setLoadedKey(query.key);
       setFitKey(k => k + 1);
     });
@@ -226,6 +232,7 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
     const key = incidentKeyOf(call);
     // Same cap as the initial load: a map left open for days would otherwise grow without
     // bound, and every arrival redraws every marker.
+    liveSinceLoadRef.current = [call, ...liveSinceLoadRef.current.filter(c => c.id !== call.id)].slice(0, QUERY_LIMIT);
     setCalls(prev => [call, ...prev.filter(c => c.id !== call.id)].slice(0, QUERY_LIMIT));
     // A re-broadcast of an incident that is already fresh keeps its original arrival time.
     setFresh(prev => prev.has(key) ? prev : new Map(prev).set(key, Date.now()));

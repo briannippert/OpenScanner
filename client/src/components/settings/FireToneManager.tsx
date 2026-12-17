@@ -18,7 +18,8 @@ interface Props {
     onClose: () => void;
     tones: FireToneSet[];
     channels: Channel[];
-    onSave: (tone: FireToneSet) => void;
+    /** Resolves false when the save failed; the form then stays open with what was typed. */
+    onSave: (tone: FireToneSet) => void | boolean | Promise<void | boolean>;
     onDelete: (id: number) => void;
 }
 
@@ -49,12 +50,9 @@ const FireToneManager: React.FC<Props> = ({ open, onClose, tones, channels, onSa
         setEditing(null);
     };
 
-    const handleFormSave = (e: React.FormEvent) => {
+    const handleFormSave = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (editing) {
-            onSave(editing);
-            handleFormClose();
-        }
+        if (editing && await onSave(editing) !== false) handleFormClose();
     };
 
     const handleChange = (field: keyof FireToneSet, value: string | number | null) => {

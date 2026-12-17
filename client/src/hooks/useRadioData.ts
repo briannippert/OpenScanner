@@ -38,8 +38,15 @@ export function latestPositions(rows: Report[]) {
   });
 }
 
+const NO_ROWS: Report[] = [];
+
+const sameRows = (a: Report[], b: Report[]) =>
+  a.length === b.length && a.every((row, i) => JSON.stringify(row) === JSON.stringify(b[i]));
+
 export function useRadioData(protocol: Protocol, enabled = true, gpsOnly = false) {
-  const [rows, setRows] = useState<Report[]>([]);
+  // Rows are kept with the protocol they belong to, so another protocol's rows are never
+  // shown while the new ones load.
+  const [data, setData] = useState<{ protocol: Protocol; rows: Report[] }>({ protocol, rows: [] });
   const [error, setError] = useState(false);
   useEffect(() => {
     if (!enabled) return;
@@ -49,11 +56,14 @@ export function useRadioData(protocol: Protocol, enabled = true, gpsOnly = false
       const result = await apiJson<Report[]>((protocol === 'DMR' ? '/api/dmr-data' : '/api/p25-data') + (gpsOnly ? '?gpsOnly=true' : ''), { signal: controller.signal });
       if (controller.signal.aborted) return;
       setError(!Array.isArray(result));
-      if (Array.isArray(result)) setRows(previous => previous.length === result.length && previous[0]?.id === result[0]?.id ? previous : result);
+      // Kept only when nothing changed, so an unchanged poll doesn't redraw the map. Comparing
+      // just the length and first id missed a row updated in place (its GPS fix filled in).
+      if (Array.isArray(result)) setData(previous =>
+        previous.protocol === protocol && sameRows(previous.rows, result) ? previous : { protocol, rows: result });
       timer = setTimeout(poll, 5000);
     };
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [protocol, enabled, gpsOnly]);
-  return { rows, error };
+  return { rows: data.protocol === protocol ? data.rows : NO_ROWS, error };
 }

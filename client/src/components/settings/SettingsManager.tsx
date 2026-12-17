@@ -1,9 +1,9 @@
 import { calibration } from '../../lib/radios';
-import React, { memo, useState, useEffect, Suspense } from 'react';
+import React, { memo, useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import {
     Button, Switch,
     Box, CircularProgress, TextField,
-    Typography, LinearProgress, Select, MenuItem,
+    Typography, LinearProgress, Select, MenuItem, Snackbar, Alert,
     List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Tabs, Tab, Badge, useMediaQuery,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -57,6 +57,70 @@ interface PowerStatus {
     rebootPending: boolean;
     /** Seconds since the host booted. */
     uptimeSeconds?: number;
+}
+
+/** How long typing must pause before a typed setting is saved. */
+export const TypingDelayMs = 500;
+
+type SaveState = { timer?: ReturnType<typeof setTimeout>; chain: Promise<void>; seq: number };
+
+/**
+ * Saves settings optimistically. Each key's saves run one after another, so the server ends
+ * on the newest value even when responses would arrive out of order; typed values wait for a
+ * pause in typing. A save the server rejects (any non-2xx, not just a network error) puts the
+ * last saved value back and reports it, unless a newer edit of the key is already on its way.
+ * Keys with an edit in progress are kept when settings are reloaded, so the download-status
+ * poll doesn't overwrite a field while it is being typed in.
+ */
+function useSettingSaver(setSettings: React.Dispatch<React.SetStateAction<Record<string, string>>>) {
+    const saved = useRef<Record<string, string>>({});
+    const states = useRef(new Map<string, SaveState>());
+    const [error, setError] = useState<string | null>(null);
+
+    // Stable across renders: they use only refs and state setters.
+    const api = useMemo(() => {
+        const settle = (key: string, state: SaveState, seq: number) => {
+            if (state.seq === seq && !state.timer) states.current.delete(key);
+        };
+
+        const send = (key: string, value: string, request: () => Promise<Response>, state: SaveState, seq: number) => {
+            state.chain = state.chain.then(async () => {
+                let ok = false;
+                try { ok = (await request()).ok; } catch { ok = false; }
+                if (ok) saved.current[key] = value;
+                else if (state.seq === seq) {
+                    const previous = saved.current[key];
+                    setSettings(prev => ({ ...prev, [key]: previous ?? '' }));
+                    setError(`Could not save ${key}. The previous value was restored.`);
+                }
+                settle(key, state, seq);
+            });
+        };
+
+        const save = (key: string, value: string, request: (() => Promise<Response>) | null, delayMs = 0) => {
+            setSettings(prev => ({ ...prev, [key]: value }));
+            let state = states.current.get(key);
+            if (!state) { state = { chain: Promise.resolve(), seq: 0 }; states.current.set(key, state); }
+            const seq = ++state.seq;
+            if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
+            if (!request) { settle(key, state, seq); return; }
+            const current = state;
+            if (delayMs <= 0) send(key, value, request, current, seq);
+            else current.timer = setTimeout(() => { current.timer = undefined; send(key, value, request, current, seq); }, delayMs);
+        };
+
+        /** Settings fetched from the server, keeping any key with an edit still in progress. */
+        const merge = (prev: Record<string, string>, fetched: Record<string, string>) => {
+            const next = { ...fetched };
+            for (const [key, value] of Object.entries(fetched)) if (!states.current.has(key)) saved.current[key] = value;
+            for (const key of states.current.keys()) if (key in prev) next[key] = prev[key];
+            return next;
+        };
+
+        return { save, merge, clearError: () => setError(null) };
+    }, [setSettings]);
+
+    return { ...api, error };
 }
 
 type RemoteHealth = { status: 'idle' | 'testing' | 'ok' | 'error'; message: string };
@@ -189,6 +253,24 @@ const SettingsManager: React.FC<Props> = ({
     const [updateBusy, setUpdateBusy] = useState(false);
 
     const [settings, setSettings] = useState<Record<string, string>>({});
+    const saver = useSettingSaver(setSettings);
+
+    const { merge: mergeSettings } = saver;
+    const fetchSettings = useCallback(async () => {
+        setLoading(true);
+        try {
+            const res = await apiFetch('/api/settings');
+            if (res.ok) {
+                const data = await res.json();
+                setSettings(prev => mergeSettings(prev, data));
+            }
+        } catch (error) {
+            console.error("Failed to fetch settings", error);
+        } finally {
+            setLoading(false);
+        }
+    }, [mergeSettings]);
+
     const [systemInfo, setSystemInfo] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(false);
     const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -228,7 +310,7 @@ const SettingsManager: React.FC<Props> = ({
                 setBootedAt(p?.uptimeSeconds != null ? Date.now() - p.uptimeSeconds * 1000 : null);
             });
         }
-    }, [open]);
+    }, [open, fetchSettings]);
 
     // While a model download is in progress, poll settings so the status updates.
     const modelDownloading = parseModelStatus(settings['TranscriptionModelStatus']).downloading;
@@ -236,7 +318,7 @@ const SettingsManager: React.FC<Props> = ({
         if (!open || !modelDownloading) return;
         const id = setInterval(fetchSettings, 3000);
         return () => clearInterval(id);
-    }, [open, modelDownloading]);
+    }, [open, modelDownloading, fetchSettings]);
 
     // When the remote backend is selected, query the server for the models it has
     // installed to populate the dropdown. Debounced so typing the URL doesn't spam it.
@@ -370,21 +452,6 @@ const SettingsManager: React.FC<Props> = ({
         }
     };
 
-    const fetchSettings = async () => {
-        setLoading(true);
-        try {
-            const res = await apiFetch('/api/settings');
-            if (res.ok) {
-                const data = await res.json();
-                setSettings(data);
-            }
-        } catch (error) {
-            console.error("Failed to fetch settings", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const fetchSystemInfo = async () => {
         try {
             const res = await apiFetch('/api/system/info');
@@ -397,59 +464,39 @@ const SettingsManager: React.FC<Props> = ({
         }
     };
 
-    const handleToggle = async (key: string, currentValue: string) => {
+    const postSetting = (key: string, value: string) => () => apiFetch(`/api/settings/${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(value) // Send plain string as JSON string
+    });
+
+    const handleToggle = (key: string, currentValue: string) => {
         const newValue = currentValue === 'true' ? 'false' : 'true';
-        
-        // Optimistic update
-        setSettings(prev => ({ ...prev, [key]: newValue }));
-
-        try {
-            await apiFetch(`/api/settings/${key}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newValue) // Send plain string as JSON string
-            });
-        } catch (error) {
-            console.error("Failed to update setting", error);
-            // Revert
-            setSettings(prev => ({ ...prev, [key]: currentValue }));
-        }
+        saver.save(key, newValue, postSetting(key, newValue));
     };
 
-    const handleValueChange = async (key: string, newValue: string) => {
-        setSettings(prev => ({ ...prev, [key]: newValue }));
-
-        try {
-            await apiFetch(`/api/settings/${key}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newValue)
-            });
-        } catch (error) {
-            console.error("Failed to update setting", error);
-        }
-    };
+    /** Selects save at once; typed values once typing pauses (see {@link TypingDelayMs}). */
+    const handleValueChange = (key: string, newValue: string, typed = false) =>
+        saver.save(key, newValue, postSetting(key, newValue), typed ? TypingDelayMs : 0);
 
     /**
      * SDR tuning goes through the scanner endpoints rather than /api/settings, because the
      * device has to persist *and* apply the value — gain and ppm are baked into the rtl_sdr
-     * arguments, so the server restarts an active capture to pick them up.
+     * arguments, so the server restarts an active capture to pick them up. Saved once typing
+     * pauses, so typing "40" doesn't restart the capture at gain 4 first, and clamped to the
+     * field's limits (the input's min/max only guide the spinner).
      */
-    const handleSdrChange = async (key: 'SdrGain' | 'SdrPpm', raw: string) => {
-        setSettings(prev => ({ ...prev, [key]: raw }));
+    const handleSdrChange = (key: 'SdrGain' | 'SdrPpm', raw: string, typed = true) => {
         const value = parseFloat(raw);
-        if (!Number.isFinite(value)) return;
-
+        const [min, max] = key === 'SdrGain' ? [0, 50] : [-200, 200];
         const path = key === 'SdrGain' ? 'gain' : 'ppm';
-        try {
-            await apiFetch(`/api/scanner/${path}`, {
+        saver.save(key, raw, Number.isFinite(value)
+            ? () => apiFetch(`/api/scanner/${path}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ value })
-            });
-        } catch (error) {
-            console.error("Failed to update SDR tuning", error);
-        }
+                body: JSON.stringify({ value: Math.min(max, Math.max(min, value)) })
+            })
+            : null, typed ? TypingDelayMs : 0);
     };
 
     const currentPpm = parseFloat(settings['SdrPpm'] ?? '') || 0;
@@ -630,7 +677,7 @@ const SettingsManager: React.FC<Props> = ({
                                                     style={{ width: '80px', minWidth: '80px' }}
                                                     value={settings['TranscriptionThreads'] || ''}
                                                     inputProps={{ min: 1, max: 32 }}
-                                                    onChange={(e) => handleValueChange('TranscriptionThreads', e.target.value)}
+                                                    onChange={(e) => handleValueChange('TranscriptionThreads', e.target.value, true)}
                                                 />
                                             }
                                         />
@@ -652,7 +699,7 @@ const SettingsManager: React.FC<Props> = ({
                                                         placeholder="http://192.168.1.100:8090"
                                                         style={{ width: '240px' }}
                                                         value={remoteUrl}
-                                                        onChange={(e) => handleValueChange('RemoteTranscriptionUrl', e.target.value)}
+                                                        onChange={(e) => handleValueChange('RemoteTranscriptionUrl', e.target.value, true)}
                                                     />
                                                     <Button
                                                         size="small"
@@ -799,7 +846,7 @@ const SettingsManager: React.FC<Props> = ({
                                             <Button
                                                 size="small"
                                                 variant="outlined"
-                                                onClick={() => handleSdrChange('SdrPpm', String(measured.ppm))}
+                                                onClick={() => handleSdrChange('SdrPpm', String(measured.ppm), false)}
                                             >
                                                 Apply
                                             </Button>
@@ -844,7 +891,7 @@ const SettingsManager: React.FC<Props> = ({
                                     placeholder="https://ntfy.sh"
                                     style={{ width: '240px' }}
                                     value={settings['NtfyServerUrl'] || ''}
-                                    onChange={(e) => handleValueChange('NtfyServerUrl', e.target.value)}
+                                    onChange={(e) => handleValueChange('NtfyServerUrl', e.target.value, true)}
                                 />
                             }
                         />
@@ -858,7 +905,7 @@ const SettingsManager: React.FC<Props> = ({
                                     placeholder="e.g. station1-tones-x7q2"
                                     style={{ width: '240px' }}
                                     value={settings['NtfyTopic'] || ''}
-                                    onChange={(e) => handleValueChange('NtfyTopic', e.target.value)}
+                                    onChange={(e) => handleValueChange('NtfyTopic', e.target.value, true)}
                                 />
                             }
                         />
@@ -878,7 +925,7 @@ const SettingsManager: React.FC<Props> = ({
                                         placeholder="tk_…"
                                         style={{ width: '160px' }}
                                         value={settings['NtfyToken'] || ''}
-                                        onChange={(e) => handleValueChange('NtfyToken', e.target.value)}
+                                        onChange={(e) => handleValueChange('NtfyToken', e.target.value, true)}
                                     />
                                     <Button
                                         size="small"
@@ -906,7 +953,7 @@ const SettingsManager: React.FC<Props> = ({
                                     placeholder="e.g. mytown-pd"
                                     style={{ width: '180px' }}
                                     value={settings['PowerDmsDepartment'] || ''}
-                                    onChange={(e) => handleValueChange('PowerDmsDepartment', e.target.value)}
+                                    onChange={(e) => handleValueChange('PowerDmsDepartment', e.target.value, true)}
                                 />
                             }
                         />
@@ -1220,6 +1267,11 @@ const SettingsManager: React.FC<Props> = ({
                     <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>{rebootError}</Typography>
                 )}
             </FormDialog>
+
+            <Snackbar open={saver.error != null} autoHideDuration={6000} onClose={saver.clearError}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+                <Alert severity="error" onClose={saver.clearError} variant="filled">{saver.error}</Alert>
+            </Snackbar>
         </FormDialog>
     );
 };

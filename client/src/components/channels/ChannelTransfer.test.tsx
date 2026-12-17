@@ -64,6 +64,7 @@ describe('transfer safeguards', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Export JSON' }));
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
     expect(fetch).toHaveBeenCalledWith('/api/channels/transfer?includeKeys=' + includeKeys);
-    expect(revoke).toHaveBeenCalledWith('blob:test');
+    // Revoked shortly after the click (an export with keys must not linger), not during it.
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 3000 });
   });
 });

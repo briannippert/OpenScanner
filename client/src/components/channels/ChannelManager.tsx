@@ -25,7 +25,7 @@ interface Props {
     open: boolean;
     onClose: () => void;
     channels: Channel[];
-    onSave: (channel: Channel) => void;
+    onSave: (channel: Channel) => void | boolean | Promise<void | boolean>;
     onDelete: (id: number) => void;
     /** The radio that keeps its own channels, when there is one. */
     fromRadio?: string;

@@ -16,14 +16,15 @@ interface Props {
     groups: ScanGroup[];
     bothReceivers: boolean;
     fromRadio?: string;
-    onSave: (channel: Channel) => void;
+    /** Resolves false when the save failed; the editor then stays open with what was typed. */
+    onSave: (channel: Channel) => void | boolean | Promise<void | boolean>;
     onClose: () => void;
 }
 
 export default function ChannelEditor({ channel, groups, bothReceivers, fromRadio, onSave, onClose }: Props) {
     const [editing, setEditing] = useState(channel);
     const wasOnRadio = !!channel.id && isOnRadio(channel);
-    const handleFormSave = (e: React.FormEvent) => {
+    const handleFormSave = async (e: React.FormEvent) => {
         e.preventDefault();
         // Entries for another mode stay in the form while modes are being tried out, but aren't saved.
         const keys = keysForMode(editing.encryptionKeys, editing.mode);
@@ -31,8 +32,7 @@ export default function ChannelEditor({ channel, groups, bothReceivers, fromRadi
         const saved = { ...editing, encryptionKeys: keys };
         if (!channel.id && (editing.mode !== 'P25' || onRadio)) delete saved.p25Demodulation;
         if (onRadio || !['NFM', 'FM'].includes(editing.mode)) delete saved.ctcssHz;
-        onSave(saved);
-        onClose();
+        if (await onSave(saved) !== false) onClose();
     };
 
     const handleChange = (field: keyof Channel, value: string | number | boolean) => {
