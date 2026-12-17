@@ -3,6 +3,7 @@ import { groupsChanged } from './useScanGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState, IncidentSummary } from '../types';
 import type { NameFor } from '../lib/aliasLabels';
+import { mergeById } from '../lib/mergeById';
 
 // Channel-scoped alias key; toFixed(4) neutralizes REAL float equality on both sides.
 const aliasKey = (kind: string, value: number, alphaTag: string, frequency: number) =>
@@ -143,7 +144,9 @@ export function useScannerSocket() {
   const handleSaveChannel = useCallback(async (channel: Channel) => {
     const method = channel.id ? 'PUT' : 'POST';
     const url = channel.id ? `/api/channels/${channel.id}` : '/api/channels';
-    if (await request('Saving the channel', url, { method, ...jsonBody(channel) })) refreshChannels();
+    const ok = !!await request('Saving the channel', url, { method, ...jsonBody(channel) });
+    if (ok) refreshChannels();
+    return ok;
   }, [request, refreshChannels]);
 
   const handleDeleteChannel = useCallback(async (id: number) => {
@@ -153,7 +156,9 @@ export function useScannerSocket() {
   const handleSaveFireTone = useCallback(async (tone: FireToneSet) => {
     const method = tone.id ? 'PUT' : 'POST';
     const url = tone.id ? `/api/firetones/${tone.id}` : '/api/firetones';
-    if (await request('Saving the fire tone-out', url, { method, ...jsonBody(tone) })) refreshFireTones();
+    const ok = !!await request('Saving the fire tone-out', url, { method, ...jsonBody(tone) });
+    if (ok) refreshFireTones();
+    return ok;
   }, [request, refreshFireTones]);
 
   const handleDeleteFireTone = useCallback(async (id: number) => {
@@ -222,12 +227,14 @@ export function useScannerSocket() {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsControlUrl = `${wsProtocol}//${window.location.host}/ws/control`;
     let closed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
     refreshChannels();
     let pendingRefresh: ReturnType<typeof setTimeout> | undefined;
     fetch('/api/firetones').then(r => r.json()).then(setFireTones)
       .catch(err => console.error('Failed to fetch fire tones:', err));
-    fetch('/api/history').then(r => r.json()).then(setCallLog)
+    // Merged, not replaced: a NEW_LOG received while this loads is newer than the response.
+    fetch('/api/history').then(r => r.json()).then((history: CallLog[]) => setCallLog(live => mergeById(live, history, 100)))
       .catch(err => console.error('Failed to fetch history:', err)).finally(() => setLogLoaded(true));
     fetch('/api/events').then(r => r.json()).then(setRadioEvents)
       .catch(err => console.error('Failed to fetch events:', err));
@@ -235,13 +242,14 @@ export function useScannerSocket() {
       .catch(err => console.error('Failed to fetch aliases:', err));
 
     const connectControlWs = () => {
+      if (closed) return;
       wsControl.current = new WebSocket(wsControlUrl);
       wsControl.current.onopen = () => { refreshChannels(); setIsConnected(true); setHasConnected(true); setReconnectAt(null); };
       wsControl.current.onclose = () => {
         setIsConnected(false);
         if (!closed) {
           setReconnectAt(Date.now() + 3000);
-          setTimeout(connectControlWs, 3000);
+          reconnectTimer = setTimeout(connectControlWs, 3000);
         }
       };
       wsControl.current.onmessage = (event) => {
@@ -298,6 +306,7 @@ export function useScannerSocket() {
     connectControlWs();
     return () => {
       clearTimeout(pendingRefresh);
+      clearTimeout(reconnectTimer);
       closed = true;
       wsControl.current?.close();
     };

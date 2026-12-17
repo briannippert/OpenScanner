@@ -86,6 +86,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
   const offsetRef = useRef(0);      // buffer offset (sec) the current source started from
   const rateRef = useRef(1);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
+  // The clip being fetched and decoded, before it starts playing.
+  const loadingRef = useRef<{ id: string; abort: AbortController } | null>(null);
   const durationRef = useRef(0);
 
   useEffect(() => {
@@ -171,7 +173,9 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
   // (non-secure context, e.g. the Pi over http://) — callers then fall back to
   // scheduling buffer sources into the same analyser.
   const ensureLiveGraph = useCallback(async (ctx: AudioContext): Promise<AudioWorkletNode | null> => {
-    if (audioAnalyserRef.current && workletCtxRef.current === ctx) return workletNodeRef.current;
+    // Callers wait for the one setup: returning early while the worklet module was still
+    // loading handed back a null node, so the first frames took the fallback path and played
+    // over (and out of order with) the frames that waited for the worklet.
     if (!workletSetupRef.current || workletCtxRef.current !== ctx) {
       workletCtxRef.current = ctx;
       workletSetupRef.current = (async () => {
@@ -190,8 +194,6 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 1024;
         analyser.connect(filter);
-        audioAnalyserRef.current = analyser;
-        setAudioAnalyser(analyser);
 
         // AudioWorklet is only available in a secure context. When it isn't, leave
         // the node null and let the caller use the buffer-source fallback.
@@ -208,7 +210,11 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
             node = null;
           }
         }
+        // Published together once the worklet is settled, so pushSamples never sees the
+        // analyser without knowing which path to use.
         workletNodeRef.current = node;
+        audioAnalyserRef.current = analyser;
+        setAudioAnalyser(analyser);
         return node;
       })();
     }
@@ -259,6 +265,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
   }, []);
 
   const stop = useCallback(() => {
+    loadingRef.current?.abort.abort();
+    loadingRef.current = null;
     stopSource();
     bufferRef.current = null;
     offsetRef.current = 0;
@@ -306,23 +314,32 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
 
   /** Play (or toggle off) a recorded clip. */
   const playRawAudio = useCallback(async (id: string, filename: string, duration?: number, label?: string) => {
-    const ctx = await ensureCtx();
-    if (!ctx) return;
-
-    // Toggle: clicking the currently-loaded clip stops it.
-    if (nowPlayingRef.current?.id === id) {
+    // Toggle: clicking the clip that is playing, or still loading, stops it.
+    if (nowPlayingRef.current?.id === id || loadingRef.current?.id === id) {
       stop();
       return;
     }
     stop();
 
+    // A newer click (or stop) supersedes this load: it aborts the fetch, and every step
+    // below checks it is still the current load, so a slow clip can't replace a newer one.
+    const load = { id, abort: new AbortController() };
+    loadingRef.current = load;
+    const current = () => loadingRef.current === load;
+
+    const ctx = await ensureCtx();
+    if (!ctx || !current()) return;
+
     try {
-      const response = await fetch(`/audio/${filename}`);
+      const response = await fetch(`/audio/${filename}`, { signal: load.abort.signal });
+      if (!current()) return;
       if (!response.ok) {
         console.error(`Failed to load audio: ${response.status} ${response.statusText}`);
+        loadingRef.current = null;
         return;
       }
       const arrayBuffer = await response.arrayBuffer();
+      if (!current()) return;
       let buffer: AudioBuffer;
 
       if (filename.endsWith('.raw')) {
@@ -339,6 +356,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
       } else {
         buffer = await ctx.decodeAudioData(arrayBuffer);
       }
+      if (!current()) return;
+      loadingRef.current = null;
 
       bufferRef.current = buffer;
       durationRef.current = buffer.duration;
@@ -346,6 +365,7 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
       setNowPlaying({ id, filename, label, duration: buffer.duration, peaks: computePeaks(buffer) });
       startFrom(0);
     } catch (e) {
+      if (!current()) return; // aborted by a newer click
       console.error('Playback failed:', e);
       stop();
     }
@@ -500,7 +520,7 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
             // Dispatch synchronously: Opus frames carry prediction state, so reordering them
             // corrupts the decoder rather than just producing a click. The decoder's own output
             // callback is where samples meet the (possibly not-yet-built) audio graph.
-            void ensureGraphReady();
+            warmUp();
             const decoder = decoderRef.current;
             if (decoder) decoder.decode(event.data);
             else if (pendingPacketsRef.current.length < MAX_PENDING_PACKETS) {
@@ -509,8 +529,13 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
             return;
           }
 
-          const data = event.data;
-          void ensureGraphReady().then((ready) => { if (ready) handlePcm(data); });
+          // Played synchronously once the context runs, so frames keep their arrival order.
+          // Until then (no click yet, so the context can't resume) live frames are dropped:
+          // each used to wait on its own resume(), piling up in memory and then bursting
+          // into the player all at once on the first click.
+          const ctx = window.audioCtx;
+          if (ctx?.state === 'running' && audioAnalyserRef.current) handlePcm(event.data);
+          else warmUp();
         } catch (err) {
           console.error('[Audio] Processing error:', err);
         }
@@ -522,6 +547,12 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
       if (!ctx) return false;
       await ensureLiveGraph(ctx);
       return audioAnalyserRef.current !== null;
+    };
+
+    // One graph setup at a time, however many frames arrive while it waits.
+    let warming: Promise<boolean> | null = null;
+    const warmUp = () => {
+      if (!warming) warming = ensureGraphReady().finally(() => { warming = null; });
     };
 
     const resumeAudio = () => {

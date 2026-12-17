@@ -223,7 +223,8 @@ const AliasManager: React.FC<Props> = ({ open, onClose, candidates, aliases, onS
         a.href = url;
         a.download = 'openscanner-aliases.json';
         a.click();
-        URL.revokeObjectURL(url);
+        // Revoked later: revoking straight after click() can cancel the download in Firefox and Safari.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {

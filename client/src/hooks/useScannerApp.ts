@@ -11,6 +11,7 @@ import { useMonitor } from './useMonitor';
 import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
 import { useAppView } from './useAppView';
+import { useWakeLock } from './useWakeLock';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -129,33 +130,7 @@ export function useScannerApp() {
   }, []);
 
   // Keep the screen awake while the scanner is active.
-  useEffect(() => {
-    let wakeLock: WakeLockSentinel | null = null;
-    const request = async () => {
-      if ('wakeLock' in navigator && scannerState.status !== 'IDLE' && navigator.wakeLock) {
-        try {
-          if (!wakeLock) {
-            wakeLock = await navigator.wakeLock.request('screen');
-            wakeLock.addEventListener('release', () => { wakeLock = null; });
-          }
-        } catch (err) {
-          if (err instanceof Error) console.error(`${err.name}, ${err.message}`);
-        }
-      } else if (wakeLock && scannerState.status === 'IDLE') {
-        wakeLock.release();
-        wakeLock = null;
-      }
-    };
-    request();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && scannerState.status !== 'IDLE') request();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible);
-      wakeLock?.release().catch(err => console.warn('Failed to release wake lock:', err));
-    };
-  }, [scannerState.status]);
+  useWakeLock(scannerState.status !== 'IDLE');
 
   const downloadSupportPackage = useCallback(() => {
     const link = document.createElement('a');

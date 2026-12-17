@@ -46,4 +46,23 @@ describe('useReceiver', () => {
     expect(onError).toHaveBeenCalledOnce();
     expect(result.current.receiver.zone).toBe(0);
   });
+
+  it('ignores a zone read that started before a zone change', async () => {
+    // The first read answers at once (a radio, zone 0); later reads are held.
+    const reads: Array<(r: Response) => void> = [];
+    let gets = 0;
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => init?.method === 'PUT'
+      ? json(radio(1))
+      : gets++ === 0 ? json(radio(0)) : new Promise<Response>(resolve => { reads.push(resolve); }));
+    vi.stubGlobal('fetch', fetchMock);
+    const changed = vi.fn(), error = vi.fn(); // stable, as the app's callbacks are
+    const { result } = renderHook(() => useReceiver(true, changed, error));
+    await waitFor(() => expect(reads.length).toBe(1)); // the radio's poll is under way
+
+    await act(() => result.current.setZone(1));
+    // The read from before the change comes back late, with the old zone.
+    await act(async () => { reads[0](new Response(JSON.stringify(radio(0)))); });
+
+    expect(result.current.receiver.zone).toBe(1);
+  });
 });

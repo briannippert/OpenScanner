@@ -19,6 +19,9 @@ export function useReceiver(connected: boolean | undefined, onChannelsChanged: (
   const [receiver, setReceiver] = useState<ReceiverInfo>(SDR);
   const [changingZone, setChangingZone] = useState(false);
   const zone = useRef<number | null>(null);
+  // Bumped by each zone change: a poll that started before it carries the old zone, and
+  // applying it flipped the zone back (and reloaded the channels twice).
+  const generation = useRef(0);
 
   const apply = useCallback((info: ReceiverInfo) => {
     setReceiver({ ...info, hasSdr: info.hasSdr ?? info.isSdr });
@@ -32,8 +35,9 @@ export function useReceiver(connected: boolean | undefined, onChannelsChanged: (
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
+      const started = generation.current;
       const info = await apiJson<unknown>('/api/receiver');
-      if (!cancelled && isReceiver(info)) apply(info);
+      if (!cancelled && started === generation.current && isReceiver(info)) apply(info);
     };
     void load();
     if (isSdr) return () => { cancelled = true; };
@@ -45,6 +49,7 @@ export function useReceiver(connected: boolean | undefined, onChannelsChanged: (
 
   const setZone = useCallback(async (next: number) => {
     setChangingZone(true);
+    const mine = ++generation.current;
     try {
       const res = await apiFetch('/api/receiver/zone', {
         method: 'PUT',
@@ -52,6 +57,7 @@ export function useReceiver(connected: boolean | undefined, onChannelsChanged: (
         body: JSON.stringify({ zone: next }),
       });
       const info: unknown = res.ok ? await res.json() : null;
+      if (mine !== generation.current) return; // a newer change is on its way
       if (isReceiver(info)) apply(info);
       else onError('Could not change the zone. Is the radio connected?');
     } catch {

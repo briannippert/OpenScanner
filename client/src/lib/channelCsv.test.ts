@@ -22,6 +22,28 @@ describe('channel CSV', () => {
     ]);
   });
 
+  it('accepts a BOM before a quoted header, spaces around quotes and trailing empty columns', () => {
+    expect(readCsv('\uFEFF"frequency","alphaTag","mode",\n155, "Fire" ,FM,\n')).toEqual([
+      { frequency: 155, alphaTag: 'Fire', mode: 'FM' },
+    ]);
+  });
+
+  it('numbers rows as a spreadsheet does, counting blank lines', () => {
+    expect(() => readCsv(header + '\n155,Fire,FM\n\n156,Fire')).toThrow(/row 4/);
+  });
+
+  it('rejects a blank frequency', () => {
+    expect(() => readCsv(header + '\n  ,Fire,FM')).toThrow(/frequency is required/);
+  });
+
+  it('exports text a spreadsheet would run as a formula as plain text, and imports it back', () => {
+    const rows = [{ frequency: 155, alphaTag: '=HYPERLINK("x")', description: '-Fire', mode: 'FM', lat: -71.5 }];
+    const csv = writeCsv(rows);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(csv).toContain(`"-71.5"`);
+    expect(readCsv(csv)).toEqual(rows);
+  });
+
   it.each([
     ['frequency,mode', /headers/],
     [header + ',mode', /headers/],
