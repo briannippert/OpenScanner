@@ -361,7 +361,25 @@ public class WebSocketBroadcaster
             }
         }
 
-        if (toSend != null) BroadcastJson(new { type = "STATE_UPDATE", payload = toSend }, OutboundKind.State);
+        if (toSend != null) SendLatestState();
+    }
+
+    private readonly object _stateSendLock = new();
+
+    /// <summary>
+    /// Sends the newest chosen state. The choice is made under <see cref="_stateLock"/> but the
+    /// send happens after it; two threads could send in the opposite order and leave clients on
+    /// the older state (RECEIVING after IDLE), since each outbox keeps only its newest state.
+    /// Sends are serialized and each carries the newest state, so the last one is never stale.
+    /// </summary>
+    private void SendLatestState()
+    {
+        lock (_stateSendLock)
+        {
+            ScannerState? latest;
+            lock (_stateLock) latest = _lastSentState;
+            if (latest != null) BroadcastJson(new { type = "STATE_UPDATE", payload = latest }, OutboundKind.State);
+        }
     }
 
     private void FlushPendingState()
@@ -376,7 +394,7 @@ public class WebSocketBroadcaster
             _lastStateBroadcast = DateTime.UtcNow;
             _lastSentState = toSend;
         }
-        BroadcastJson(new { type = "STATE_UPDATE", payload = toSend }, OutboundKind.State);
+        SendLatestState();
     }
 
     /// <summary>

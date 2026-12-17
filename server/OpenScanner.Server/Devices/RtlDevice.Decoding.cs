@@ -18,8 +18,7 @@ public partial class RtlDevice
     {
         _logger.LogInformation($"Locked on to {channel.AlphaTag} ({channel.Frequency} MHz)");
 
-        UpdateState(_state with 
-        { 
+        UpdateState(s => s with { 
             Status = _manualOverride ? "MONITORING" : "RECEIVING",
             CurrentFrequency = channel.Frequency,
             CurrentChannel = channel,
@@ -44,24 +43,25 @@ public partial class RtlDevice
         }
     }
 
+    private const int SessionRecheckMs = 1000;
+
     private void RestartSessionTimeout(int ms)
     {
-        _sessionTimeoutCts?.Cancel();
-        _sessionTimeoutCts = new CancellationTokenSource();
-        var token = _sessionTimeoutCts.Token;
-
-        Task.Delay(ms, token).ContinueWith(_ => 
+        _sessionTimeout.Arm(ms, () =>
         {
-            if (!token.IsCancellationRequested)
+            if (_manualOverride || !_running) return;
+            // Still recording (a tone-out holds the recording longer than the 5 s hang time):
+            // check again shortly, or the scan never resumes once the recording ends.
+            if (IsRecordingLockedChannel)
             {
-                // If we are currently recording, don't timeout
-                if (IsRecordingLockedChannel) return;
-
-                _logger.LogInformation("Session timeout (no data), resuming scan...");
-                StopDecoding();
-                UpdateState(_state with { Status = "IDLE" });
-                StartScanning();
+                RestartSessionTimeout(SessionRecheckMs);
+                return;
             }
+
+            _logger.LogInformation("Session timeout (no data), resuming scan...");
+            StopDecoding();
+            UpdateState(s => s with { Status = "IDLE" });
+            StartScanning();
         });
     }
 
@@ -104,7 +104,7 @@ public partial class RtlDevice
         StopDecoding();
 
         // Reset per-call state for the new channel.
-        UpdateState(_state with { SourceID = null, TargetID = null, SpeakerChain = null });
+        UpdateState(s => s with { SourceID = null, TargetID = null, SpeakerChain = null });
         
         _decodeCts = new CancellationTokenSource();
         var token = _decodeCts.Token;
@@ -168,19 +168,9 @@ public partial class RtlDevice
             _currentDecoder.OnEncrypted += (label) => HandleEncrypted(channel, label);
             _currentDecoder.OnMetadata += (line) => LogDecoderMetadata(channel.AlphaTag, line);
 
-            // Start safely
-            Task.Run(async () => 
-            {
-                try 
-                {
-                    await _currentDecoder.StartAsync(channel, token);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Decoder error");
-                    if (_state.Status == "RECEIVING") UpdateState(_state with { Status = "IDLE" });
-                }
-            }, token);
+            // The decoder is captured: StopDecoding() clears the field, possibly before this runs.
+            var decoder = _currentDecoder;
+            Task.Run(() => DecoderRunner.RunAsync(decoder, channel, _logger, token), token);
         }
         catch (Exception ex)
         {
@@ -193,7 +183,7 @@ public partial class RtlDevice
     {
         _encryptedLeaveTimer.Cancel();
         _encryptedLabelTimer.Cancel();
-        if (_state.EncryptedCall != null) UpdateState(_state with { EncryptedCall = null });
+        if (_state.EncryptedCall != null) UpdateState(s => s with { EncryptedCall = null });
     }
 
     /// <summary>
@@ -216,7 +206,7 @@ public partial class RtlDevice
         if (_state.EncryptedCall != label)
         {
             _logger.LogInformation("Encrypted call on {Channel}: {Label}", channel.AlphaTag, label);
-            UpdateState(_state with { EncryptedCall = label, Status = _manualOverride ? "MONITORING" : _state.Status });
+            UpdateState(s => s with { EncryptedCall = label, Status = _manualOverride ? "MONITORING" : s.Status });
         }
         _encryptedLabelTimer.Arm(EncryptedLabelMs, ClearEncryptedCall);
 
@@ -264,7 +254,7 @@ public partial class RtlDevice
                 _lastDetectedTone = null;
             }
 
-            if (_manualOverride) UpdateState(_state with { Status = "MONITORING" });
+            if (_manualOverride) UpdateState(s => s with { Status = "MONITORING" });
         });
     }
 
@@ -293,12 +283,12 @@ public partial class RtlDevice
             (src.HasValue && _state.SourceID != src) || 
             (tone != null && _state.CurrentTone != tone))
         {
-            UpdateState(_state with { 
+            UpdateState(s => s with { 
                 Status = "RECEIVING", 
-                SourceID = src ?? _state.SourceID, 
-                TargetID = tgt ?? _state.TargetID,
+                SourceID = src ?? s.SourceID, 
+                TargetID = tgt ?? s.TargetID,
                 SpeakerChain = updatedChain,
-                CurrentTone = tone ?? _state.CurrentTone,
+                CurrentTone = tone ?? s.CurrentTone,
                 LastTranscription = null 
             });
         }

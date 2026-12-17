@@ -24,6 +24,13 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     private readonly object _workersLock = new();
     private readonly CancellationTokenSource _cts = new();
 
+    // Calls being transcribed right now, so the backfill doesn't transcribe the same clip in
+    // parallel and overwrite a good transcript with a failed one.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _inProgress = new();
+
+    /// <summary>Marks the temporary 16 kHz files, so ones left by a crash can be found.</summary>
+    internal const string TempMarker = ".16k.";
+
     public event Action<CallLog>? OnTranscriptionCompleted;
 
     private class TranscriptionWorker
@@ -50,6 +57,8 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         _config = config;
         _remoteClient = remoteClient;
         _channelPrompts = new ChannelPromptBuilder(db, logger);
+
+        DeleteStrayTempFiles();
 
         // Initialize workers based on current setting
         var targetCount = GetTargetThreadCount();
@@ -114,7 +123,9 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
             var val = _db.GetSettingAsync("TranscriptionThreads").GetAwaiter().GetResult();
             if (int.TryParse(val, out var count))
             {
-                return Math.Max(1, count);
+                // Each worker runs whisper with every core, so more workers than cores only
+                // adds contention; an unbounded value created workers until memory ran out.
+                return Math.Clamp(count, 1, Environment.ProcessorCount);
             }
         }
         catch (Exception ex)
@@ -203,6 +214,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
 
     private async Task ProcessJobAsync((CallLog Log, string AudioPath) job, CancellationToken cancellationToken)
     {
+        _inProgress.TryAdd(job.Log.Id, 0);
         try
         {
             // Run transcription
@@ -221,6 +233,10 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         {
             _logger.LogError(ex, $"Failed to process transcription for log {job.Log.Id}");
         }
+        finally
+        {
+            _inProgress.TryRemove(job.Log.Id, out _);
+        }
     }
 
     public void QueueTranscription(CallLog log, string audioPath)
@@ -232,7 +248,20 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     {
         // Runs on the caller's (backfill) thread — it deliberately does not use the
         // live worker queue, so live transmissions keep priority.
-        var transcription = TranscribeAudio(audioPath, log);
+        if (!_inProgress.TryAdd(log.Id, 0))
+        {
+            _logger.LogDebug("Backfill: call {Id} is already being transcribed", log.Id);
+            return true;
+        }
+        string? transcription;
+        try
+        {
+            transcription = TranscribeAudio(audioPath, log);
+        }
+        finally
+        {
+            _inProgress.TryRemove(log.Id, out _);
+        }
         await _db.UpdateTranscriptionAsync(log.Id, transcription);
         log.Transcription = transcription;
         OnTranscriptionCompleted?.Invoke(log);
@@ -250,8 +279,9 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
 
     public void Dispose()
     {
+        // Not disposed: running workers still link to its token, and a source without a timer
+        // holds nothing that needs releasing.
         _cts.Cancel();
-        _cts.Dispose();
 
         lock (_workersLock)
         {
@@ -514,6 +544,46 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     }
 
     /// <summary>
+    /// Waits for whisper to finish. False when it timed out, or the service is shutting down:
+    /// whisper must not outlive the server by up to the whole timeout.
+    /// </summary>
+    private bool WaitForWhisper(Process proc, int timeoutMs)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        timeout.CancelAfter(timeoutMs);
+        try
+        {
+            proc.WaitForExitAsync(timeout.Token).GetAwaiter().GetResult();
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            if (_cts.IsCancellationRequested) _logger.LogInformation("Stopping whisper: the server is shutting down");
+            else _logger.LogError("Whisper timed out");
+            return false;
+        }
+    }
+
+    /// <summary>Deletes temporary 16 kHz files a crash or restart left among the recordings.</summary>
+    private void DeleteStrayTempFiles()
+    {
+        try
+        {
+            var dir = AppPaths.RecordingsDir;
+            if (!Directory.Exists(dir)) return;
+            foreach (var file in Directory.EnumerateFiles(dir, $"*{TempMarker}*"))
+            {
+                try { File.Delete(file); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Could not delete {File}", file); }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not clean temporary transcription files");
+        }
+    }
+
+    /// <summary>
     /// Transcribes one recording. <paramref name="log"/> is the call it belongs to, when known,
     /// so the remote backend can use that channel's prompt.
     /// </summary>
@@ -527,7 +597,8 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
 
         // Shared preprocessing target: resample to 16 kHz mono with the radio
         // voice-filter chain (used by both the local and remote backends).
-        var tempWavPath = audioPath + ".16k.wav";
+        // Named per run: two runs on one clip used to share the name and delete each other's files.
+        var tempWavPath = $"{audioPath}{TempMarker}{Guid.NewGuid():N}.wav";
 
         // Remote backend: offload to an OpenScanner.WhisperServer over HTTP. We still
         // do the radio-tuned resample locally so the server just transcribes.
@@ -609,10 +680,9 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
                 // allow generous headroom (measured from when whisper starts, not
                 // from when the clip was queued). Configurable.
                 var timeoutMs = (int.TryParse(_config["Transcription:TimeoutSeconds"], out var ts) && ts > 0 ? ts : 600) * 1000;
-                if (!proc.WaitForExit(timeoutMs))
+                if (!WaitForWhisper(proc, timeoutMs))
                 {
-                    _logger.LogError("Whisper timed out");
-                    proc.Kill();
+                    proc.Kill(entireProcessTree: true);
                 }
                 else
                 {

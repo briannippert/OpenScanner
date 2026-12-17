@@ -278,9 +278,9 @@ public class ChannelPipeline : IDisposable
             }
 
             // Feed channelized samples to the decoder process stdin
-            if (_decoder?.CanFeedInput == true)
+            if (_decoder is { CanFeedInput: true } decoder)
             {
-                _decoder.FeedInput(_audioBuffer, 0, audioBytes);
+                decoder.FeedInput(_audioBuffer, 0, audioBytes);
             }
 
             // Digital activity is refreshed by the decoder callbacks (voice audio /
@@ -566,19 +566,10 @@ public class ChannelPipeline : IDisposable
             if (!_disposed) OnEncrypted?.Invoke(_channel, label);
         };
 
-        // Start the decoder process asynchronously
-        Task.Run(async () =>
-        {
-            try
-            {
-                await _decoder.StartAsync(_channel, token);
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Decoder error for {_channel.AlphaTag}");
-            }
-        }, token);
+        // Start the decoder process asynchronously. The decoder is captured: Dispose() clears
+        // the field, possibly before this task runs.
+        var decoder = _decoder;
+        Task.Run(() => DecoderRunner.RunAsync(decoder, _channel, _logger, token), token);
     }
 
 }

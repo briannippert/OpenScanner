@@ -51,6 +51,7 @@ public class SdrManager : BackgroundService
     private readonly ILogger<SdrManager> _logger;
     private readonly bool _shared;
     private readonly object _lock = new();
+    private readonly object _publishLock = new();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _rescanSignal = new(0, 1);
@@ -227,7 +228,15 @@ public class SdrManager : BackgroundService
             snapshot.Plan.Devices.Count(d => d.Role != SdrRole.Idle),
             snapshot.Plan.Unscanned.Count > 0 ? $", {snapshot.Plan.Unscanned.Count} unscanned" : "");
 
-        PlanChanged?.Invoke(snapshot);
+        // Two replans at once (a gain edit and the periodic rescan, say) computed in order but
+        // could announce out of order, leaving the older plan applied. Announcements are
+        // serialized and always carry the newest plan, so the last one applied is never stale.
+        lock (_publishLock)
+        {
+            SdrSnapshot latest;
+            lock (_lock) latest = _current;
+            PlanChanged?.Invoke(latest);
+        }
     }
 
     /// <summary>

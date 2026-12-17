@@ -318,30 +318,39 @@ public class RecordingService : IRecordingService
         };
         if (src.HasValue) rec.SpeakerList.Add(src.Value);
 
-        if (!_activeRecordings.TryAdd(channel.Frequency, rec))
+        // Held while the file is created: a stop on another thread (the stderr reader seeing an
+        // encrypted call, say) can find the recording as soon as it is added, and must wait for
+        // the stream it is about to close. Unlocked, it closed a null stream and the file
+        // created afterwards was never closed or finalized.
+        lock (rec.Lock)
         {
-            _logger.LogWarning($"Recording already active for {channel.Frequency} MHz, skipping");
-            return;
-        }
-
-        try
-        {
-            rec.Stream = new FileStream(path, FileMode.Create);
-            _logger.LogInformation($"Started parallel recording: {filename}");
-
-            if (preRollBuffer != null)
+            if (!_activeRecordings.TryAdd(channel.Frequency, rec))
             {
-                lock (preRollBuffer)
+                _logger.LogWarning($"Recording already active for {channel.Frequency} MHz, skipping");
+                return;
+            }
+
+            try
+            {
+                rec.Stream = new FileStream(path, FileMode.Create);
+                _logger.LogInformation($"Started parallel recording: {filename}");
+
+                if (preRollBuffer != null)
                 {
-                    foreach (var chunk in preRollBuffer)
-                        rec.Stream.Write(chunk, 0, chunk.Length);
+                    lock (preRollBuffer)
+                    {
+                        foreach (var chunk in preRollBuffer)
+                            rec.Stream.Write(chunk, 0, chunk.Length);
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, $"Failed to create recording file for {channel.Frequency} MHz");
-            _activeRecordings.TryRemove(channel.Frequency, out _);
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Failed to create recording file for {channel.Frequency} MHz");
+                rec.Stream?.Dispose();
+                rec.Stream = null;
+                _activeRecordings.TryRemove(new(channel.Frequency, rec));
+            }
         }
     }
 
