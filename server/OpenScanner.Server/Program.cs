@@ -198,9 +198,17 @@ mutes.Changed += _ => wsBroadcaster.BroadcastMutes();
 app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsBroadcaster.BroadcastLog;
 app.Services.GetRequiredService<IncidentAnalysisService>().Summaries.OnSummaryReady += wsBroadcaster.BroadcastIncidentSummary;
 
-// Hand the DM-1701 back first (scan and transmit block off), before waiting for open pages to disconnect.
-if (receivers.Radio)
-    app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<IRadioSource>().Stop());
+// Stop every receiver first: the DM-1701 is handed back (scan and transmit block off), and SDR
+// recordings in progress are stopped and finalized instead of being dropped with their .raw
+// files left behind. This runs before waiting for open pages to disconnect.
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try { app.Services.GetRequiredService<IRadioSource>().Stop(); }
+    catch (Exception ex) { app.Logger.LogWarning(ex, "Error stopping receivers"); }
+    if (app.Services.GetRequiredService<IRecordingService>() is RecordingService recordings &&
+        !recordings.WhenFinalized().Wait(TimeSpan.FromSeconds(15)))
+        app.Logger.LogWarning("Recordings were still being finalized at shutdown");
+});
 
 // The desktop app holds the server's standard input open and closes it to stop the server. This works the same on every
 // system, and also when the app itself dies, so a DM-1701 is never left with its transmitter blocked.

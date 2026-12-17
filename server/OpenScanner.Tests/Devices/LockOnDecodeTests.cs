@@ -166,6 +166,7 @@ public class LockOnDecodeTests
         finally
         {
             File.Delete(disc);
+            File.Delete(disc + ".played");
         }
     }
 
@@ -182,7 +183,10 @@ public class LockOnDecodeTests
                 "DMR" => new DMR(NullLogger<DMR>.Instance),
                 _ => throw new ArgumentException(mode),
             };
-            decoder.InputSource = $"cat '{discriminatorFile}'";
+            // The capture plays once. The device restarts a decoder that exits, as a real
+            // rtl_fm only does when it fails; a restart here idles instead of replaying it.
+            var played = discriminatorFile + ".played";
+            decoder.InputSource = $"bash -c \"if [ -e '{played}' ]; then exec sleep 600; fi; touch '{played}'; cat '{discriminatorFile}'\"";
             Started = true;
             return decoder;
         }

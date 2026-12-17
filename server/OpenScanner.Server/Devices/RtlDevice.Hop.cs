@@ -35,36 +35,40 @@ public partial class RtlDevice
             CreateNoWindow = true
         };
 
+        Process? process;
         try 
         {
-            _scannerProcess = Process.Start(psi);
-            UpdateState(_state with { IsHardwareConnected = true });
+            process = Process.Start(psi);
+            _scannerProcess = process;
+            UpdateState(s => s with { IsHardwareConnected = true });
         }
         catch (Exception ex)
         {
              _logger.LogError(ex, "Failed to start rtl_sdr scanner process");
-             UpdateState(_state with { IsHardwareConnected = false });
+             UpdateState(s => s with { IsHardwareConnected = false });
              return 0;
         }
 
-        if (_scannerProcess == null) return 0;
+        if (process == null) return 0;
 
-        // Monitor Stderr
+        // Monitor Stderr. The local process, not the field: the field is cleared, or holds the
+        // next segment's process, by the time this reads it.
         _ = Task.Run(async () => {
             try 
             {
-                while (!token.IsCancellationRequested && !_scannerProcess.HasExited)
+                while (!token.IsCancellationRequested)
                 {
-                    var line = await _scannerProcess.StandardError.ReadLineAsync(token);
-                    if (string.IsNullOrEmpty(line)) continue;
+                    var line = await process.StandardError.ReadLineAsync(token);
+                    if (line == null) break; // exited
+                    if (line.Length == 0) continue;
                     
                     _logger.LogInformation($"Scanner HW: {line}");
 
                     if (line.Contains("Found") || line.Contains("Using device")) 
-                        UpdateState(_state with { IsHardwareConnected = true });
+                        UpdateState(s => s with { IsHardwareConnected = true });
                     // rtl_sdr exits on its own here; RunScannerLoop backs off and retries.
                     if (line.Contains("No supported devices") || line.Contains("Failed to open"))
-                        UpdateState(_state with { IsHardwareConnected = false });
+                        UpdateState(s => s with { IsHardwareConnected = false });
                 }
             } 
             catch (OperationCanceledException) { }
@@ -77,7 +81,10 @@ public partial class RtlDevice
         // Read Stdout
         var bufferSize = 16384 * 4; 
         var buffer = new byte[bufferSize];
-        var baseStream = _scannerProcess.StandardOutput.BaseStream;
+        var baseStream = process.StandardOutput.BaseStream;
+        // A pipe read can end between the I and Q bytes of a sample. That byte starts the next
+        // read; dropping the alignment swapped I and Q from then on, mirroring the spectrum.
+        int carried = 0;
         var lastUpdate = DateTime.MinValue;
         var segmentStartTime = DateTime.UtcNow;
 
@@ -88,13 +95,13 @@ public partial class RtlDevice
             {
                 // Watchdog: If ReadAsync hangs for > 5 seconds, we assume hardware stall
                 using var watchdogCts = new CancellationTokenSource();
-                var readTask = baseStream.ReadAsync(buffer, 0, buffer.Length, token);
+                var readTask = baseStream.ReadAsync(buffer, carried, buffer.Length - carried, token);
                 var timeoutTask = Task.Delay(5000, watchdogCts.Token);
 
                 var completedTask = await Task.WhenAny(readTask, timeoutTask);
                 if (completedTask == timeoutTask)
                 {
-                    bool isAlive = _scannerProcess != null && !_scannerProcess.HasExited;
+                    bool isAlive = !process.HasExited;
                     _logger.LogWarning($"Scanner hardware stalled (No data for 5s). Process Alive: {isAlive}, Total Bytes: {totalBytesRead}. Restarting...");
                     // A stall with no data at all is counted by RunScannerLoop's backoff.
                     if (totalBytesRead > 0) System.Threading.Interlocked.Increment(ref _restartCount);
@@ -113,27 +120,28 @@ public partial class RtlDevice
                 totalBytesRead += bytesRead;
                 System.Threading.Interlocked.Add(ref _totalBytesRead, bytesRead);
 
+                int available = carried + bytesRead;
+                int iqBytes = available & ~1;
+                DumpIq(buffer, carried, bytesRead);
 
-                // Rate limit FFT updates (approx 50Hz)
-                if ((DateTime.UtcNow - lastUpdate).TotalMilliseconds < 20) continue;
-                lastUpdate = DateTime.UtcNow;
-
-                // Warm-up: Skip first 200ms of data
-                if ((DateTime.UtcNow - segmentStartTime).TotalMilliseconds < 50) continue;
-
-                if (_iqDumpStream != null)
+                // Spectrum analysis is rate-limited (about 50 Hz) and skips the first 50 ms of a
+                // segment while the tuner settles. The dump gets every byte.
+                bool analyze = (DateTime.UtcNow - lastUpdate).TotalMilliseconds >= 20 &&
+                               (DateTime.UtcNow - segmentStartTime).TotalMilliseconds >= 50;
+                if (analyze)
                 {
-                    await _iqDumpStream.WriteAsync(buffer, 0, bytesRead, token);
+                    lastUpdate = DateTime.UtcNow;
+                    try
+                    {
+                        ProcessSamples(buffer, iqBytes, centerFreqMhz, scanRate);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error processing scanner samples");
+                    }
                 }
-
-                try 
-                {
-                    ProcessSamples(buffer, bytesRead, centerFreqMhz, scanRate);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error processing scanner samples");
-                }
+                carried = available - iqBytes;
+                if (carried == 1) buffer[0] = buffer[iqBytes];
             }
         }
         catch (OperationCanceledException) 
@@ -143,8 +151,9 @@ public partial class RtlDevice
         catch (Exception ex) { _logger.LogError(ex, "Error in scan loop segment"); }
         finally
         {
-            try { _scannerProcess?.Kill(true); } catch (Exception ex) { _logger.LogDebug(ex, "Failed to kill scanner process in finally"); }
-            _scannerProcess = null;
+            try { process.Kill(true); } catch (Exception ex) { _logger.LogDebug(ex, "Failed to kill scanner process in finally"); }
+            Interlocked.CompareExchange(ref _scannerProcess, null, process);
+            process.Dispose();
         }
         return totalBytesRead;
     }
@@ -178,7 +187,7 @@ public partial class RtlDevice
             double freqOffset = (i - db.Length / 2.0) * spectrum.BinWidthHz;
             spectrumPoints[i] = new SpectrumPoint((centerFreq * 1e6 + freqOffset) / 1e6, db[i]);
         }
-        UpdateState(_state with { RfSpectrum = spectrumPoints });
+        UpdateState(s => s with { RfSpectrum = spectrumPoints });
     }
 
     private void CheckChannels(SpectrumEstimate spectrum, double centerFreq)
@@ -261,7 +270,7 @@ public partial class RtlDevice
 
         // Map dB to 0-100% (Assumes -60dB noise floor, 0dB max)
         double strength = Math.Clamp(((maxDetectedDb ?? -100) + 60) / 60.0 * 100, 0, 100);
-        UpdateState(_state with { CurrentSignalDb = maxDetectedDb, SignalStrength = strength });
+        UpdateState(s => s with { CurrentSignalDb = maxDetectedDb, SignalStrength = strength });
 
         if (bestChannel != null)
         {

@@ -34,7 +34,7 @@ public partial class RtlDevice : ISdrWorker
     /// <inheritdoc />
     public event Action<RadioEvent>? OnNewEvent;
 
-    private ScannerState _state = new ScannerState("IDLE", 0);
+    private volatile ScannerState _state = new ScannerState("IDLE", 0);
     private bool _manualOverride = false;
 
     // Capture-watchdog diagnostics surfaced on the debug page.
@@ -63,12 +63,15 @@ public partial class RtlDevice : ISdrWorker
     private Process? _scannerProcess;
     private Dictionary<double, int> _channelHits = new();
     private DateTime _scanStartTime;
-    private CancellationTokenSource? _sessionTimeoutCts;
     private CancellationTokenSource? _decodeCts;
     private IDecoder? _currentDecoder;
-    private readonly ActivityTimer _activityTimeout = new();
+    // Gives up on a locked channel that goes quiet and resumes the scan.
+    private readonly ActivityTimer _sessionTimeout;
+    private readonly ActivityTimer _activityTimeout;
     private DateTime _lastActivityReset = DateTime.MinValue;
 
+    // Guards the dump stream: the capture loop writes it while a controller starts or stops it.
+    private readonly object _iqDumpLock = new();
     private FileStream? _iqDumpStream;
 
     // The channel whose decoder audio is open in the mixer while locked on.
@@ -96,7 +99,8 @@ public partial class RtlDevice : ISdrWorker
     // What this SDR carries. Null until the coordinator assigns it, in which case the
     // worker scans every non-avoided channel (single-SDR behaviour, and what tests use).
     private DeviceAssignment? _assignment;
-    private bool _running;
+    private volatile bool _running;
+    private readonly object _stateLock = new();
 
     // Encrypted calls the channel has no key for. Labels are cleared EncryptedLabelMs after the last report.
     private const int EncryptedLabelMs = 3000;
@@ -130,8 +134,11 @@ public partial class RtlDevice : ISdrWorker
         IRecordingService recordingService,
         IChannelService channelService,
         AudioMixer mixer,
-        string deviceId = SdrManager.DefaultDeviceId)
+        string deviceId = SdrManager.DefaultDeviceId,
+        TimeProvider? time = null)
     {
+        _sessionTimeout = new ActivityTimer(time);
+        _activityTimeout = new ActivityTimer(time);
         _db = db;
         _logger = logger;
         _loggerFactory = loggerFactory;
@@ -184,8 +191,7 @@ public partial class RtlDevice : ISdrWorker
     {
         _assignment = assignment;
         _deviceIndex = deviceIndex;
-        UpdateState(_state with
-        {
+        UpdateState(s => s with {
             Gain = assignment.GainFor(),
             Ppm = assignment.Device.Ppm,
         });
@@ -197,8 +203,7 @@ public partial class RtlDevice : ISdrWorker
         {
             StopScanning();
             StopDecoding();
-            UpdateState(_state with
-            {
+            UpdateState(s => s with {
                 Status = "IDLE", CurrentFrequency = null, CurrentChannel = null,
                 SignalStrength = 0, ManualHoldFrequency = null, ParallelChannels = null,
             });
@@ -237,7 +242,7 @@ public partial class RtlDevice : ISdrWorker
         // audio before the carrier drops, we still wait the full hold (measured from the tone
         // ending) for the dispatch voice to follow.
         if (IsRecordingLockedChannel) ScheduleStopTimeout();
-        UpdateState(_state with { LastDetectedTone = tone.Name });
+        UpdateState(s => s with { LastDetectedTone = tone.Name });
         RaiseRadioEvent(new RadioEvent
         {
             Type = "TONE_OUT",
@@ -256,6 +261,7 @@ public partial class RtlDevice : ISdrWorker
     {
         _toneDetector.OnStreamToneDetected -= HandleStreamTone;
         Stop();
+        StopDumping();
     }
 
     /// <inheritdoc />
@@ -280,7 +286,7 @@ public partial class RtlDevice : ISdrWorker
     /// <inheritdoc />
     public void SetSquelch(double db)
     {
-        UpdateState(_state with { Squelch = db });
+        UpdateState(s => s with { Squelch = db });
         // Running pipelines read their threshold live; push the new one to them.
         if (_parallelPipelines is { } pipelines)
             foreach (var pipeline in pipelines) pipeline.SquelchDb = db;
@@ -370,9 +376,10 @@ public partial class RtlDevice : ISdrWorker
     public void Stop()
     {
         _running = false;
+        _sessionTimeout.Cancel();
         StopScanning();
         StopDecoding();
-        UpdateState(_state with { 
+        UpdateState(s => s with { 
             Status = "IDLE", 
             CurrentFrequency = null, 
             CurrentChannel = null, 
@@ -390,12 +397,13 @@ public partial class RtlDevice : ISdrWorker
 
         _logger.LogInformation($"Manual hold on {channel.AlphaTag}");
         _manualOverride = true;
-        
+        _sessionTimeout.Cancel();
+
         StopScanning();
         StopDecoding();
 
         _recordingLockoutUntil = DateTime.UtcNow.AddSeconds(3);
-        UpdateState(_state with { ManualHoldFrequency = freq });
+        UpdateState(s => s with { ManualHoldFrequency = freq });
         LockOn(channel);
     }
 
@@ -412,7 +420,7 @@ public partial class RtlDevice : ISdrWorker
 
         // Deliberately does not touch _state.Gain: that field is the *configured* tuner gain
         // and drives every capture's -g. The debug sweep's gain is a transient argument.
-        UpdateState(_state with { Status = "DEBUG", CurrentFrequency = freq, ManualHoldFrequency = freq, RfSpectrum = null });
+        UpdateState(s => s with { Status = "DEBUG", CurrentFrequency = freq, ManualHoldFrequency = freq, RfSpectrum = null });
 
         var token = NewScan();
 
@@ -424,7 +432,7 @@ public partial class RtlDevice : ISdrWorker
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in Debug Spectrum Loop");
-                UpdateState(_state with { Status = "IDLE" });
+                UpdateState(s => s with { Status = "IDLE" });
             }
         }, token);
     }
@@ -449,57 +457,68 @@ public partial class RtlDevice : ISdrWorker
             CreateNoWindow = true
         };
 
+        Process? process;
         try 
         {
-            _scannerProcess = Process.Start(psi);
-            UpdateState(_state with { IsHardwareConnected = true });
+            process = Process.Start(psi);
+            _scannerProcess = process;
+            UpdateState(s => s with { IsHardwareConnected = true });
         }
         catch (Exception ex)
         {
              _logger.LogError(ex, "Failed to start rtl_sdr debug process");
-             UpdateState(_state with { IsHardwareConnected = false });
+             UpdateState(s => s with { IsHardwareConnected = false });
              return;
         }
 
-        if (_scannerProcess == null) return;
+        if (process == null) return;
 
-        // Monitor Stderr
+        // Monitor Stderr (the local process: the field may already be cleared or replaced)
         _ = Task.Run(async () => {
             try 
             {
-                while (!token.IsCancellationRequested && !_scannerProcess.HasExited)
+                while (!token.IsCancellationRequested)
                 {
-                    var line = await _scannerProcess.StandardError.ReadLineAsync(token);
-                    if (string.IsNullOrEmpty(line)) continue;
+                    var line = await process.StandardError.ReadLineAsync(token);
+                    if (line == null) break;
+                    if (line.Length == 0) continue;
                     _logger.LogInformation($"Debug HW: {line}");
                 }
             } 
             catch (OperationCanceledException) { }
+            catch (Exception ex) { _logger.LogDebug(ex, "Error monitoring debug stderr"); }
         }, token);
 
         var bufferSize = 16384 * 4;
         var buffer = new byte[bufferSize];
-        var baseStream = _scannerProcess.StandardOutput.BaseStream;
+        var baseStream = process.StandardOutput.BaseStream;
         var lastUpdate = DateTime.MinValue;
+        int carried = 0; // keeps I/Q alignment across odd-length pipe reads
 
         try
         {
             while (!token.IsCancellationRequested)
             {
-                var bytesRead = await baseStream.ReadAsync(buffer, 0, buffer.Length, token);
+                var bytesRead = await baseStream.ReadAsync(buffer, carried, buffer.Length - carried, token);
                 if (bytesRead <= 0) break;
+                int available = carried + bytesRead;
+                int iqBytes = available & ~1;
 
-                if ((DateTime.UtcNow - lastUpdate).TotalMilliseconds < 30) continue;
-                lastUpdate = DateTime.UtcNow;
-
-                ProcessSamplesForSpectrum(buffer, bytesRead, freq, sampleRate, 1024);
+                if ((DateTime.UtcNow - lastUpdate).TotalMilliseconds >= 30)
+                {
+                    lastUpdate = DateTime.UtcNow;
+                    ProcessSamplesForSpectrum(buffer, iqBytes, freq, sampleRate, 1024);
+                }
+                carried = available - iqBytes;
+                if (carried == 1) buffer[0] = buffer[iqBytes];
             }
         }
         catch (OperationCanceledException) { }
         finally
         {
-            try { _scannerProcess?.Kill(true); } catch { }
-            _scannerProcess = null;
+            try { process.Kill(true); } catch (Exception ex) { _logger.LogDebug(ex, "Failed to kill debug process"); }
+            Interlocked.CompareExchange(ref _scannerProcess, null, process);
+            process.Dispose();
         }
     }
 
@@ -530,7 +549,7 @@ public partial class RtlDevice : ISdrWorker
         _recordingLockoutUntil = DateTime.UtcNow.AddSeconds(3);
         
         // Ensure state is IDLE so StartScanning accepts the request
-        UpdateState(_state with { 
+        UpdateState(s => s with { 
             Status = "IDLE", 
             CurrentFrequency = null, 
             CurrentChannel = null, 
@@ -563,20 +582,45 @@ public partial class RtlDevice : ISdrWorker
         if (!fullPath.StartsWith(dataDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidOperationException("Invalid IQ dump path");
 
-        _iqDumpPath = fullPath;
-        _iqDumpStream = new FileStream(fullPath, FileMode.Create);
-        _logger.LogInformation("Started IQ dumping to {Path}", _iqDumpPath);
+        lock (_iqDumpLock)
+        {
+            CloseIqDump(); // a second start used to leak the first file's handle
+            _iqDumpPath = fullPath;
+            _iqDumpStream = new FileStream(fullPath, FileMode.Create);
+        }
+        _logger.LogInformation("Started IQ dumping to {Path}", fullPath);
     }
 
     /// <inheritdoc />
     public void StopDumping()
     {
-        if (_iqDumpStream != null)
+        lock (_iqDumpLock) CloseIqDump();
+    }
+
+    private void CloseIqDump()
+    {
+        if (_iqDumpStream == null) return;
+        _iqDumpStream.Dispose();
+        _iqDumpStream = null;
+        _logger.LogInformation("Stopped IQ dumping to {Path}", _iqDumpPath);
+        _iqDumpPath = null;
+    }
+
+    /// <summary>
+    /// Appends raw IQ to the dump, if one is running. Written under the lock, so stopping the
+    /// dump mid-write can't throw into the capture loop and restart the capture.
+    /// </summary>
+    private void DumpIq(byte[] buffer, int offset, int count)
+    {
+        if (_iqDumpStream == null) return;
+        lock (_iqDumpLock)
         {
-            _iqDumpStream.Close();
-            _iqDumpStream = null;
-            _logger.LogInformation($"Stopped IQ dumping to {_iqDumpPath}");
-            _iqDumpPath = null;
+            try { _iqDumpStream?.Write(buffer, offset, count); }
+            catch (IOException ex)
+            {
+                _logger.LogWarning(ex, "IQ dump write failed; stopping the dump");
+                CloseIqDump();
+            }
         }
     }
 
@@ -591,9 +635,15 @@ public partial class RtlDevice : ISdrWorker
         }
     }
 
-    private void UpdateState(ScannerState newState)
+    /// <summary>
+    /// Applies <paramref name="change"/> to the current state atomically. State is written from
+    /// the SDR loop, decoder stdout/stderr threads and timers at once; an unlocked
+    /// <c>_state = _state with {...}</c> let one writer silently undo another's fields.
+    /// Listeners get the latest state, so the last notification is never a stale one.
+    /// </summary>
+    private void UpdateState(Func<ScannerState, ScannerState> change)
     {
-        _state = newState;
+        lock (_stateLock) _state = change(_state);
         OnStateChanged?.Invoke(_state);
     }
 
@@ -643,6 +693,24 @@ public partial class RtlDevice : ISdrWorker
         StopParallelPipelines();
     }
 
+    /// <summary>
+    /// Disposes pipelines a newer scan has replaced. The mixer and tone state of channels the
+    /// new scan also carries belong to it now, so only channels it dropped are closed.
+    /// </summary>
+    private void DisposeSupersededPipelines(List<ChannelPipeline> pipelines)
+    {
+        var current = _parallelPipelines?.Select(p => p.Channel.Frequency).ToHashSet() ?? new HashSet<double>();
+        foreach (var pipeline in pipelines)
+        {
+            if (!current.Contains(pipeline.Channel.Frequency))
+            {
+                _mixer.Close(pipeline.Channel.Frequency);
+                _toneDetector.ResetStream(pipeline.Channel.Frequency);
+            }
+            try { pipeline.Dispose(); } catch (Exception ex) { _logger.LogDebug(ex, "Error disposing channel pipeline"); }
+        }
+    }
+
     private void StopParallelPipelines()
     {
         if (_parallelPipelines != null)
@@ -690,12 +758,14 @@ public partial class RtlDevice : ISdrWorker
 
     private void StartScanning()
     {
+        // A timer or delayed start that outlived Stop() must not reopen the dongle.
+        if (!_running) return;
         var activeChannels = ScanChannels;
         if (activeChannels.Count == 0 || _manualOverride || _state.Status == "RECEIVING") return;
 
         _channelHits.Clear();
         _scanStartTime = DateTime.UtcNow;
-        UpdateState(_state with { Status = "SCANNING", CurrentFrequency = null, CurrentChannel = null, SignalStrength = 0, ManualHoldFrequency = null, ParallelChannels = null });
+        UpdateState(s => s with { Status = "SCANNING", CurrentFrequency = null, CurrentChannel = null, SignalStrength = 0, ManualHoldFrequency = null, ParallelChannels = null });
 
         var banks = ScanBanks.Build(activeChannels, _logger);
 
@@ -736,7 +806,7 @@ public partial class RtlDevice : ISdrWorker
             var bankDisplayChannel = bank.Frequencies.Count == 1
                 ? ScanChannels.FirstOrDefault(c => Math.Abs(c.Frequency - bank.Frequencies[0]) < 0.001)
                 : null;
-            UpdateState(_state with { CurrentFrequency = bankDisplayFreq, CurrentChannel = bankDisplayChannel });
+            UpdateState(s => s with { CurrentFrequency = bankDisplayFreq, CurrentChannel = bankDisplayChannel });
 
             long bytes = 0;
             if (banks.Count > 1)
@@ -788,7 +858,7 @@ public partial class RtlDevice : ISdrWorker
         // Loop exited
         if (!token.IsCancellationRequested && _state.Status == "SCANNING")
         {
-            UpdateState(_state with { Status = "IDLE" });
+            UpdateState(s => s with { Status = "IDLE" });
         }
     }
 }

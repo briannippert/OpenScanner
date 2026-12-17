@@ -90,7 +90,7 @@ public partial class RtlDevice
                 // retry promptly. Back off only while the device keeps failing to come up.
                 failures = bytes > 0 ? 0 : failures + 1;
                 var delay = ReconnectDelay(failures);
-                UpdateState(_state with { IsHardwareConnected = false });
+                UpdateState(s => s with { IsHardwareConnected = false });
                 _logger.LogWarning($"SDR capture ended after {bytes} bytes; reconnecting in {delay.TotalSeconds:F0}s (attempt {failures + 1})");
                 System.Threading.Interlocked.Increment(ref _restartCount);
                 await Task.Delay(delay, token);
@@ -99,9 +99,13 @@ public partial class RtlDevice
         catch (OperationCanceledException) { }
         finally
         {
-            // A new scan may already have installed its own pipelines; only tear down ours.
+            // A new scan may already have installed its own pipelines. Ours are disposed either
+            // way (skipping them leaked their decoder processes); the shared per-channel state
+            // is only cleared while they are still the current ones.
             if (ReferenceEquals(_parallelPipelines, pipelines))
                 StopParallelPipelines();
+            else
+                DisposeSupersededPipelines(pipelines);
         }
     }
 
@@ -156,7 +160,7 @@ public partial class RtlDevice
                     _logger.LogInformation($"Scanner HW: {line}");
 
                     if (line.Contains("No supported devices") || line.Contains("Failed to open"))
-                        UpdateState(_state with { IsHardwareConnected = false });
+                        UpdateState(s => s with { IsHardwareConnected = false });
                 }
             }
             catch (OperationCanceledException) { }
@@ -201,7 +205,7 @@ public partial class RtlDevice
                 if (bytesRead <= 0) break;
 
                 if (totalBytesRead == 0)
-                    UpdateState(_state with { IsHardwareConnected = true });
+                    UpdateState(s => s with { IsHardwareConnected = true });
                 totalBytesRead += bytesRead;
                 System.Threading.Interlocked.Add(ref _totalBytesRead, bytesRead);
 
@@ -215,8 +219,7 @@ public partial class RtlDevice
                 }
 
                 // IQ dump support: the raw bytes, exactly as read.
-                if (_iqDumpStream != null)
-                    await _iqDumpStream.WriteAsync(buffer, carried, bytesRead, token);
+                DumpIq(buffer, carried, bytesRead);
 
                 int available = carried + bytesRead;
                 int iqBytes = available & ~1;
@@ -354,7 +357,7 @@ public partial class RtlDevice
         {
             _parallelLastTones[channel.Frequency] = tone;
             if (tone == "EMRG")
-                UpdateState(_state with { LastDetectedTone = "EMRG" });
+                UpdateState(s => s with { LastDetectedTone = "EMRG" });
         }
 
         // Start recording if not already
@@ -482,6 +485,6 @@ public partial class RtlDevice
             EncryptedCall: _parallelEncrypted.TryGetValue(p.Channel.Frequency, out var enc) ? enc.Label : null
         ) { CurrentSignalDb = p.MeasuredPowerDb }).ToArray();
 
-        UpdateState(_state with { ParallelChannels = states });
+        UpdateState(s => s with { ParallelChannels = states });
     }
 }

@@ -80,8 +80,9 @@ public abstract class DSDBase : IDecoder
     public async Task StartAsync(Channel channel, CancellationToken token)
     {
         Stop();
-        _decodeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var innerToken = _decodeCts.Token;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        _decodeCts = cts;
+        var innerToken = cts.Token;
 
         Bind(channel);
         var psi = GetStartInfo(channel);
@@ -94,6 +95,7 @@ public abstract class DSDBase : IDecoder
 
         _logger.LogInformation("Decoder starting: {Command}", psi.ArgumentList.LastOrDefault() ?? $"{psi.FileName} {psi.Arguments}");
 
+        if (innerToken.IsCancellationRequested) return;
         Process? process;
         try
         {
@@ -106,7 +108,14 @@ public abstract class DSDBase : IDecoder
         }
 
         if (process == null) return;
-        _decoderProcess = process;
+        Interlocked.Exchange(ref _decoderProcess, process);
+        // Stop() may have run while the process was starting: it cancelled the token but found
+        // no process to kill. Kill it here, or it keeps the dongle until the server exits.
+        if (innerToken.IsCancellationRequested)
+        {
+            Release(process);
+            return;
+        }
 
         if (CanFeedInput)
         {
@@ -133,8 +142,27 @@ public abstract class DSDBase : IDecoder
         }
         catch (OperationCanceledException)
         {
-            // Expected
+            // Cancelled from outside without Stop(): the process must not outlive the run.
+            Release(process);
+            return;
         }
+
+        // The pipeline exited by itself. End this run's readers and release the process.
+        _logger.LogWarning("Decoder pipeline exited (code {Code})", process.ExitCode);
+        cts.Cancel();
+        Release(process);
+    }
+
+    /// <summary>Kills and disposes <paramref name="process"/> if it is still this decoder's.</summary>
+    private void Release(Process process)
+    {
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _decoderProcess, null, process), process)) return;
+        try
+        {
+            if (!process.HasExited) process.Kill(true);
+        }
+        catch (Exception ex) { _logger.LogDebug(ex, "Failed to kill decoder process"); }
+        process.Dispose();
     }
 
     /// <summary>Writes queued input to the decoder's stdin until it exits or is stopped.</summary>
@@ -231,6 +259,9 @@ public abstract class DSDBase : IDecoder
     /// <summary>Test hook: run the audio reader over a stream.</summary>
     internal Task ReadAudioForTest(Stream stream) => ProcessAudioStream(stream, CancellationToken.None);
 
+    /// <summary>Test hook: run the metadata reader over a stream.</summary>
+    internal Task ReadMetadataForTest(StreamReader reader) => ProcessMetadataStream(reader, CancellationToken.None);
+
     private async Task ProcessMetadataStream(StreamReader reader, CancellationToken token)
     {
         try
@@ -238,11 +269,10 @@ public abstract class DSDBase : IDecoder
             while (!token.IsCancellationRequested)
             {
                 var line = await reader.ReadLineAsync(token);
-                if (line != null)
-                {
-                    OnMetadata?.Invoke(DsdKeys.Redact(line, CurrentChannel));
-                    ParseMetadata(line);
-                }
+                // End of stream: the decoder exited. Looping on would spin a core.
+                if (line == null) break;
+                OnMetadata?.Invoke(DsdKeys.Redact(line, CurrentChannel));
+                ParseMetadata(line);
             }
         }
         catch (OperationCanceledException) { }
@@ -380,8 +410,7 @@ public abstract class DSDBase : IDecoder
         _input?.Writer.TryComplete();
         _input = null;
 
-        var process = _decoderProcess;
-        _decoderProcess = null;
+        var process = Interlocked.Exchange(ref _decoderProcess, null);
         if (process == null) return;
         try
         {

@@ -166,12 +166,25 @@ public partial class ToneDetector
     /// </summary>
     public void ReloadTones()
     {
+        // A reload that a later one has overtaken is dropped, so an older list can't
+        // overwrite a newer one.
+        var version = Interlocked.Increment(ref _reloadVersion);
         Task.Run(async () => {
-            var sets = (await _db.GetAllFireTonesAsync()).ToList();
-            _activeToneSets = sets;
-            _logger.LogInformation($"ToneDetector: Loaded {sets.Count} tone sets.");
+            try
+            {
+                var sets = (await _db.GetAllFireTonesAsync()).ToList();
+                if (version != Volatile.Read(ref _reloadVersion)) return;
+                _activeToneSets = sets;
+                _logger.LogInformation($"ToneDetector: Loaded {sets.Count} tone sets.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "ToneDetector: failed to load tone sets");
+            }
         });
     }
+
+    private int _reloadVersion;
 
     /// <summary>
     /// Processes a chunk of PCM audio data to check for tone sequences.

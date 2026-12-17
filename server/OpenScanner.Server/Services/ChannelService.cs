@@ -9,6 +9,10 @@ public class ChannelService : IChannelService
     private readonly ILogger<ChannelService> _logger;
     private (double Lat, double Lon)? _lastGeoPosition;
 
+    // Reloads run one at a time. Fire-and-forget reloads could finish out of order, so an
+    // older channel list overwrote a newer one, and their exceptions were never logged.
+    private readonly SemaphoreSlim _reloadGate = new(1, 1);
+
     public List<Channel> Channels { get; private set; } = new();
 
     /// <inheritdoc />
@@ -21,14 +25,21 @@ public class ChannelService : IChannelService
         ReloadChannels();
     }
 
-    public void ReloadChannels()
+    public void ReloadChannels() => RunReload("reload channels", async () =>
     {
-        Task.Run(async () => {
-            Channels = (await _db.GetAllChannelsAsync()).ToList();
-            _logger.LogInformation($"Loaded {Channels.Count} channels.");
-            ChannelsChanged?.Invoke();
-        });
-    }
+        Channels = (await _db.GetAllChannelsAsync()).ToList();
+        _logger.LogInformation($"Loaded {Channels.Count} channels.");
+        ChannelsChanged?.Invoke();
+    });
+
+    /// <summary>Runs a reload in the background, after any reload already running, and logs failures.</summary>
+    private void RunReload(string what, Func<Task> reload) => Task.Run(async () =>
+    {
+        await _reloadGate.WaitAsync();
+        try { await reload(); }
+        catch (Exception ex) { _logger.LogError(ex, "Failed to {What}", what); }
+        finally { _reloadGate.Release(); }
+    });
 
     public void CheckGeoRefresh(double lat, double lon)
     {
@@ -48,20 +59,18 @@ public class ChannelService : IChannelService
         }
     }
 
-    private void RefreshGeoChannels(double lat, double lon)
+    private void RefreshGeoChannels(double lat, double lon) => RunReload("refresh nearby channels", async () =>
     {
-        Task.Run(async () => {
-            var localChannels = (await _db.GetChannelsNearAsync(lat, lon)).ToList();
-            if (localChannels.Count > 0)
-            {
-                _logger.LogInformation($"Geo-Sync: Found {localChannels.Count} local channels.");
-                // A DM-1701 scans its whole zone wherever it is, and needs its channels' avoids.
-                var radio = (await _db.GetAllChannelsAsync()).Where(c => c.IsOnRadio && localChannels.All(l => l.Id != c.Id));
-                Channels = localChannels.Concat(radio).ToList();
-                ChannelsChanged?.Invoke();
-            }
-        });
-    }
+        var localChannels = (await _db.GetChannelsNearAsync(lat, lon)).ToList();
+        if (localChannels.Count > 0)
+        {
+            _logger.LogInformation($"Geo-Sync: Found {localChannels.Count} local channels.");
+            // A DM-1701 scans its whole zone wherever it is, and needs its channels' avoids.
+            var radio = (await _db.GetAllChannelsAsync()).Where(c => c.IsOnRadio && localChannels.All(l => l.Id != c.Id));
+            Channels = localChannels.Concat(radio).ToList();
+            ChannelsChanged?.Invoke();
+        }
+    });
 
     private double CalculateDistance(double lat1, double lon1, double lat2, double lon2)
     {
