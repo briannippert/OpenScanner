@@ -30,7 +30,7 @@ public partial class ToneDetector
     private void Observe(StreamState stream, double a, double b)
     {
         if (stream.Frequency is not double mhz || mhz <= 0 || !_discovery) return;
-        static bool Same(double x, double y) => Math.Abs(x - y) < 5;
+        static bool Same(double x, double y) => x == y || Math.Abs(x - y) <= SamePitch * Math.Max(x, y);
         if (stream.Sets.Any(t => Same(t.FrequencyA, a) && Same(t.FrequencyB, b))) return;
         lock (_recent)
         {
@@ -42,6 +42,13 @@ public partial class ToneDetector
             if (_recent.Count > 100) _recent.RemoveAt(100);
         }
     }
+
+    /// <summary>
+    /// How far, as a share of the pitch, one 50 ms estimate may sit from the tone's running
+    /// average and still be the same tone. Some encoders wobble about ±2% (a page measured
+    /// 547-567 Hz block to block), while neighbouring Quick Call II tones are ~3% apart.
+    /// </summary>
+    internal const double SamePitch = 0.025;
 
     // One tracker per receiving stream. Estimate the dominant pitch cheaply at 12 kHz,
     // then verify it against the full-rate signal so aliases and speech fail the purity test.
@@ -79,7 +86,7 @@ public partial class ToneDetector
             }
             _gap = 0;
             // 50 ms hops. A short first tone may precede a longer second tone.
-            if (_frames == 0 || Math.Abs(hz - _pitch) > 5)
+            if (_frames == 0 || Math.Abs(hz - _pitch) > SamePitch * _pitch)
             {
                 _first = !_reported && _frames is >= 10 and <= 35 ? _pitch : 0;
                 _frames = 0;

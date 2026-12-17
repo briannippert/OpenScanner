@@ -430,6 +430,54 @@ public class ToneDetectorTests
         Assert.Equal(1, count);
     }
 
+    // Two agencies paged back to back: 558/1130, then 343/914. The first encoder's tone A
+    // wobbles 547-567 Hz block to block, which the old fixed 5 Hz tracker never followed,
+    // so it reported 1130 as a single tone and missed the pair.
+    private const string StackedPages = "fto_stacked_558_1130_343_914.mp3";
+
+    [Fact]
+    public async Task Discovery_FollowsWobblingToneA_InStackedPages()
+    {
+        var raw = DecodeWithFfmpeg(Path.Combine(AppContext.BaseDirectory, "TestData", StackedPages));
+        _dbMock.Setup(db => db.GetAllFireTonesAsync()).ReturnsAsync(new[] {
+            new FireToneSet { Name = "Known", FrequencyA = 342.8, FrequencyB = 914.1 }
+        });
+        var detector = new ToneDetector(_dbMock.Object, _loggerMock.Object, _time);
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (detector.ToneCount == 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        await detector.SetDiscoveryAsync(true);
+        var hits = new List<string>();
+        detector.OnStreamToneDetected += (t, _) => hits.Add(t.Name);
+
+        Feed(detector, raw, 1300, 153.995);
+
+        Assert.Equal(new[] { "Known" }, hits);
+        var found = Assert.Single(detector.Observations());
+        Assert.Equal(558, found.FrequencyA, 6.0);
+        Assert.Equal(1129.5, found.FrequencyB, 1.0);
+    }
+
+    [Theory]
+    [InlineData(1300)]
+    [InlineData(4800)]
+    public async Task StackedPages_FireBothOnce(int chunk)
+    {
+        var raw = DecodeWithFfmpeg(Path.Combine(AppContext.BaseDirectory, "TestData", StackedPages));
+        _dbMock.Setup(db => db.GetAllFireTonesAsync()).ReturnsAsync(new[] {
+            new FireToneSet { Name = "First", FrequencyA = 558.5, FrequencyB = 1129.5 },
+            new FireToneSet { Name = "Second", FrequencyA = 342.8, FrequencyB = 914.1 },
+        });
+        var detector = new ToneDetector(_dbMock.Object, _loggerMock.Object, _time);
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (detector.ToneCount == 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
+        var hits = new List<string>();
+        detector.OnToneDetected += t => hits.Add(t.Name);
+
+        Feed(detector, raw, chunk);
+
+        Assert.Equal(new[] { "First", "Second" }, hits);
+    }
+
     internal static byte[] DecodeWithFfmpeg(string path)
     {
         var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg", $"-v error -i \"{path}\" -ac 1 -ar 48000 -f s16le -")
