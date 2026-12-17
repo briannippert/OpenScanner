@@ -1,4 +1,5 @@
 import { MuteContext } from './components/channels/MuteContext';
+import { TenCodeContext } from './components/history/TenCodeContext';
 import { lazy, memo, Suspense, useEffect } from 'react';
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
@@ -54,6 +55,7 @@ function App() {
 
   return (
     <MuteContext.Provider value={scanner}>
+    <TenCodeContext.Provider value={app.tenCodes.meaningFor}>
       <Box sx={{
         display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw',
         bgcolor: 'background.default', overflow: 'hidden', position: 'relative',
@@ -203,6 +205,7 @@ function App() {
           </Alert>
         </Snackbar>
       </Box>
+    </TenCodeContext.Provider>
     </MuteContext.Provider>
   );
 }

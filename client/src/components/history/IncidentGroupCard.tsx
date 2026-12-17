@@ -9,6 +9,7 @@ import { status, surface, text } from '../../theme/tokens';
 import type { IncidentGroup } from './logGrouping';
 import { formatLogTime, monoFont, type LogNodeProps } from './logShared';
 import LogItem from './LogItem';
+import TenCodeText from './TenCodeText';
 
 type Props = {
   group: IncidentGroup;
@@ -99,7 +100,7 @@ function IncidentGroupCardInner({ group, playingId, onPlay, onDelete, onFavorite
           }}>
             {group.summary?.summary && (
               <Typography sx={{ fontSize: '0.75rem', color: text.secondary, flex: '1 1 240px' }}>
-                {group.summary.summary}
+                <TenCodeText text={group.summary.summary} alphaTag={group.calls[0].alphaTag} frequency={group.calls[0].frequency} />
               </Typography>
             )}
             {group.units.length > 0 && (

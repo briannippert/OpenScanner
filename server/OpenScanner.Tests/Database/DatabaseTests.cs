@@ -34,6 +34,41 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task TenCodeOverrides_SaveReplaceAndDelete()
+    {
+        await _db.SaveTenCodeOverrideAsync(new() { State = "NH", Code = "50", Meaning = "Homicide" });
+        await _db.SaveTenCodeOverrideAsync(new() { State = "MA", Code = "50", Meaning = "Accident" });
+        await _db.SaveTenCodeOverrideAsync(new() { State = "NH", Code = "50", Hidden = true });
+
+        var all = (await _db.GetTenCodeOverridesAsync()).ToList();
+        Assert.Equal(2, all.Count);
+        var nh = Assert.Single(all, o => o.State == "NH");
+        Assert.True(nh.Hidden);
+        Assert.Equal("", nh.Meaning);
+
+        await _db.DeleteTenCodeOverrideAsync("NH", "50");
+        Assert.Equal("MA", Assert.Single(await _db.GetTenCodeOverridesAsync()).State);
+    }
+
+    [Fact]
+    public async Task TenCodeOverrides_AddedToAnExistingDatabase()
+    {
+        // A database from before the feature: no table, but data that must survive.
+        using (var conn = _db.GetConnection()) conn.Execute("DROP TABLE ten_code_overrides");
+        await _db.SetSettingAsync("PowerDmsDepartment", "kept");
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = $"Data Source={_testDbPath}",
+        }).Build();
+        var upgraded = new Database(configuration, new Mock<ILogger<Database>>().Object);
+
+        await upgraded.SaveTenCodeOverrideAsync(new() { State = "NH", Code = "4", Meaning = "Repeat" });
+        Assert.Single(await upgraded.GetTenCodeOverridesAsync());
+        Assert.Equal("kept", await upgraded.GetSettingAsync("PowerDmsDepartment"));
+    }
+
+    [Fact]
     public async Task ScanGroupMuteFollowsMembershipAndSurvivesRename()
     {
         using var conn = _db.GetConnection();

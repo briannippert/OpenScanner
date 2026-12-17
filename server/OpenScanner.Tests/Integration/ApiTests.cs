@@ -15,6 +15,7 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
     [Theory]
     [InlineData("/api/channels")]
+    [InlineData("/api/tencodes")]
     [InlineData("/api/firetones/discovery")]
     [InlineData("/api/history")]
     [InlineData("/api/ai/calls")]

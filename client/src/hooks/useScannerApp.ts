@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAudioPipeline } from './useAudioPipeline';
 import { useScannerSocket } from './useScannerSocket';
 import { useDialogs } from './useDialogs';
+import { useTenCodes } from './useTenCodes';
 import { preloadDialogs } from '../lazyDialogs';
 import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
@@ -72,6 +73,7 @@ export function useScannerApp() {
   // The call map is offered only when AI call analysis is supported and on. Re-checked
   // whenever Settings closes, since that is where it gets switched on.
   const settingsOpen = dialogs.isOpen('settings');
+  const tenCodes = useTenCodes(scanner.channels, settingsOpen, setErrorMsg);
   const [mapAvailable, setMapAvailable] = useState(false);
   useEffect(() => {
     if (settingsOpen) return;
@@ -234,7 +236,7 @@ export function useScannerApp() {
     debugFreq, setDebugFreq, debugGain, setDebugGain, debugDevice, setDebugDevice,
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,
-    audio, scanner, scannerState, manualHold,
+    audio, scanner, scannerState, manualHold, tenCodes,
     mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
     updateAvailable,
     downloadSupportPackage,
