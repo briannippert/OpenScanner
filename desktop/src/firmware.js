@@ -1,6 +1,7 @@
 // The DM-1701's firmware: what the radio runs, whether it has OpenScanner's changes, and installing them with
 // RadioFoundry's own flashing tool. The tool leaves the bootloader, the voice codec and the channels alone.
 const { spawn, execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const dgram = require('node:dgram');
 const fs = require('node:fs');
@@ -93,6 +94,19 @@ function classify(version, manifest) {
   return time > 0 && time <= manifest.git_time ? 'update' : 'newer';
 }
 
+/**
+ * Why the image can't be flashed, or null when it matches its manifest. A damaged or replaced
+ * file would otherwise be written to the radio as it is, which can leave it unable to start.
+ */
+function imageProblem(file, image) {
+  if (!image?.sha256 || !image?.size) return 'The firmware manifest has no checksum.';
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch { return 'The firmware image is missing.'; }
+  if (bytes.length !== image.size) return 'The firmware image is damaged (wrong size). Reinstall OpenScanner.';
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  return sha256 === image.sha256.toLowerCase() ? null : 'The firmware image is damaged (checksum mismatch). Reinstall OpenScanner.';
+}
+
 /** What a line of the flashing tool's output says about its progress, or null. */
 function progress(line) {
   if (/^Put the .* in its bootloader/.test(line)) return { phase: 'bootloader' };
@@ -140,6 +154,8 @@ class Firmware extends EventEmitter {
   /** Installs the firmware. The scanner must have let go of the radio. */
   async install() {
     if (!['update', 'unfinished'].includes(this.state.phase)) return;
+    const problem = imageProblem(this.image, this.manifest.image);
+    if (problem) { this.#set({ phase: 'failed', message: problem }); return; }
     const retry = this.state.phase === 'unfinished';
     const port = retry ? [] : ['--port', this.port];
     this.cancelled = false;
@@ -202,4 +218,5 @@ class Firmware extends EventEmitter {
   }
 }
 
-module.exports = { Firmware, classify, networkRadio, parseVersion, progress };
+module.exports = {
+  imageProblem, Firmware, classify, networkRadio, parseVersion, progress };

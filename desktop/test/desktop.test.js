@@ -10,7 +10,7 @@ const { crc16, networkModeRequest, isRadio } = require('../src/radio-usb');
 const { activeCalls, describe, radioConnected } = require('../src/scanner');
 const { Announcer, QUIET_MS } = require('../src/notify');
 const { trayMenu } = require('../src/menu');
-const { ServerProcess, findPort } = require('../src/server');
+const { ServerProcess, findPort, openLog } = require('../src/server');
 const { Decoder } = require('../src/dsd');
 const { addLauncher } = require('../src/launcher');
 const { Firmware, classify, networkRadio, parseVersion, progress } = require('../src/firmware');
@@ -204,7 +204,9 @@ test('decoder: another file than expected is never unpacked, and a failure leave
 
 // ---------------------------------------------------------------- radio firmware
 
-const ours = { version: 'openscanner-2', git: 'a4b7d594', git_time: 1000, image: { file: 'fw.bin' } };
+const image = Buffer.from('firmware image');
+const ours = { version: 'openscanner-2', git: 'a4b7d594', git_time: 1000, image: {
+  file: 'fw.bin', size: image.length, sha256: require('node:crypto').createHash('sha256').update(image).digest('hex') } };
 const dm1701 = { board: 'DM-1701', git: 'a4b7d594', git_time: '1000' };
 
 test('firmware: which radios are offered the update', () => {
@@ -244,11 +246,12 @@ test('firmware: follows the flashing tool', () => {
 });
 
 /** An app bundle whose flashing tool runs this script, and a radio that answers what `radio.version` says. */
-function fakeFirmware(script, restartMs = 100) {
+function fakeFirmware(script, restartMs = 100, bytes = image) {
   const bundle = fs.mkdtempSync(path.join(os.tmpdir(), 'osd-'));
   fs.mkdirSync(path.join(bundle, 'bin'));
   fs.mkdirSync(path.join(bundle, 'firmware'));
   fs.writeFileSync(path.join(bundle, 'firmware', 'rfoundry-dm1701-x.json'), JSON.stringify(ours));
+  fs.writeFileSync(path.join(bundle, 'firmware', 'fw.bin'), bytes);
   const calls = path.join(bundle, 'calls');
   fs.writeFileSync(path.join(bundle, 'bin', 'rfoundry'), `#!/bin/sh\necho "$@" >> '${calls}'\n[ "$1" = key ] && exit 0\n${script}\n`, { mode: 0o755 });
   const radio = { version: dm1701 };
@@ -310,4 +313,28 @@ test('firmware: nothing is installed on a newer or another radio', posix, async 
     await f.firmware.install();
     assert.deepEqual(f.calls(), []);
   }
+});
+
+test('firmware: a damaged image is never flashed', posix, async () => {
+  const f = fakeFirmware('exit 0', 100, Buffer.from('firmware imagE'));
+  assert.equal(await f.firmware.check(), 'update');
+  await f.firmware.install();
+  assert.equal(f.firmware.state.phase, 'failed');
+  assert.match(f.firmware.state.message, /checksum/);
+  assert.deepEqual(f.calls(), []);
+});
+
+test('server log: kept across restarts, and moved aside once it is big', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'osd-')), 'server.log');
+  const write = async (text, limit) => {
+    const log = openLog(file, limit);
+    log.end(text);
+    await new Promise(r => log.on('finish', r));
+  };
+  await write('first run\n');
+  await write('second run\n');
+  assert.match(fs.readFileSync(file, 'utf8'), /first run[\s\S]*second run/);
+  await write('third run\n', 10);
+  assert.match(fs.readFileSync(`${file}.1`, 'utf8'), /second run/);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /first run/);
 });
