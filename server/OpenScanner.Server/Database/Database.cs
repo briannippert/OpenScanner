@@ -83,21 +83,21 @@ public partial class Database : IDatabase
         var sql = SqlLoader.GetSql("Initialize.sql");
         conn.Execute(sql);
         conn.Execute("CREATE TABLE IF NOT EXISTS scan_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, avoid INTEGER NOT NULL DEFAULT 0)");
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN groupId INTEGER"); } catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column name")) { }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN highPriority INTEGER NOT NULL DEFAULT 0"); } catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column name")) { }
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN groupId INTEGER");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN highPriority INTEGER NOT NULL DEFAULT 0");
         
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN transcription TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: transcription column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN sourceID INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: sourceID column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN targetID INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: targetID column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN detectedTone TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: detectedTone column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN lat REAL;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: lat column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN lon REAL;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: lon column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN range REAL;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: range column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN avoid INTEGER DEFAULT 0;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: avoid column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN dmrSlot INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: dmrSlot column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN dmrColorCode INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: dmrColorCode column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN dmrTalkgroup INTEGER;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: dmrTalkgroup column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN isFavorite INTEGER DEFAULT 0;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: isFavorite column already exists or failed"); }
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN transcription TEXT");
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN sourceID INTEGER");
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN targetID INTEGER");
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN detectedTone TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN lat REAL");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN lon REAL");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN range REAL");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN avoid INTEGER DEFAULT 0");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN dmrSlot INTEGER");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN dmrColorCode INTEGER");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN dmrTalkgroup INTEGER");
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN isFavorite INTEGER DEFAULT 0");
         // Every history, activity and statistics query filters or sorts on timestamp.
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_timestamp ON transmissions(timestamp);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions timestamp index"); }
         // Keyset paging for GET /api/transmissions orders by (timestamp, id).
@@ -106,16 +106,16 @@ public partial class Database : IDatabase
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_channel_ts ON transmissions(alphaTag, timestamp);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions channel index"); }
         // Starred rows are few; a partial index keeps the favorites list from scanning the table.
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_fav ON transmissions(timestamp) WHERE isFavorite = 1;"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions favorites index"); }
-        try { conn.Execute("ALTER TABLE transmissions ADD COLUMN speakerChain TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: speakerChain column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN sdrDeviceId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: sdrDeviceId column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN receiver TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: receiver column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN city TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: city column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN state TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: state column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN bandwidth TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: bandwidth column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN p25Demodulation TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: p25Demodulation column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE channels ADD COLUMN encryptionKeys TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: encryptionKeys column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: incidentId column already exists or failed"); }
-        try { conn.Execute("ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT;"); } catch (Exception ex) { _logger.LogDebug(ex, "Migration skip: relatedCallId column already exists or failed"); }
+        AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN speakerChain TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN sdrDeviceId TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN receiver TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN city TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN state TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN bandwidth TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Demodulation TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN encryptionKeys TEXT");
+        AddColumn(conn, "ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT");
+        AddColumn(conn, "ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT");
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_insights_incident ON transmission_insights(incidentId);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the insights incident index"); }
 
         conn.Execute(@"
@@ -212,6 +212,23 @@ public partial class Database : IDatabase
     }
 
     /// <inheritdoc />
+    /// <summary>
+    /// Runs an <c>ALTER TABLE ... ADD COLUMN</c> migration. Only "the column already exists"
+    /// is expected; any other failure (a locked or full database) is logged and stops startup.
+    /// Every failure used to be skipped at debug level, and later queries then failed on the
+    /// missing column.
+    /// </summary>
+    private void AddColumn(SqliteConnection conn, string sql)
+    {
+        try { conn.Execute(sql); }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column name")) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Database migration failed: {Sql}", sql);
+            throw;
+        }
+    }
+
     public SqliteConnection GetConnection()
     {
         var conn = new SqliteConnection(_connectionString);

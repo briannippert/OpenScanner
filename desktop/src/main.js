@@ -1,5 +1,5 @@
 const {
-  app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, shell,
+  app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, session, shell,
 } = require('electron');
 const path = require('node:path');
 const { Config } = require('./config');
@@ -34,7 +34,19 @@ else {
   app.whenReady().then(start);
 }
 
+/**
+ * The page's own permissions: keeping the screen awake while scanning, and full screen.
+ * Electron grants every request by default (camera, microphone, location...), so anything
+ * else is refused.
+ */
+const PERMISSIONS = new Set(['screen-wake-lock', 'fullscreen']);
+function limitPermissions() {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(PERMISSIONS.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => PERMISSIONS.has(permission));
+}
+
 async function start() {
+  limitPermissions();
   const home = app.getPath('userData');
   config = new Config(path.join(home, 'desktop.json'));
   const bundle = app.isPackaged ? path.join(process.resourcesPath, 'openscanner') : path.join(__dirname, '..', 'bundle');
@@ -313,6 +325,9 @@ async function updateFirmware() {
   updating = true;
   const awake = powerSaveBlocker.start('prevent-app-suspension');
   try {
+    // A radio check already past its `updating` test would talk to the serial port alongside
+    // the install's own checks; one of them failed and the install silently did nothing.
+    while (looking) await new Promise(resolve => setTimeout(resolve, 100));
     await restarting;
     await stopServer();
     // The radio may be changing its USB mode just now: give it time to come back.

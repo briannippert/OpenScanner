@@ -1,12 +1,41 @@
 // Runs the OpenScanner server that is bundled with the app.
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 
 const LOOPBACK = '127.0.0.1';
-const STOP_TIMEOUT_MS = 8000;
+// The server stops its receivers and finishes the recordings in progress (up to 15 s) first.
+const STOP_TIMEOUT_MS = 20000;
+/** server.log is moved to server.log.1 once it is this big. */
+const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Opens the server log for appending. It used to be truncated on every start, so after a crash
+ * loop only the last run was left, though the failure message points the user to it.
+ */
+function openLog(file, limit = LOG_LIMIT_BYTES) {
+  try {
+    if (fs.statSync(file).size > limit) fs.renameSync(file, `${file}.1`);
+  } catch { /* no log yet */ }
+  const log = fs.createWriteStream(file, { flags: 'a' });
+  log.write(`\n--- server started ${new Date().toISOString()} ---\n`);
+  return log;
+}
+
+/**
+ * Kills the server and everything it started (rtl_sdr, dsd-fme, ffmpeg), which would otherwise
+ * keep the dongle for a while after a forced stop.
+ */
+function killTree(child) {
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {});
+    return;
+  }
+  try { process.kill(-child.pid, 'SIGKILL'); }      // its own process group, see spawn()
+  catch { child.kill('SIGKILL'); }
+}
 
 /** The wanted port, or any free one when another program has it. A stable port keeps the page's saved settings. */
 function findPort(wanted) {
@@ -49,6 +78,9 @@ class ServerProcess extends EventEmitter {
       cwd: path.dirname(exe),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],   // closing stdin is how the server is told to stop
+      // Its own process group, so a forced stop can take its children too. It still stops with
+      // the app: closing stdin (also when the app dies) tells it to.
+      detached: process.platform !== 'win32',
       env: {
         ...process.env,
         OPENSCANNER_HOME: this.home,
@@ -61,7 +93,7 @@ class ServerProcess extends EventEmitter {
     });
     this.child = child;
     child.stdin.on('error', () => {});
-    const log = fs.createWriteStream(path.join(this.home, 'server.log'));
+    const log = openLog(path.join(this.home, 'server.log'));
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', data => {
         log.write(data);
@@ -110,11 +142,11 @@ class ServerProcess extends EventEmitter {
     const { child } = this;
     if (!child) return;
     await new Promise(resolve => {
-      const timer = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS);
+      const timer = setTimeout(() => killTree(child), STOP_TIMEOUT_MS);
       this.once('exit', () => { clearTimeout(timer); resolve(); });
       child.stdin.end();
     });
   }
 }
 
-module.exports = { ServerProcess, findPort };
+module.exports = { ServerProcess, findPort, openLog };

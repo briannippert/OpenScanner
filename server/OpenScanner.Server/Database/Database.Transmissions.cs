@@ -265,6 +265,15 @@ public partial class Database
     {
         using var conn = GetConnection();
         var path = await conn.QueryFirstOrDefaultAsync<string>(SqlLoader.GetSql("Transmissions/GetAudioPath.sql"), new { Id = id });
+
+        // The rows go in one transaction, and the audio only once they are gone: deleting the
+        // file first left a call whose audio was missing when a statement failed.
+        using (var transaction = conn.BeginTransaction())
+        {
+            await conn.ExecuteAsync(SqlLoader.GetSql("Transmissions/Delete.sql"), new { Id = id }, transaction);
+            transaction.Commit();
+        }
+
         if (!string.IsNullOrEmpty(path))
         {
             var fullPath = Path.Combine(_dataDir, "recordings", path);
@@ -274,7 +283,6 @@ public partial class Database
                 catch (Exception ex) { _logger.LogError(ex, "Failed to delete audio file {Path}", fullPath); }
             }
         }
-        await conn.ExecuteAsync(SqlLoader.GetSql("Transmissions/Delete.sql"), new { Id = id });
     }
 
     /// <inheritdoc />
@@ -295,8 +303,18 @@ public partial class Database
     public async Task ClearHistoryAsync()
     {
         using var conn = GetConnection();
-        await conn.ExecuteAsync("DELETE FROM transmission_insights; DELETE FROM transmissions;");
-        
+        // Incident summaries are built from the calls, and events keep their own history but
+        // must not point at calls that are gone.
+        using (var transaction = conn.BeginTransaction())
+        {
+            await conn.ExecuteAsync(@"
+                DELETE FROM transmission_insights;
+                DELETE FROM incident_summaries;
+                UPDATE radio_events SET transmissionId = NULL WHERE transmissionId IS NOT NULL;
+                DELETE FROM transmissions;", transaction: transaction);
+            transaction.Commit();
+        }
+
         // Delete all audio files
         var recordingsDir = Path.Combine(_dataDir, "recordings");
         if (Directory.Exists(recordingsDir))

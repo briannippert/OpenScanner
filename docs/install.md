@@ -40,6 +40,20 @@ The HTTPS certificate is self-signed, so your browser shows a warning the first 
 
 Next: [First run](first-run.md).
 
+## Network exposure
+
+OpenScanner has no login. Anyone who can reach the device can use everything the web UI can:
+
+- change settings, including where recordings are sent for transcription;
+- export channels with their encryption keys;
+- delete history;
+- update or reboot the device.
+
+The server also accepts requests from any website. A page open in a browser on the same network could send these requests too.
+
+- Keep the device on a network you trust, and don't forward its ports to the internet. For access away from home, use a VPN.
+- The desktop app's server only listens on the computer itself, but websites open in a browser on that computer can still reach it.
+
 ## Installer options
 
 Pass options after `bash -s --`:
