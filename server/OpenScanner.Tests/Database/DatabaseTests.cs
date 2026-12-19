@@ -230,6 +230,25 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task P25Phase2Settings_RoundTripAndCanBeCleared()
+    {
+        var channel = new Channel(155, "Test", "", "P25") { P25Phase = 2, P25Slot = 1, P25Wacn = "BEE00", P25SystemId = "2D1", P25Trunking = true, P25Talkgroups = "100, 200" };
+        channel.Id = await _db.AddChannelAsync(channel);
+        var saved = (await _db.GetChannelByFrequencyAsync(155))!;
+        Assert.Equal((2, 1, "BEE00", "2D1"), (saved.P25Phase, saved.P25Slot, saved.P25Wacn, saved.P25SystemId));
+
+        Assert.Equal((true, "100, 200"), (saved.P25Trunking, saved.P25Talkgroups));
+
+        channel.P25Phase = channel.P25Slot = null;
+        channel.P25Wacn = channel.P25SystemId = channel.P25Talkgroups = null;
+        channel.P25Trunking = false;
+        await _db.UpdateChannelAsync(channel);
+        saved = (await _db.GetAllChannelsAsync()).Single(c => c.Id == channel.Id);
+        Assert.Equal((null, null, null, null), (saved.P25Phase, saved.P25Slot, saved.P25Wacn, saved.P25SystemId));
+        Assert.Equal((false, null), (saved.P25Trunking, saved.P25Talkgroups));
+    }
+
+    [Fact]
     public async Task P25Demodulation_RoundTripsAndCanBeCleared()
     {
         var channel = new Channel(155, "Test", "", "P25") { P25Demodulation = "lsm", Bandwidth = "p25-narrow" };

@@ -7,6 +7,7 @@ using OpenScanner.Server.Decoders;
 using OpenScanner.Server.Models;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
+using OpenScanner.Server.Trunking;
 
 namespace OpenScanner.Server.Devices;
 
@@ -28,6 +29,14 @@ public partial class RtlDevice
         // Select a sample rate that covers all channels and gives integer decimation to 48 kHz
         double spreadHz = bank.SpreadMHz * 1e6;
         int sampleRate = Channelizer.SelectSampleRate(spreadHz);
+        var systems = channels.Where(c => c.P25Trunking && !c.EffectiveAvoid).ToList();
+        if (systems.Count > 0)
+        {
+            // Hear as much of the system as one capture can.
+            sampleRate = TrunkWindow.SampleRate;
+            bank.CenterFrequency = TrunkWindow.Centre(bank.CenterFrequency, bank.Frequencies, TrunkCallsHeard(systems));
+        }
+        UpdateState(s => s with { CaptureCenterMHz = bank.CenterFrequency });
         int outputRate = 48000;
 
         _logger.LogInformation(
@@ -36,10 +45,8 @@ public partial class RtlDevice
 
         // Create a ChannelPipeline for each active channel
         var pipelines = new List<ChannelPipeline>();
-        foreach (var ch in channels)
+        ChannelPipeline Create(Channel ch)
         {
-            if (ch.EffectiveAvoid) continue;
-
             var pipeline = new ChannelPipeline(
                 ch, sampleRate, outputRate, bank.CenterFrequency,
                 _decoderFactory, _logger, _loggerFactory, _state.Squelch ?? DefaultSquelchSnrDb);
@@ -51,15 +58,49 @@ public partial class RtlDevice
             var monitorFilter = ChannelPipeline.CreateNoiseReducer(ch);
             pipeline.OnMonitorAudio += (channel, audio) => _mixer.Enqueue(channel.Frequency,
                 monitorFilter?.Process(audio, _db.NfmNoiseReduction) ?? audio);
-            pipeline.OnActivity += HandleParallelActivity;
             pipeline.OnActivityEnded += HandleParallelActivityEnded;
-            pipeline.OnEncrypted += HandleParallelEncrypted;
             pipeline.OnMetadata += (channel, line) => LogDecoderMetadata(channel.AlphaTag, line);
+            return pipeline;
+        }
 
+        var trunks = new List<TrunkFollower>();
+        foreach (var ch in channels)
+        {
+            if (ch.EffectiveAvoid) continue;
+
+            var pipeline = Create(ch);
+            pipeline.OnActivity += HandleParallelActivity;
+            pipeline.OnEncrypted += HandleParallelEncrypted;
+            if (ch.P25Trunking)
+            {
+                TrunkFollower trunk = null!;
+                trunk = new TrunkFollower(ch, bank.CenterFrequency, channels,
+                    _trunkCallsHeard.GetOrAdd(ch.Frequency, _ => new()), call => OpenCall(trunk, call), CloseCall);
+                pipeline.OnMetadata += (_, line) => trunk.OnControlLine(line);
+                trunks.Add(trunk);
+            }
             pipeline.Start(token);
             pipelines.Add(pipeline);
         }
+        _trunks = trunks;
         _parallelPipelines = pipelines;
+
+        ChannelPipeline OpenCall(TrunkFollower trunk, Channel call)
+        {
+            var pipeline = Create(call);
+            pipeline.OnActivity += (channel, src, tgt, tone) =>
+            {
+                if (trunk.Identify(channel, src, tgt) is var (source, talkgroup)) HandleParallelActivity(channel, source, talkgroup, tone);
+            };
+            pipeline.OnEncrypted += (channel, label) =>
+            {
+                HandleParallelEncrypted(channel, label);
+                trunk.OnEncrypted(channel);
+            };
+            _mixer.Open(call.Frequency);
+            pipeline.Start(token);
+            return pipeline;
+        }
 
         // Open each channel in the shared stereo mixer. Pan positions come from the plan-wide
         // layout the coordinator sets, so channels on different SDRs share one stereo field.
@@ -83,7 +124,7 @@ public partial class RtlDevice
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(250, token); // USB settle time
-                long bytes = await RunParallelCapture(bank, sampleRate, pipelines, token);
+                long bytes = await RunParallelCapture(bank, sampleRate, channels, pipelines, trunks, token);
                 if (token.IsCancellationRequested) break;
 
                 // A capture that delivered data was a working device that later dropped:
@@ -105,9 +146,74 @@ public partial class RtlDevice
             if (ReferenceEquals(_parallelPipelines, pipelines))
                 StopParallelPipelines();
             else
-                DisposeSupersededPipelines(pipelines);
+                DisposeSupersededPipelines(pipelines, trunks);
         }
     }
+
+    /// <summary>Calls heard about on each frequency, for all <paramref name="systems"/> together.</summary>
+    private Dictionary<double, int> TrunkCallsHeard(IEnumerable<Channel> systems) =>
+        systems.SelectMany(s => _trunkCallsHeard.GetValueOrDefault(s.Frequency)?.ToArray() ?? [])
+            .GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value));
+
+    /// <summary>A followed call is over: release everything kept for its frequency.</summary>
+    private void CloseCall(TrunkFollower.Call call)
+    {
+        double key = call.Channel.Frequency;
+        _logger.LogInformation("[Trunk] {System}: talkgroup {Talkgroup} ended on {Frequency:F5} MHz", call.Channel.AlphaTag, call.Talkgroup, key);
+        if (_parallelActivityTimeouts.TryRemove(key, out var activity)) activity.Cancel();
+        if (_parallelEncrypted.TryRemove(key, out var encrypted)) encrypted.Timer.Cancel();
+        _parallelLastAudioReset.TryRemove(key, out _);
+        _parallelLastTones.TryRemove(key, out var tone);
+        _recordingService.StopParallelRecording(key, tone);
+        _mixer.Close(key);
+        _toneDetector.ResetStream(key);
+    }
+
+    /// <summary>
+    /// Opens decoders for newly announced calls, and gives each the moments of the capture it missed.
+    /// </summary>
+    private void UpdateTrunks(List<TrunkFollower> trunks, IqHistory history)
+    {
+        foreach (var trunk in trunks)
+        {
+            try
+            {
+                var opened = trunk.Update();
+                if (opened.Count == 0) continue;
+                var missed = history.ToArray();
+                foreach (var call in opened)
+                {
+                    _logger.LogInformation("[Trunk] {System}: following talkgroup {Talkgroup} to {Frequency:F5} MHz, {Phase}",
+                        trunk.System.AlphaTag, call.Talkgroup, call.Channel.Frequency, call.Channel.IsP25Phase2 ? $"Phase 2 slot {call.Channel.P25Slot}" : "Phase 1");
+                    const int block = 1 << 18;
+                    for (int at = 0; at < missed.Length; at += block)
+                        call.Pipeline.ProcessIQ(missed[at..Math.Min(at + block, missed.Length)], Math.Min(block, missed.Length - at));
+                }
+            }
+            catch (Exception ex) { _logger.LogError(ex, "Error following calls on {System}", trunk.System.AlphaTag); }
+        }
+    }
+
+    /// <summary>
+    /// Moves the capture if most of a trunked system's calls turn out to be outside it. Waits until
+    /// nothing is being received, since every channel on this SDR restarts.
+    /// </summary>
+    /// <returns>Whether this scan has been replaced.</returns>
+    private bool RecentreForTrunks(ScanBank bank, List<Channel> channels, List<ChannelPipeline> pipelines, List<TrunkFollower> trunks)
+    {
+        if (pipelines.Any(p => p.IsActive || _recordingService.IsChannelRecording(p.Channel.Frequency)) || trunks.Any(t => t.Calls.Length > 0)) return false;
+        var heard = TrunkCallsHeard(trunks.Select(t => t.System));
+        double centre = TrunkWindow.Centre(bank.CenterFrequency, bank.Frequencies, heard);
+        if (!TrunkWindow.IsWorthMoving(bank.CenterFrequency, centre, heard)) return false;
+
+        _logger.LogInformation("[Trunk] Moving the capture from {From:F4} to {To:F4} MHz to hear more calls", bank.CenterFrequency, centre);
+        StopScanning();
+        StartParallelScan(bank, channels, NewScan());
+        return true;
+    }
+
+    private void StartParallelScan(ScanBank bank, List<Channel> channels, CancellationToken token) =>
+        Task.Run(() => RunParallelScan(bank, channels, token), token);
 
     /// <summary>
     /// Backoff between SDR reconnect attempts: 1s, 2s, 4s ... capped at 30s.
@@ -115,13 +221,17 @@ public partial class RtlDevice
     internal static TimeSpan ReconnectDelay(int consecutiveFailures) =>
         TimeSpan.FromSeconds(Math.Min(30, 1 << Math.Min(consecutiveFailures, 5)));
 
+    /// <summary>Run in place of rtl_sdr by tests.</summary>
+    internal string? CaptureProgram { get; init; }
+
     /// <summary>
     /// Runs one rtl_sdr wideband capture for parallel scan, feeding every channel pipeline
     /// until the process exits, stalls, or the token is cancelled. Returns the bytes read.
     /// </summary>
-    private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, List<ChannelPipeline> pipelines, CancellationToken token)
+    private async Task<long> RunParallelCapture(ScanBank bank, int sampleRate, List<Channel> channels,
+        List<ChannelPipeline> pipelines, List<TrunkFollower> trunks, CancellationToken token)
     {
-        var binPath = PlatformTools.RtlSdr;
+        var binPath = CaptureProgram ?? PlatformTools.RtlSdr;
         var args = $"-f {SdrTuning.CenterHz(bank.CenterFrequency)} -s {sampleRate} {TuningArgs()} -b 1 -";
         _logger.LogInformation($"Parallel Scanner: {binPath} {args}");
 
@@ -170,6 +280,9 @@ public partial class RtlDevice
         // Main IQ distribution loop
         const int bufferSize = 65536;
         var batch = new FastScanBatch(pipelines.Count, Environment.ProcessorCount);
+        var receiving = pipelines;
+        var history = trunks.Count > 0 ? new IqHistory(sampleRate) : null;
+        var lastTrunkCheck = DateTime.UtcNow;
         // One spare byte: a read can end between an I and its Q. That byte is carried to the
         // front of the next read; dropping it would swap I and Q, mirroring the spectrum, for
         // the rest of the capture.
@@ -228,7 +341,22 @@ public partial class RtlDevice
 
                 // Distribute IQ to ALL channel pipelines (never skip - audio data must be continuous)
                 if (!ReferenceEquals(_parallelPipelines, pipelines)) break;
-                DistributeIQ(pipelines, batch, buffer, iqBytes);
+                if (trunks.Count > 0)
+                {
+                    receiving = [.. pipelines, .. trunks.SelectMany(t => t.Calls).Select(c => c.Pipeline)];
+                    if (receiving.Count != batch.ChannelCount) batch = new FastScanBatch(receiving.Count, Environment.ProcessorCount);
+                }
+                DistributeIQ(receiving, batch, buffer, iqBytes);
+                if (history != null)
+                {
+                    history.Append(buffer.AsSpan(0, iqBytes));
+                    UpdateTrunks(trunks, history);
+                    if ((DateTime.UtcNow - lastTrunkCheck).TotalSeconds >= 5)
+                    {
+                        lastTrunkCheck = DateTime.UtcNow;
+                        if (RecentreForTrunks(bank, channels, pipelines, trunks)) break;
+                    }
+                }
                 overload.Observe(buffer.AsSpan(0, iqBytes), sampleRate, Environment.TickCount64);
 
                 // Rate-limited FFT for spectrum display (~50 Hz)
@@ -317,8 +445,10 @@ public partial class RtlDevice
 
         audio = filter?.Process(audio, _db.NfmNoiseReduction) ?? audio;
 
-        // Enqueue mono samples for the mixer instead of broadcasting per-channel stereo.
-        _mixer.Enqueue(channel.Frequency, audio);
+        // Enqueue mono samples for the mixer instead of broadcasting per-channel stereo. It knows
+        // which channels are muted, but not which system a followed call belongs to.
+        if (channel.TrunkSystem is not { } system || _db.Mutes?.Current.Sdr.Contains(system.Frequency) != true)
+            _mixer.Enqueue(channel.Frequency, audio);
 
         // Route mono to multi-channel recording (recordings stay mono per channel)
         if (_recordingService.IsChannelRecording(channel.Frequency))
@@ -471,7 +601,9 @@ public partial class RtlDevice
     {
         if (_parallelPipelines == null) return;
 
-        var states = _parallelPipelines.Select(p => new ParallelChannelState(
+        var trunks = _trunks;
+        var states = _parallelPipelines.Select(p => trunks?.FirstOrDefault(t => ReferenceEquals(t.System, p.Channel)) is { } trunk
+            ? TrunkedState(p, trunk) : new ParallelChannelState(
             Channel: p.Channel,
             IsActive: p.IsActive,
             SignalStrength: p.SignalLevelDb,
@@ -488,5 +620,32 @@ public partial class RtlDevice
         ) { CurrentSignalDb = p.MeasuredPowerDb, SnrDb = p.Diagnostics.SnrDb }).ToArray();
 
         UpdateState(s => s with { ParallelChannels = states, ClippedPercent = _overload.ClippedPercent });
+    }
+
+    /// <summary>A trunked system is shown as one channel, which is active while any of its calls is.</summary>
+    private ParallelChannelState TrunkedState(ChannelPipeline control, TrunkFollower trunk)
+    {
+        var calls = trunk.Calls.OrderBy(c => c.StartedAt).ToList();
+        var first = calls.FirstOrDefault(c => c.Pipeline.IsActive);
+        var encrypted = calls.Select(c => _parallelEncrypted.TryGetValue(c.Channel.Frequency, out var e) ? e.Label : null).FirstOrDefault(l => l != null);
+        var tones = calls.Select(c => _parallelLastTones.GetValueOrDefault(c.Channel.Frequency)).Where(t => t != null).ToList();
+        return new ParallelChannelState(
+            Channel: control.Channel,
+            IsActive: first != null,
+            SignalStrength: first?.Pipeline.SignalLevelDb ?? control.SignalLevelDb,
+            IsRecording: calls.Any(c => _recordingService.IsChannelRecording(c.Channel.Frequency)),
+            SourceID: first?.Source,
+            TargetID: first?.Talkgroup,
+            CurrentTone: tones.Contains("EMRG") ? "EMRG" : tones.FirstOrDefault(),
+            MeasuredOffsetHz: first?.Pipeline.MeasuredOffsetHz,
+            Quality: control.Diagnostics.Quality,
+            DeviceId: DeviceId,
+            EncryptedCall: encrypted)
+        {
+            CurrentSignalDb = (first?.Pipeline ?? control).MeasuredPowerDb,
+            Trunk = trunk.GetState(c => new TrunkCallState(
+                Math.Round(c.Channel.Frequency, 6), c.Channel.P25Slot, c.Talkgroup, c.Source, c.Pipeline.IsActive,
+                _recordingService.IsChannelRecording(c.Channel.Frequency), c.Pipeline.SignalLevelDb)),
+        };
     }
 }

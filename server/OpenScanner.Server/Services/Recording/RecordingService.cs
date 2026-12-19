@@ -470,6 +470,9 @@ public class RecordingService : IRecordingService
                                     int? sourceID, int? targetID,
                                     string? lastDetectedTone, string? speakerChain)
     {
+        // A followed call is recorded by its own frequency, and saved under its trunked system.
+        channel = channel.Configured;
+
         // Wall-clock elapsed is used only as a coarse liveness gate. The stored
         // duration is derived from the audio actually written (below) so it
         // matches the playable clip, since wall-clock over-counts the silent

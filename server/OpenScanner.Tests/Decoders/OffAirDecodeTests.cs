@@ -17,7 +17,7 @@ namespace OpenScanner.Tests.Decoders;
 /// a failure; on a dev machine without it those tests return early. The log-replay tests at
 /// the bottom need nothing and always run.
 /// </summary>
-public class OffAirDecodeTests
+public partial class OffAirDecodeTests
 {
     private const double ChannelMhz = OffAirFixtures.ChannelMhz;
     private const string P25Fixture = OffAirFixtures.P25;

@@ -36,6 +36,15 @@ public class SdrPlannerTests
         Assert.Equal(normal, plan.Unscanned);
     }
 
+    [Fact]
+    public void AutoKeepsATrunkedSystemReceivedContinuously()
+    {
+        var system = Ch(460);
+        system.P25Trunking = true;
+        var plan = Auto([Ch(155), Ch(155.5), Ch(156), system], Sdr("A"));
+        Assert.Same(system, Assert.Single(Assert.Single(plan.Devices).Channels));
+    }
+
     // ------------------------------------------------------------ single SDR parity
 
     [Fact]

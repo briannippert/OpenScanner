@@ -9,6 +9,8 @@ internal sealed class FastScanBatch(int channelCount, int processors)
         MaxDegreeOfParallelism = Math.Min(processors, Math.Max(1, (channelCount + 9) / 10))
     };
 
+    internal int ChannelCount => channelCount;
+
     internal int Workers => _options.MaxDegreeOfParallelism;
 
     // Two bytes per IQ sample. Coalesce short pipe reads for about 10 ms of RF,

@@ -12,6 +12,8 @@ They are used by `OpenScanner.Tests/Decoders/OffAirDecodeTests.cs` and `OffAirAn
 | `*.dsdfme.log` | dsd-fme stderr (with ANSI colour codes) from decoding the matching IQ through `Channelizer` with the production `ChannelPipeline.FilterProfile`, dsd-fme build 719d970 (Sep 2026). |
 | `*.dsdfme-d6b64f3.log` | The same, from dsd-fme d6b64f3 (Nov 2026, what CI builds). This build doesn't print the DMR voice header, so the first voice burst comes before any talkgroup. The parser must cope with both orders. |
 
+| `dmr_simplex_ts1_cc9_tg763901.p25p2.ambe` | The 216 vocoder frames of the clear DMR call (4.3 s), 9 bytes each, with their error correction, reordered as P25 Phase 2 sends them. |
+
 ## Format
 
 - Interleaved unsigned 8-bit I/Q, as written by `rtl_sdr` (centre 127.5).
@@ -48,3 +50,19 @@ output of the P25 fixture above. It contains the same voice call, including
 any original bit errors. `SimulcastFixture` remodulates it with pi/4 DQPSK,
 raised cosine shaping, a delayed second path, tuning error and noise. This
 exercises the entire decoder but does not represent a local on-air LSM capture.
+
+### P25 Phase 2
+
+There is no Phase 2 system in range, and no Phase 2 voice recording we may distribute. `Phase2Fixture`
+builds the calls instead: framing, scrambling, control messages and encryption sync from the standard,
+around the real voice in `*.p25p2.ambe`. DMR and Phase 2 use the same vocoder and error correction,
+so its frames only had to be reordered. This shows that OpenScanner handles what dsd-fme
+decodes. It can't show that dsd-fme and the fixture are right about the standard.
+
+One test uses a real control channel. Its [source](https://sigidwiki.com/wiki/File:P25_Phase_2_TDMA_CC.wav)
+states no licence, so it isn't in the repository and Git ignores it. The test passes without checking
+anything until you download the file here:
+
+```bash
+curl -fLo server/TestData/OffAir/P25_Phase_2_TDMA_CC.wav https://sigidwiki.com/images/d/db/P25_Phase_2_TDMA_CC.wav
+```

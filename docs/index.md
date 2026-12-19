@@ -7,6 +7,8 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 ## What it does
 
 - **Scans and decodes** P25 Phase 1 and DMR digital voice, and analog FM.
+- **[P25 Phase 2](guide/channels.md#p25-phase-2)** (experimental) on fixed frequencies.
+- **[Trunked P25 systems](guide/channels.md#trunked-p25-systems)** (experimental): follow calls from one control channel, within the 2.4 MHz an SDR hears at once.
 - **[P25 simulcast reception](guide/channels.md#p25-decoding)** on SDRs. New P25 channels start in Automatic. You can choose a fixed mode for each channel.
 - **[Encrypted P25 and DMR](guide/channels.md#encryption)** with keys you supply, for systems you are authorized to monitor.
 - **[Scan groups](guide/channels.md#scan-groups)** let you pause and resume a set of channels together.

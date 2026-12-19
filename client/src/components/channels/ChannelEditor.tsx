@@ -22,6 +22,9 @@ const P25_DECODING = {
     lsm: { label: 'Simulcast (LSM / CQPSK)', help: 'For several transmitters on one frequency, when a strong signal still breaks up. Experimental.' },
 };
 
+const hexId = (digits: number, example: string) =>
+    ({ pattern: `[0-9A-Fa-f]{1,${digits}}`, maxLength: digits, title: `Up to ${digits} hex digits, such as ${example}` });
+
 interface Props {
     channel: Channel;
     groups: ScanGroup[];
@@ -97,6 +100,13 @@ export default function ChannelEditor({
     };
 
     const decoding = editing.p25Demodulation ?? 'c4fm';
+    const phase2 = !onRadio && editing.mode === 'P25' && editing.p25Phase === 2;
+    const trunking = !onRadio && editing.mode === 'P25' && !!editing.p25Trunking;
+    // The voice is unscrambled with all three IDs or none.
+    const hasSystemIds = phase2 && !trunking && !!(editing.p25Wacn || editing.p25SystemId);
+    const decodingHelp = !phase2 ? P25_DECODING[decoding].help
+        : decoding === 'auto' ? 'Checks the signal and picks FM or Simulcast. Start here.'
+            : decoding === 'c4fm' ? 'Try it if Automatic breaks up on a strong signal.' : P25_DECODING.lsm.help;
     const measured = !!channel.id && !onRadio && !wasOnRadio;
     const details = [[editing.city, editing.state].filter(Boolean).join(', '), editing.tag, editing.license, editing.description]
         .filter(Boolean).join(' · ');
@@ -164,7 +174,10 @@ export default function ChannelEditor({
                             onChange={e => setTone({ ...tone, text: e.target.value, changed: true })}
                             error={toneError}
                             helperText={toneError ? `Enter a CTCSS tone from ${CTCSS_MIN} to ${CTCSS_MAX} Hz.`
-                                : !onRadio && !fm ? 'A note only. It does not filter calls.' : undefined}
+                                : hasSystemIds ? 'Used with the WACN and system ID.'
+                                    : !onRadio && !fm ? 'A note only. It does not filter calls.' : undefined}
+                            required={hasSystemIds}
+                            slotProps={hasSystemIds ? { htmlInput: hexId(3, '293') } : undefined}
                             sx={{ flex: 1 }}
                             placeholder={!toneIsNac ? 'e.g. 100.0' : onRadio ? 'e.g. 293, empty for any' : 'e.g. 293'}
                         />}
@@ -208,14 +221,62 @@ export default function ChannelEditor({
                         </TextField>
                     )}
                     {!onRadio && editing.mode === 'P25' && (
-                        <TextField select label="P25 decoding" fullWidth value={decoding}
-                            onChange={e => setEditing({ ...editing, p25Demodulation:
-                                e.target.value === 'c4fm' ? null : e.target.value as 'auto' | 'lsm' })}
-                            helperText={P25_DECODING[decoding].help}>
-                            {Object.entries(P25_DECODING).map(([value, { label }]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+                        <TextField select label="P25 phase" fullWidth value={phase2 ? '2' : '1'}
+                            onChange={e => setEditing({ ...editing, p25Phase: e.target.value === '2' ? 2 : null })}
+                            helperText={trunking ? 'The phase of the control channel. It is usually Phase 1, even when the calls are Phase 2.'
+                                : phase2 ? 'Experimental. Not yet tested on real Phase 2 voice.' : undefined}>
+                            <MenuItem value="1">Phase 1</MenuItem>
+                            <MenuItem value="2">Phase 2 (TDMA)</MenuItem>
                         </TextField>
                     )}
                     {!onRadio && editing.mode === 'P25' && (
+                        <FormControl>
+                            <FormControlLabel label="Trunked system"
+                                control={<Switch checked={trunking}
+                                    onChange={(_, on) => setEditing({ ...editing, p25Trunking: on })} />} />
+                            <FormHelperText sx={{ mx: 0 }}>
+                                {trunking
+                                    ? 'Experimental. The frequency above must be the control channel. Its SDR stays within 2.4 MHz of it, and calls outside that are missed.'
+                                    : 'Turn on for a control channel, to follow its calls to other frequencies.'}
+                            </FormHelperText>
+                        </FormControl>
+                    )}
+                    {trunking && (
+                        <TextField label="Talkgroups" value={editing.p25Talkgroups ?? ''} fullWidth placeholder="All"
+                            slotProps={{ htmlInput: { pattern: '[0-9]+([ ,;]+[0-9]+)*[ ,;]*', title: 'Numbers separated by commas, such as 1201, 1305' }, inputLabel: { shrink: true } }}
+                            helperText="Numbers separated by commas. Leave it empty to follow every call that isn't encrypted."
+                            onChange={e => setEditing({ ...editing, p25Talkgroups: e.target.value || null })} />
+                    )}
+                    {phase2 && !trunking && <>
+                        <Box display="flex" gap={2}>
+                            <TextField select label="Slot" value={editing.p25Slot?.toString() ?? ''} sx={{ flex: 1 }}
+                                onChange={e => setEditing({ ...editing, p25Slot: e.target.value === '' ? null : Number(e.target.value) })}
+                                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+                                <MenuItem value="">Both</MenuItem>
+                                <MenuItem value="1">Slot 1</MenuItem>
+                                <MenuItem value="2">Slot 2</MenuItem>
+                            </TextField>
+                            <TextField label="WACN" value={editing.p25Wacn ?? ''} sx={{ flex: 1 }} placeholder="e.g. BEE00"
+                                required={hasSystemIds} slotProps={{ htmlInput: hexId(5, 'BEE00') }}
+                                onChange={e => setEditing({ ...editing, p25Wacn: e.target.value.trim() || null })} />
+                            <TextField label="System ID" value={editing.p25SystemId ?? ''} sx={{ flex: 1 }} placeholder="e.g. 2D1"
+                                required={hasSystemIds} slotProps={{ htmlInput: hexId(3, '2D1') }}
+                                onChange={e => setEditing({ ...editing, p25SystemId: e.target.value.trim() || null })} />
+                        </Box>
+                        <FormHelperText sx={{ mx: 0, mt: -1 }}>
+                            Phase 2 voice is scrambled with the WACN, system ID and NAC. Enter all three, or you may hear nothing.
+                            RadioReference lists them for most systems.
+                        </FormHelperText>
+                    </>}
+                    {!onRadio && editing.mode === 'P25' && (
+                        <TextField select label="P25 decoding" fullWidth value={decoding}
+                            onChange={e => setEditing({ ...editing, p25Demodulation:
+                                e.target.value === 'c4fm' ? null : e.target.value as 'auto' | 'lsm' })}
+                            helperText={decodingHelp}>
+                            {Object.entries(P25_DECODING).map(([value, { label }]) => <MenuItem key={value} value={value}>{phase2 && value === 'c4fm' ? 'FM' : label}</MenuItem>)}
+                        </TextField>
+                    )}
+                    {!onRadio && editing.mode === 'P25' && !phase2 && (
                         <TextField select label="P25 filter" fullWidth
                             value={editing.bandwidth === 'p25-narrow' ? 'p25-narrow' : 'standard'}
                             onChange={e => setEditing({ ...editing, bandwidth: e.target.value === 'p25-narrow' ? 'p25-narrow' : null })}

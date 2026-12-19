@@ -54,3 +54,6 @@ whisper.cpp/
 
 # MkDocs build output
 /site/
+
+# Optional third-party test recording: no licence to redistribute (see TestData/OffAir/README.md)
+server/TestData/OffAir/P25_Phase_2_TDMA_CC.wav

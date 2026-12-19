@@ -113,6 +113,12 @@ public partial class Database : IDatabase
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN state TEXT");
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN bandwidth TEXT");
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Demodulation TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Phase INTEGER");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Slot INTEGER");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Wacn TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25SystemId TEXT");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Trunking INTEGER DEFAULT 0");
+        AddColumn(conn, "ALTER TABLE channels ADD COLUMN p25Talkgroups TEXT");
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN encryptionKeys TEXT");
         AddColumn(conn, "ALTER TABLE transmission_insights ADD COLUMN incidentId TEXT");
         AddColumn(conn, "ALTER TABLE transmission_insights ADD COLUMN relatedCallId TEXT");

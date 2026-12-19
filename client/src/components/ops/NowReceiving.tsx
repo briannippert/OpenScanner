@@ -113,6 +113,8 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
   const tone = primary ? primary.currentTone : state.currentTone;
   const emergency = tone === 'EMRG' || active.some(p => p.currentTone === 'EMRG');
   const others = active.slice(1);
+  // A trunked system is one channel, with any number of calls.
+  const calls = primary?.trunk?.calls.filter(c => c.isActive) ?? [];
   // Encrypted calls aren't active, so on a parallel scan name the channel as well.
   const encryptedParallel = state.parallelChannels?.find(p => p.encryptedCall);
   const encrypted = encryptedParallel
@@ -137,9 +139,13 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
   const meta = (
     <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap', fontFamily: MONO, fontSize: '0.72rem', color: text.secondary, minWidth: 0 }}>
       {ch ? <>
-        <span style={{ color: accent.main, fontWeight: 600 }}>{ch.frequency.toFixed(4)}</span>
+        <span style={{ color: accent.main, fontWeight: 600 }}>{(calls[0]?.frequency ?? ch.frequency).toFixed(4)}</span>
         <ModeChip mode={ch.mode} />
         {receiving && who}
+        {calls.length > 1 && <span>
+          <span style={{ color: text.disabled }}>ALSO TG </span>
+          <b style={{ color: status.info }}>{calls.slice(1).map(c => tgLabel(nameFor, c.talkgroupId, at, fq)).join(', ')}</b>
+        </span>}
       </> : <span>Watching {channelCount} channel{channelCount === 1 ? '' : 's'}</span>}
     </Box>
   );

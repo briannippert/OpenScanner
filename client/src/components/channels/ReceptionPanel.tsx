@@ -53,12 +53,14 @@ export default function ReceptionPanel({ channel, saved, radios, onChangeChannel
     const { live, sdr, radio } = liveReception(saved, state, radios);
     const heard = live?.snrDb != null || !!live?.quality?.checks;
     const rating = rateReception(live);
+    const trunk = live?.trunk;
 
     const name = (radio ?? sdr)?.label;
     const readings = live ? [
         name && `On ${name}`,
         live.currentSignalDb != null && `signal now ${live.currentSignalDb.toFixed(0)} dB`,
-        !heard && 'no calls measured yet',
+        trunk ? (trunk.isReceiving ? 'control channel heard' : 'no control channel heard') : !heard && 'no calls measured yet',
+        trunk && `${trunk.followed} call${trunk.followed === 1 ? '' : 's'} followed`,
         ...measured(live),
     ].filter(Boolean).join(' · ') : 'No live readings. They appear while an SDR fast-scans this channel.';
 

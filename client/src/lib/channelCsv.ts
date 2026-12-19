@@ -23,9 +23,16 @@ const fields = [
   'groupAvoid',
   'highPriority',
   'p25Demodulation',
+  'p25Phase',
+  'p25Slot',
+  'p25Wacn',
+  'p25SystemId',
+  'p25Trunking',
+  'p25Talkgroups',
   'ctcssHz',
 ];
-const numbers = new Set(['frequency', 'ctcssHz', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup']);
+const booleans = new Set(['avoid', 'groupAvoid', 'highPriority', 'p25Trunking']);
+const numbers = new Set(['frequency', 'ctcssHz', 'lat', 'lon', 'range', 'dmrSlot', 'dmrColorCode', 'dmrTalkgroup', 'p25Phase', 'p25Slot']);
 type Row = Record<string, unknown>;
 /**
  * Text that a spreadsheet would run as a formula (=, +, -, @, or a leading tab/CR) is
@@ -113,14 +120,14 @@ export function readCsv(text: string): Row[] {
         const raw = line[n];
         // Numbers and booleans ignore surrounding spaces; a blank one is omitted. Number(' ')
         // is 0, so a whitespace-only frequency used to import as 0 MHz.
-        const v = numbers.has(f) || f === 'avoid' || f === 'groupAvoid' || f === 'highPriority' ? raw.trim() : raw;
+        const v = numbers.has(f) || booleans.has(f) ? raw.trim() : raw;
         if (!v) return;
         if (f === 'p25Demodulation' && v.toLowerCase() === 'c4fm') result[f] = null;
         else if (numbers.has(f)) {
           const num = Number(v);
           if (!Number.isFinite(num)) throw new Error(`CSV row ${rowNumber}: invalid ${f}.`);
           result[f] = num;
-        } else if (f === 'avoid' || f === 'groupAvoid' || f === 'highPriority') {
+        } else if (booleans.has(f)) {
           if (!['true', 'false'].includes(v.toLowerCase()))
             throw new Error(`CSV row ${rowNumber}: ${f} must be true or false.`);
           result[f] = v.toLowerCase() === 'true';

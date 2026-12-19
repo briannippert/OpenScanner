@@ -52,7 +52,8 @@ public record SdrPlan(IReadOnlyList<DeviceAssignment> Devices, IReadOnlyList<Cha
 /// <summary>
 /// Divides channels between SDRs. Pure and deterministic: the same inputs always give the same plan.
 ///
-/// <para><b>Auto</b> maximises continuous coverage of priority channels, then total continuous
+/// <para><b>Auto</b> maximises continuous coverage of priority channels (and trunked systems,
+/// whose calls can only be followed while their control channel is heard), then total continuous
 /// coverage. It reserves one SDR for hopping unless a fixed window on that SDR would cover
 /// more priority channels. In that case uncovered channels are reported as unscanned.
 /// Between layouts with equal coverage, it prefers
@@ -142,7 +143,7 @@ public static class SdrPlanner
 
     private record Layout(List<List<Channel>> Windows, int Covered)
     {
-        public int PriorityCovered => Windows.Sum(w => w.Count(c => c.HighPriority));
+        public int PriorityCovered => Windows.Sum(w => w.Count(c => c.WantsContinuous));
         public int MixedCount => Windows.Count(w => GainClasses.ForChannels(w) == GainClass.Mixed);
     }
 
@@ -201,7 +202,7 @@ public static class SdrPlanner
 
         var prefix = new long[n + 1];
         for (int i = 0; i < n; i++)
-            prefix[i + 1] = prefix[i] + 1L + (sorted[i].HighPriority ? n : 0);
+            prefix[i + 1] = prefix[i] + 1L + (sorted[i].WantsContinuous ? n : 0);
         var best = new long[windowCount + 1, n + 1];
         var endsWindow = new bool[windowCount + 1, n + 1];
         for (int k = 1; k <= windowCount; k++)

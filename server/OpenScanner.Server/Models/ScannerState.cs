@@ -35,6 +35,10 @@ public record ScannerState(
     /// <summary>One SDR's own overload reading, sent to clients as <see cref="SdrDeviceState.ClippedPercent"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public double? ClippedPercent { get; init; }
+
+    /// <summary>Where one SDR is really centred while it fast-scans. Following a trunked system can move it.</summary>
+    [JsonIgnore]
+    public double? CaptureCenterMHz { get; init; }
 }
         
 
@@ -77,9 +81,29 @@ public record ParallelChannelState(
     /// <summary>FastScan power in dBFS, or the original receiver reading for a combined call.</summary>
     public double? CurrentSignalDb { get; init; } = SignalStrength;
 
+    /// <summary>The calls being followed, when the channel is a trunked system's control channel.</summary>
+    public TrunkState? Trunk { get; init; }
+
     /// <summary>How far above the channel's idle noise its recent transmissions peaked, in dB. Null until one has been heard.</summary>
     public double? SnrDb { get; init; }
 }
+
+/// <summary>What a trunked system is doing.</summary>
+/// <param name="IsReceiving">Whether control messages are arriving.</param>
+/// <param name="Wacn">The network ID, in hex, once the system has announced it.</param>
+/// <param name="SystemId">The system ID, in hex.</param>
+/// <param name="Nac">The site's NAC, in hex.</param>
+/// <param name="Calls">The calls being followed now.</param>
+/// <param name="Followed">Calls followed since the SDR last started.</param>
+/// <param name="Missed">Calls not followed, because they were outside what the SDR can hear at once or too many were on.</param>
+/// <param name="OutsideFrequencies">The frequencies in MHz of calls outside what the SDR can hear at once.</param>
+public record TrunkState(
+    bool IsReceiving, string? Wacn, string? SystemId, string? Nac,
+    TrunkCallState[] Calls, int Followed, int Missed, double[] OutsideFrequencies);
+
+/// <summary>One call on a trunked system. It is active while there is voice.</summary>
+public record TrunkCallState(
+    double Frequency, int? Slot, int TalkgroupId, int? SourceId, bool IsActive, bool IsRecording, double SignalStrength);
 
 /// <summary>Recent link-control and LDU2 encryption sync checks, each limited to 100 results.</summary>
 public record ChannelQuality(int Checks, int Errors, int Ldu2Checks = 0, int Ldu2Errors = 0);

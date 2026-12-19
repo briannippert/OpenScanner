@@ -43,9 +43,46 @@ export interface Channel {
      * mode's default (NFM narrow, FM wide). Sets the receive filter; ignored for digital.
      */
     p25Demodulation?: 'auto' | 'lsm' | null;
+    /** 2 for P25 Phase 2 (TDMA); absent means Phase 1. */
+    p25Phase?: number | null;
+    /** The Phase 2 slot to hear, or both when absent. */
+    p25Slot?: number | null;
+    /** A Phase 2 system's IDs, in hex. With the NAC (`tone`) they unscramble its voice. */
+    p25Wacn?: string | null;
+    p25SystemId?: string | null;
+    /** The control channel of a trunked system, whose calls are followed to other frequencies. */
+    p25Trunking?: boolean;
+    /** The only talkgroups to follow, comma separated; all when absent. */
+    p25Talkgroups?: string | null;
     bandwidth?: 'narrow' | 'wide' | 'p25-narrow' | null;
     /** Decryption keys for P25 and DMR. */
     encryptionKeys?: ChannelKey[] | null;
+}
+
+/** One call on a trunked system. It is active while there is voice. */
+export interface TrunkCall {
+    frequency: number;
+    /** The Phase 2 slot. */
+    slot?: number | null;
+    talkgroupId: number;
+    sourceId?: number | null;
+    isActive: boolean;
+    isRecording: boolean;
+    signalStrength: number;
+}
+
+export interface TrunkState {
+    /** Whether control messages are arriving. */
+    isReceiving: boolean;
+    wacn?: string | null;
+    systemId?: string | null;
+    nac?: string | null;
+    calls: TrunkCall[];
+    /** Calls followed, and calls that could not be, since the SDR last started. */
+    followed: number;
+    missed: number;
+    /** Frequencies of calls outside what the SDR can hear at once, in MHz. */
+    outsideFrequencies: number[];
 }
 
 export interface ParallelChannelState {
@@ -71,6 +108,8 @@ export interface ParallelChannelState {
     deviceId?: string;
     /** Describes the encrypted call on the air, if the channel has no key for it. */
     encryptedCall?: string | null;
+    /** Only on a trunked system's control channel. The channel is active while any of its calls is. */
+    trunk?: TrunkState | null;
 }
 
 export interface ScannerState {

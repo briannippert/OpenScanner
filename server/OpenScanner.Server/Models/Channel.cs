@@ -150,6 +150,44 @@ public class Channel
 
     private bool _demodulationSpecified;
 
+    /// <summary>P25 phase: 2 for Phase 2 (TDMA). Null means Phase 1. SDR channels only.</summary>
+    public int? P25Phase { get; set; }
+
+    /// <summary>P25 Phase 2 time slot to listen to (1 or 2). Null plays both.</summary>
+    public int? P25Slot { get; set; }
+
+    /// <summary>
+    /// The WACN (network ID) of a Phase 2 system, up to five hex digits. Phase 2 voice is scrambled
+    /// with the WACN, system ID and NAC. A frequency that carries only voice doesn't announce the
+    /// first two, so the decoder has to be told. The NAC is taken from <see cref="Tone"/>.
+    /// </summary>
+    public string? P25Wacn { get; set; }
+
+    /// <summary>The system ID of a Phase 2 system, up to three hex digits; see <see cref="P25Wacn"/>.</summary>
+    public string? P25SystemId { get; set; }
+
+    /// <summary>
+    /// Whether this is the control channel of a trunked P25 system. It carries no voice itself: the
+    /// calls it announces are followed to their own frequencies, and saved under this channel.
+    /// <see cref="P25Phase"/> is then the phase of the control channel. SDR channels only.
+    /// </summary>
+    public bool P25Trunking { get; set; }
+
+    /// <summary>The only talkgroups to follow on a trunked system, separated by commas. Null follows all.</summary>
+    public string? P25Talkgroups { get; set; }
+
+    /// <summary>For a call followed to its own frequency, the channel of the system it belongs to.</summary>
+    internal Channel? TrunkSystem { get; set; }
+
+    /// <summary>The configured channel that this channel's calls and events are saved under.</summary>
+    internal Channel Configured => TrunkSystem ?? this;
+
+    /// <summary>Whether an SDR should stay on the channel rather than hop away from it.</summary>
+    [JsonIgnore]
+    internal bool WantsContinuous => HighPriority || P25Trunking;
+
+    internal bool IsP25Phase2 => P25Phase == 2 && string.Equals(Mode, "P25", StringComparison.OrdinalIgnoreCase);
+
     // Only apply at creation. Explicit null is the existing API value for fixed C4FM.
     internal void ApplyNewChannelDefaults()
     {

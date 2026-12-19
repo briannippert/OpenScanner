@@ -8,6 +8,7 @@ using OpenScanner.Server.Decoders;
 using OpenScanner.Server.Models;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Services;
+using OpenScanner.Server.Trunking;
 
 namespace OpenScanner.Server.Devices;
 
@@ -86,6 +87,10 @@ public partial class RtlDevice : ISdrWorker
 
     // Parallel FastScan mode
     private List<ChannelPipeline>? _parallelPipelines;
+    // The trunked systems among them, and how often each has used each frequency. The latter outlives
+    // a scan: it decides where the next one is centred.
+    private List<TrunkFollower>? _trunks;
+    private readonly ConcurrentDictionary<double, ConcurrentDictionary<double, int>> _trunkCallsHeard = new();
     private readonly ConcurrentDictionary<double, ActivityTimer> _parallelActivityTimeouts = new();
     // Per-channel throttle for the audio-driven activity-timeout reset (mirrors
     // the single-channel _lastActivityReset throttle) to avoid task churn.
@@ -184,10 +189,21 @@ public partial class RtlDevice : ISdrWorker
     /// <summary>
     /// The channels this SDR scans: its assignment, or every non-avoided channel when it has none.
     /// </summary>
-    private List<Channel> ScanChannels =>
-        _assignment != null
-            ? _assignment.Channels.ToList()
-            : _channelService.Channels.Where(c => !c.EffectiveAvoid).ToList();
+    private List<Channel> ScanChannels
+    {
+        get
+        {
+            var channels = _assignment != null
+                ? _assignment.Channels.ToList()
+                : _channelService.Channels.Where(c => !c.EffectiveAvoid).ToList();
+            // Too spread out for one capture, so this SDR hops. A control channel is always on the
+            // air: the scan would stop on it and never leave, without following anything.
+            if (channels.Count > 1 && channels.Any(c => c.P25Trunking)
+                && !ScanBanks.Fits(channels.Min(c => c.Frequency), channels.Max(c => c.Frequency)))
+                return channels.Where(c => !c.P25Trunking).ToList() is { Count: > 0 } others ? others : channels[..1];
+            return channels;
+        }
+    }
 
     /// <inheritdoc />
     public void Assign(DeviceAssignment assignment, int? deviceIndex)
@@ -222,7 +238,8 @@ public partial class RtlDevice : ISdrWorker
     /// </summary>
     private void HandleStreamTone(FireToneSet tone, double freq)
     {
-        var parallel = _parallelPipelines?.FirstOrDefault(p => p.Channel.Frequency == freq)?.Channel;
+        var parallel = _parallelPipelines?.FirstOrDefault(p => p.Channel.Frequency == freq)?.Channel
+            ?? _trunks?.SelectMany(t => t.Calls).FirstOrDefault(c => c.Channel.Frequency == freq)?.Channel;
         if (parallel != null)
         {
             // Same as a tone heard on a parallel channel's decoder: record it with the tone
@@ -409,6 +426,13 @@ public partial class RtlDevice : ISdrWorker
 
         _recordingLockoutUntil = DateTime.UtcNow.AddSeconds(3);
         UpdateState(s => s with { ManualHoldFrequency = freq });
+        if (channel.P25Trunking)
+        {
+            // Holding a system means hearing only its calls, wherever they go.
+            UpdateState(s => s with { Status = "SCANNING", CurrentFrequency = null, CurrentChannel = null, SignalStrength = 0, ParallelChannels = null });
+            StartParallelScan(ScanBanks.Build([channel], _logger)[0], [channel], NewScan());
+            return;
+        }
         LockOn(channel);
     }
 
@@ -660,6 +684,7 @@ public partial class RtlDevice : ISdrWorker
     {
         e.Id = Guid.NewGuid().ToString();
         e.Timestamp = DateTime.UtcNow.ToString("o");
+        channel = channel?.Configured;
         e.Frequency = channel?.Frequency ?? _state.CurrentChannel?.Frequency ?? _state.CurrentFrequency ?? 0;
         e.AlphaTag = channel?.AlphaTag ?? _state.CurrentChannel?.AlphaTag;
         // Link the event to the recording it coincides with (if any) so the UI can
@@ -702,8 +727,9 @@ public partial class RtlDevice : ISdrWorker
     /// Disposes pipelines a newer scan has replaced. The mixer and tone state of channels the
     /// new scan also carries belong to it now, so only channels it dropped are closed.
     /// </summary>
-    private void DisposeSupersededPipelines(List<ChannelPipeline> pipelines)
+    private void DisposeSupersededPipelines(List<ChannelPipeline> pipelines, List<TrunkFollower> trunks)
     {
+        foreach (var trunk in trunks) trunk.Dispose();
         var current = _parallelPipelines?.Select(p => p.Channel.Frequency).ToHashSet() ?? new HashSet<double>();
         foreach (var pipeline in pipelines)
         {
@@ -718,6 +744,8 @@ public partial class RtlDevice : ISdrWorker
 
     private void StopParallelPipelines()
     {
+        if (Interlocked.Exchange(ref _trunks, null) is { } trunks)
+            foreach (var trunk in trunks) trunk.Dispose();
         if (_parallelPipelines != null)
         {
             foreach (var pipeline in _parallelPipelines)
@@ -779,7 +807,7 @@ public partial class RtlDevice : ISdrWorker
         // Use parallel mode for single-bank FastScan with multiple channels
         if (banks.Count == 1 && banks[0].Mode == ScanMode.FastScan && banks[0].Frequencies.Count > 0)
         {
-            Task.Run(() => RunParallelScan(banks[0], activeChannels, token), token);
+            StartParallelScan(banks[0], activeChannels, token);
         }
         else
         {
