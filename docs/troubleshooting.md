@@ -50,10 +50,11 @@ Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in 
 - Check the volume control in the header, and your device's own volume.
 - Use `https://` rather than `http://`. The secure page uses a smoother audio path.
 - Make sure a transmission is actually being received: the scanner display should show an active channel.
+- If only one channel is silent, edit it and choose [**Check the sound**](guide/channels.md#a-channel-that-sounds-bad-or-is-silent). It finds mutes, avoided channels and SDRs that are not receiving, and plays the channel's last recording.
 
 ## Receiving a signal but digital audio is garbled or silent
 
-- Edit the channel and choose [**This channel sounds bad**](guide/channels.md#a-channel-that-sounds-bad). It checks for the common causes and suggests a fix.
+- Edit the channel and choose [**Check the sound**](guide/channels.md#a-channel-that-sounds-bad-or-is-silent). It checks for the common causes and suggests a fix.
 - Check that **Mode** matches the channel (P25, DMR or NFM).
 - If one P25 channel breaks up while others on the same SDR sound clear,
   compare [P25 decoding settings](guide/channels.md#p25-decoding).

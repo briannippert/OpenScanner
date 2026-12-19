@@ -4,6 +4,7 @@ import {
   CommandPalette, TenCodeManager,
 } from '../../lazyDialogs';
 import { LiveStateContext } from '../common/LiveStateContext';
+import { PlayerContext } from '../channels/PlayerContext';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 
 /**
@@ -16,6 +17,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
     <Suspense fallback={null}>
       {dialogs.wasOpened('channels') && (
         <LiveStateContext value={dialogs.isOpen('channels') ? scannerState : undefined}>
+        <PlayerContext value={app.player}>
           <ChannelManager
             open={dialogs.isOpen('channels')}
             onClose={dialog.channels.close}
@@ -25,6 +27,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
             fromRadio={app.receiver.isSdr ? undefined : app.receiver.name}
             hasSdr={app.receiver.hasSdr}
           />
+        </PlayerContext>
         </LiveStateContext>
       )}
       {dialogs.wasOpened('fireTones') && (

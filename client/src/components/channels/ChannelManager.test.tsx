@@ -314,7 +314,7 @@ describe('a channel that sounds bad', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
     expect(screen.getByTestId('reception')).toHaveTextContent('On SDR A · signal now -50 dB · recent calls 25 dB above noise');
 
-    fireEvent.click(screen.getByRole('button', { name: 'This channel sounds bad' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check the sound' }));
     expect(screen.getByText('SDR A is overloaded')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Set SDR A gain to 30 dB' }));
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/radios\/sn%3AA$/), expect.objectContaining({ method: 'PUT', body: JSON.stringify({ gainAnalog: 30 }) }));
@@ -322,5 +322,27 @@ describe('a channel that sounds bad', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Only open for this tone' }));
     expect(screen.getByRole('switch', { name: 'Only open for this tone' })).toBeChecked();
     expect(screen.queryByText(/tone is not required/)).not.toBeInTheDocument();
+  });
+
+  it('plays the last call, compares a gain change and undoes it', async () => {
+    const gains = radios('auto');
+    const call = { id: 'x', timestamp: '2026-01-02T03:04:05Z', frequency: 155, alphaTag: 'Fire', description: '', audio_path: 'x.wav' };
+    fetchMock.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/transmissions')) return respond({ items: [call], nextCursor: null });
+      if (init?.method === 'PUT') gains.devices = gains.devices.map(d => url.endsWith('AA') ? { ...d, ...JSON.parse(String(init.body)) } : d);
+      return respond(url === '/api/scan-groups' ? [] : { ...gains });
+    });
+    render(<LiveStateContext value={state}><ChannelManager open onClose={() => {}} channels={channels}
+      onSave={() => {}} onDelete={() => {}} /></LiveStateContext>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check the sound' }));
+    expect(await screen.findByLabelText('Last call')).toHaveAttribute('src', '/audio/x.wav');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set SDR A gain to 30 dB' }));
+    expect(await screen.findByText('SDR A gain changed from automatic to 30 dB')).toBeInTheDocument();
+    expect(screen.getByText(/Before: recent calls 25 dB above noise/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Put the gain back to automatic' }));
+    await waitFor(() => expect(screen.queryByText(/gain changed/)).not.toBeInTheDocument());
+    expect(gains.devices[0].gainAnalog).toBe(0);
   });
 });

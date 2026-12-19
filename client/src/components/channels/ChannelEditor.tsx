@@ -30,7 +30,7 @@ interface Props {
     /** The SDRs and what they carry, for the live readings. */
     radios: RadiosResponse | null;
     radioError?: string | null;
-    onUpdateRadio: (id: string, patch: RadioPatch) => void;
+    onUpdateRadio: (id: string, patch: RadioPatch) => void | Promise<boolean>;
     /** Resolves false when the save failed; the editor then stays open with what was typed. */
     onSave: (channel: Channel) => void | boolean | Promise<void | boolean>;
     onClose: () => void;
@@ -92,7 +92,7 @@ export default function ChannelEditor({
     };
 
     const applyFix = (patch: Partial<Channel>) => {
-        if (patch.ctcssHz != null) setTone({ ...tone, required: true, changed: true });
+        if (patch.ctcssHz !== undefined) setTone({ ...tone, required: patch.ctcssHz != null, changed: true });
         else setEditing({ ...editing, ...patch });
     };
 

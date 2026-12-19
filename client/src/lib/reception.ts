@@ -1,23 +1,39 @@
 import type { RadioPatch } from '../hooks/useRadios';
 import type { Channel, ParallelChannelState, RadiosResponse, ScannerState } from '../types';
-import { gainsInUse, isOverloaded, lowerGain } from './radios';
+import { sameFrequency } from './frequency';
+import { gainsInUse, higherGain, isOverloaded, lowerGain, type GainKey } from './radios';
 import { isFm, parseCtcss } from './tones';
 
 type Fix =
     /** A change to the channel being edited. Nothing is saved until the user saves it. */
     | { label: string; channel: Partial<Channel> }
     /** A change to the SDR, which applies at once and to every channel on it. */
-    | { label: string; radio: { id: string; label: string; patch: RadioPatch } };
+    | { label: string; radio: { id: string; label: string; patch: RadioPatch; gain: { key: GainKey; from: number; to: number } } }
+    /** Turns off a live mute: a channel's own, a scan group's (its id) or a tag's. */
+    | { label: string; unmute: Channel | number | string }
+    /** Something in the player or the scanner, which applies at once. */
+    | { label: string; action: 'volume' | 'resume' };
 
 export interface Finding {
-    id: 'overload' | 'tone' | 'weak' | 'frequency' | 'decoding';
+    id: 'held' | 'avoided' | 'group-avoided' | 'unscanned' | 'sdr' | 'encrypted' | 'muted' | 'volume'
+        | 'overload' | 'tone' | 'tone-required' | 'weak' | 'frequency' | 'decoding';
     title: string;
     detail: string;
+    /** Worth knowing, but not necessarily a problem. */
+    hint?: boolean;
     fix?: Fix;
+}
+
+/** The live mutes, as the server has them. */
+export interface LiveMutes {
+    channels: Channel[];
+    scanMutes: { id: number; name: string; muted: number }[];
+    mutedGroups: string[];
 }
 
 /** Below this, in dB above the noise, digital decoding drops words and FM hisses. */
 const WEAK_SNR_DB = 12;
+const FAIR_SNR_DB = 18;
 /** Fewer P25 checks than this say nothing about the failure rate. */
 const MIN_CHECKS = 10;
 const BAD_CHECK_RATE = 0.1;
@@ -31,12 +47,92 @@ export const p25FailureRate = (quality: ParallelChannelState['quality']): number
     return rates.length ? Math.max(...rates) : null;
 };
 
+/** How well a channel comes in, in one word, or null before any call has been measured. */
+export const rateReception = (live?: ParallelChannelState): 'Good' | 'Fair' | 'Poor' | null => {
+    const failed = p25FailureRate(live?.quality);
+    const snr = live?.snrDb;
+    if (snr == null && failed == null) return null;
+    if ((snr ?? Infinity) < WEAK_SNR_DB || (failed ?? 0) >= BAD_CHECK_RATE) return 'Poor';
+    return (snr ?? Infinity) < FAIR_SNR_DB || (failed ?? 0) >= BAD_CHECK_RATE / 2 ? 'Fair' : 'Good';
+};
+
 /** The live readings for a saved channel: its own while fast-scanned, and its SDR's. */
 export const liveReception = (channel: Channel, state?: ScannerState, radios?: RadiosResponse | null) => {
     const live = channel.id == null ? undefined : state?.parallelChannels?.find(p => p.channel.id === channel.id);
     const planned = radios?.plan.devices.find(d => channel.id != null && d.channelIds.includes(channel.id));
     const id = live?.deviceId ?? planned?.deviceId;
     return { live, planned, sdr: state?.devices?.find(d => d.id === id), radio: radios?.devices.find(d => d.id === id) };
+};
+
+/** Why a channel would not be heard here at all, however well it is received. */
+export const diagnoseSilence = (
+    channel: Channel, saved: Channel, mutes: LiveMutes, volume?: number,
+    state?: ScannerState, radios?: RadiosResponse | null,
+): Finding[] => {
+    const { live, sdr } = liveReception(saved, state, radios);
+    const findings: Finding[] = [];
+
+    const held = state?.manualHoldFrequency;
+    if (held != null && !sameFrequency(held, saved.frequency)) findings.push({
+        id: 'held',
+        title: `The scanner is held on ${held.toFixed(4)} MHz`,
+        detail: 'Other channels may not be heard until it scans again.',
+        fix: { label: 'Resume scanning', action: 'resume' },
+    });
+
+    if (channel.avoid) findings.push({
+        id: 'avoided',
+        title: 'This channel is avoided',
+        detail: 'It is skipped, so nothing on it is heard or recorded.',
+        fix: { label: 'Stop avoiding it', channel: { avoid: false } },
+    });
+    else if (saved.groupAvoid) findings.push({
+        id: 'group-avoided',
+        title: 'Its scan group is avoided',
+        detail: 'Turn off Avoid group in Manage Channels → Groups, or move the channel to another group.',
+    });
+    else if (!saved.avoid && saved.id != null && radios?.plan.unscannedChannelIds?.includes(saved.id)) findings.push({
+        id: 'unscanned',
+        title: 'No SDR is scanning this channel',
+        detail: 'The SDRs are busy with other frequencies. Turn on High priority under Advanced, or avoid channels you do not need.',
+    });
+    else if (sdr?.isHardwareConnected === false) findings.push({
+        id: 'sdr',
+        title: `${sdr.label} is not receiving`,
+        detail: 'Check that it is plugged in. If it is, unplug it for a few seconds, and prefer a powered USB port.',
+    });
+
+    if (live?.encryptedCall) findings.push({
+        id: 'encrypted',
+        title: 'The call on the air is encrypted',
+        detail: 'It stays silent unless the channel has its key. Other calls may still be clear.',
+        hint: true,
+    });
+
+    const current = mutes.channels.find(c => c.id != null && c.id === saved.id);
+    if (current?.effectiveMuted) {
+        const group = mutes.scanMutes.find(g => g.id === current.groupId && g.muted);
+        const tag = current.tag?.trim().toUpperCase();
+        // One at a time: the next one shows once this is off.
+        const [by, unmute, label]: [string, Channel | number | string, string] = current.muted
+            ? ['This channel is muted', current, 'Unmute the channel']
+            : group
+                ? [`The ${group.name} group is muted`, group.id, `Unmute ${group.name}`]
+                : [`Channels tagged ${current.tag} are muted`, tag, `Unmute ${current.tag}`];
+        findings.push({
+            id: 'muted', title: by,
+            detail: 'Calls are still recorded, but nobody hears them live.',
+            fix: { label, unmute },
+        });
+    }
+
+    if (volume === 0) findings.push({
+        id: 'volume',
+        title: 'The volume is off in this browser',
+        detail: 'Nothing plays here, on any channel.',
+        fix: { label: 'Turn the volume on', action: 'volume' },
+    });
+    return findings;
 };
 
 /**
@@ -48,18 +144,22 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
     const findings: Finding[] = [];
     const sdrName = radio?.label ?? sdr?.label ?? 'the SDR';
 
+    const key = planned?.role === 'Hop'
+        ? (['P25', 'DMR'].includes(saved.mode) ? 'gainDigital' : 'gainAnalog')
+        : gainsInUse(planned)[0];
+    const setGain = (to: number): Fix | undefined => radio && key && {
+        label: `Set ${sdrName} gain to ${to} dB`,
+        radio: { id: radio.id, label: sdrName, patch: { [key]: to }, gain: { key, from: radio[key], to } },
+    };
+
     if (isOverloaded(sdr?.clippedPercent)) {
-        const key = planned?.role === 'Hop'
-            ? (['P25', 'DMR'].includes(saved.mode) ? 'gainDigital' : 'gainAnalog')
-            : gainsInUse(planned)[0];
         const lower = radio && key ? lowerGain(radio[key]) : null;
         findings.push({
             id: 'overload',
             title: `${sdrName} is overloaded`,
             detail: `Strong signals cut off up to ${sdr!.clippedPercent}% of its samples in the last few minutes. That can garble every channel on it.`
                 + (radio && key && lower == null ? ' The gain is already low. Move the antenna away from the transmitter, or add an attenuator.' : ''),
-            ...(radio && key && lower != null
-                ? { fix: { label: `Set ${sdrName} gain to ${lower} dB`, radio: { id: radio.id, label: sdrName, patch: { [key]: lower } } } } : {}),
+            fix: lower != null ? setGain(lower) : undefined,
         });
     }
 
@@ -71,11 +171,25 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
         fix: { label: 'Only open for this tone', channel: { ctcssHz: tone } },
     });
 
-    if (live?.snrDb != null && live.snrDb < WEAK_SNR_DB) findings.push({
-        id: 'weak',
-        title: 'The signal is weak',
-        detail: `Recent calls were only ${live.snrDb.toFixed(0)} dB above the noise. A better antenna, or a higher and clearer spot for it, helps most.`,
+    if (live && live.snrDb == null && isFm(saved.mode) && saved.ctcssHz != null && channel.ctcssHz != null) findings.push({
+        id: 'tone-required',
+        title: `It only opens for the ${saved.ctcssHz} Hz tone`,
+        detail: 'No call has opened it since the SDR last started. If you know it has been busy, the tone may be wrong.',
+        hint: true,
+        fix: { label: 'Open for any call', channel: { ctcssHz: null } },
     });
+
+    if (live?.snrDb != null && live.snrDb < WEAK_SNR_DB) {
+        // Only with room to spare: no samples cut off in the last few minutes.
+        const higher = radio && key && sdr?.clippedPercent === 0 ? higherGain(radio[key]) : null;
+        findings.push({
+            id: 'weak',
+            title: 'The signal is weak',
+            detail: `Recent calls were only ${live.snrDb.toFixed(0)} dB above the noise. A better antenna, or a higher and clearer spot for it, helps most.`
+                + (higher != null ? ` ${sdrName} also has room for more gain. If it then shows as overloaded, put the gain back.` : ''),
+            fix: higher != null ? setGain(higher) : undefined,
+        });
+    }
 
     const offset = live?.calibration;
     const digital = saved.mode === 'P25' || saved.mode === 'DMR';
@@ -93,7 +207,7 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
         if (filter(channel) !== filter(saved) || decoding(channel) !== decoding(saved)) findings.push({
             id: 'decoding', title, detail: 'Measured before the changes above. Save, listen to a few calls, then check again.',
         });
-        else if (findings.some(f => f.id !== 'tone')) findings.push({
+        else if (findings.some(f => f.id !== 'tone' && !f.hint)) findings.push({
             id: 'decoding', title, detail: 'Fix the problem above first. It is probably the cause.',
         });
         else if (filter(saved) !== 'p25-narrow') findings.push({

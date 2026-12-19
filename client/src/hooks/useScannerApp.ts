@@ -211,6 +211,14 @@ export function useScannerApp() {
   const loadAliasCandidates = useCallback(() => refreshAliasCandidates(7), [refreshAliasCandidates]);
   const dismissError = useCallback(() => setErrorMsg(null), [setErrorMsg]);
 
+  const player = {
+    volume,
+    act: (action: 'volume' | 'resume') => {
+      if (action === 'volume') setVolume(0.5);
+      else resumeScan();
+    },
+  };
+
   const showAudioPrompt = !audio.isAudioInitialized &&
     (scannerState.status === 'RECEIVING' || scannerState.status === 'MONITORING');
 
@@ -245,7 +253,7 @@ export function useScannerApp() {
     monitoring, toggleMonitor: receiver.hasSdr ? toggleMonitor : undefined,
     receiver, changingZone, setZone,
     handleEventClick, clearCallLog, loadAliasCandidates, dismissError,
-    showAudioPrompt, toneOutIds, eventTranscriptions,
+    showAudioPrompt, player, toneOutIds, eventTranscriptions,
   };
 }
 
