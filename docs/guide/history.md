@@ -30,9 +30,9 @@ Each entry also has its own **Download** and **Delete** buttons. Delete asks for
 
 A 10-code in a transcript or AI summary, such as `10-50`, has a dotted underline. Point at it, or tap it on a touch screen, to see what it means. The same works in the [daily report](daily-report.md).
 
-The meaning comes from the state set on the [channel](channels.md). For channels without a state, choose one under [Settings → Display](settings.md#display) → **Default 10-code state**. Otherwise the common meanings are used.
+The meaning comes from the state set on the [channel](channels.md). For channels without a state, choose one under [Settings → Call Information](settings.md#call-information) → **Default 10-code state**. Otherwise the common meanings are used.
 
-The lists are a best guess, and agencies in the same state can use different codes. To correct them, open **Settings → Display → 10-code meanings**, pick a state, and edit, add or hide a code. The button next to a changed code restores the default. Changes are saved on the scanner, so every browser sees them, and updates don't overwrite them.
+The lists are a best guess, and agencies in the same state can use different codes. To correct them, open **Settings → Call Information → 10-code meanings**, pick a state, and edit, add or hide a code. The button next to a changed code restores the default. Changes are saved on the scanner, so every browser sees them, and updates don't overwrite them.
 
 ## Favorites
 
@@ -42,11 +42,11 @@ Click the star on a recording to keep it in **Favorites**. Starred recordings ar
 
 To stop the disk filling up, OpenScanner deletes the **oldest non-favorite** recordings when free space on the recordings disk drops below 2 GB, until space recovers.
 
-To clear everything at once, use **Delete All Recordings** in [Settings → Storage](settings.md#storage).
+To clear everything at once, use **Delete All Recordings** in [Settings → Recordings & Storage](settings.md#recordings-storage).
 
 ## PowerDMS daily log
 
-If you set a PowerDMS department in [Settings → Integrations](settings.md#integrations), each day in the **Browse** view gets a button that opens that day's PowerDMS daily log, when one exists.
+If you set a PowerDMS department in [Settings → Call Information](settings.md#call-information), each day in the **Browse** view gets a button that opens that day's PowerDMS daily log, when one exists.
 
 ## Statistics
 

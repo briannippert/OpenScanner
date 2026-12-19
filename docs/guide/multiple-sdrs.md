@@ -61,7 +61,9 @@ Pins are kept when you switch to Auto, ready for switching back.
 
 ## Gain
 
-Each dongle has three gains, in dB (`0` uses the tuner's automatic gain control):
+Each dongle's card shows the gain it uses now. Choose **Automatic** for the tuner's own gain control, or **Manual** for a fixed value in dB.
+
+Which gain that is depends on the channels the dongle carries, since analog and digital suit different values. OpenScanner keeps three for each dongle and switches between them when the channels change. The ones not in use are under **Advanced**:
 
 | Gain | Used when the dongle carries |
 |---|---|
@@ -71,13 +73,14 @@ Each dongle has three gains, in dB (`0` uses the tuner's automatic gain control)
 
 Digital decoding usually wants less gain than analog listening. P25 and DMR are decoded symbol by symbol, and front-end overload or intermodulation from a strong nearby signal breaks decoding well before it would be audible on an analog channel. Analog benefits from extra gain on weak signals.
 
-A good starting point is to leave all three on AGC, then:
+A good starting point is to leave the gain on **Automatic**, then:
 
-- if digital audio is choppy or drops out while the signal is strong, lower **Digital**;
-- if weak analog channels are missed, raise **Analog**;
-- set **Mixed** between the two.
+- if the card shows [**Overloaded: lower the gain**](settings.md#radios), or digital audio is choppy while the signal is strong, switch to **Manual** and lower it;
+- if weak analog channels are missed, switch to **Manual** and raise it.
 
-A hopping dongle listens to one channel at a time, so it uses each channel's own gain (analog or digital) as it goes.
+Automatic gain can stay too high when a strong transmitter is nearby. A lower manual gain fixes that.
+
+A hopping dongle listens to one channel at a time, so it uses each channel's own gain (analog or digital) as it goes. Its card shows both when it carries both.
 
 ## Frequency correction
 

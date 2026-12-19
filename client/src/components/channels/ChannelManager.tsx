@@ -110,7 +110,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
     const [confirmOpen, setConfirmOpen] = useState(false);
 
     // SDR placement is only worth showing once there is more than one dongle to choose from.
-    const { radios, assign, refresh: refreshRadios, error: sdrError } = useRadios(open);
+    const { radios, assign, updateRadio, refresh: refreshRadios, error: sdrError } = useRadios(open);
     // An edit, delete or Avoid toggle re-plans on the server; re-read once the list updates.
     useEffect(() => {
         if (!open) return;
@@ -188,7 +188,8 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
 
     if (editing) {
         return <ChannelEditor channel={editing} groups={scanGroups.groups} bothReceivers={bothReceivers}
-            fromRadio={fromRadio} onSave={onSave} onClose={() => setEditing(null)} />;
+            fromRadio={fromRadio} radios={radios} radioError={sdrError} onUpdateRadio={updateRadio}
+            onSave={onSave} onClose={() => setEditing(null)} />;
     }
 
     return (

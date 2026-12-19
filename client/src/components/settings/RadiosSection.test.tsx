@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactElement } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -82,24 +82,64 @@ describe('RadiosSection', () => {
     expect(props.onSetMode).toHaveBeenCalledWith('manual');
   });
 
+  const card = (id: string) => within(screen.getByTestId(`radio-${id}`));
+
+  it('shows only the gain in use, with the others under Advanced', () => {
+    renderSection();
+    expect(card('sn:A').getByRole('spinbutton', { name: 'Gain in dB' })).toHaveValue(30);
+    expect(card('sn:A').queryByRole('spinbutton', { name: 'Analog gain in dB' })).not.toBeInTheDocument();
+    fireEvent.click(card('sn:A').getByRole('button', { name: 'Advanced' }));
+    expect(card('sn:A').getByRole('spinbutton', { name: 'Analog gain in dB' })).toHaveValue(40);
+    expect(card('sn:A').getByRole('spinbutton', { name: 'Mixed gain in dB' })).toHaveValue(35);
+  });
+
+  it('shows both gains of an SDR that hops between analog and digital channels', () => {
+    const radios = response();
+    radios.plan.devices[1].gainClass = 'Mixed';
+    renderSection({ radios });
+    expect(card('sn:B').getByRole('spinbutton', { name: 'Analog gain in dB' })).toHaveValue(40);
+    expect(card('sn:B').getByRole('spinbutton', { name: 'Digital gain in dB' })).toHaveValue(30);
+  });
+
+  it('switches between automatic and manual gain', () => {
+    const radios = response();
+    radios.devices[1].gainAnalog = 0;
+    const props = renderSection({ radios });
+    fireEvent.click(card('sn:A').getByRole('button', { name: 'Gain: Automatic' }));
+    expect(props.onUpdate).toHaveBeenLastCalledWith('sn:A', { gainDigital: 0 });
+    expect(card('sn:B').queryByRole('spinbutton', { name: 'Gain in dB' })).not.toBeInTheDocument();
+    fireEvent.click(card('sn:B').getByRole('button', { name: 'Gain: Manual' }));
+    expect(props.onUpdate).toHaveBeenLastCalledWith('sn:B', { gainAnalog: 30 });
+  });
+
+  it('warns about an overloaded SDR and lowers the gain in use', () => {
+    const state = (clippedPercent: number) => ({ status: 'SCANNING', signalStrength: 0, devices: [
+      { id: 'sn:A', clippedPercent }, { id: 'sn:B', clippedPercent: 0.2 }] }) as unknown as ScannerState;
+    const props = renderSection({ scannerState: state(17.5) });
+    expect(card('sn:A').getByText(/Overloaded: lower the gain/)).toBeInTheDocument();
+    expect(card('sn:B').queryByText(/Overloaded/)).not.toBeInTheDocument();
+    fireEvent.click(card('sn:A').getByRole('button', { name: 'Set to 24 dB' }));
+    expect(props.onUpdate).toHaveBeenCalledWith('sn:A', { gainDigital: 24 });
+  });
+
   /** Each save restarts the SDR, so a gain is only saved when the edit is finished. */
   it('saves a gain on blur, not on every keystroke', () => {
     const props = renderSection();
-    const digital = screen.getAllByLabelText('Digital dB')[0];
-    fireEvent.change(digital, { target: { value: '28' } });
+    const gain = card('sn:A').getByLabelText('Gain in dB');
+    fireEvent.change(gain, { target: { value: '28' } });
     expect(props.onUpdate).not.toHaveBeenCalled();
 
-    fireEvent.blur(digital);
+    fireEvent.blur(gain);
     expect(props.onUpdate).toHaveBeenCalledWith('sn:A', { gainDigital: 28 });
   });
 
   it('rejects an out-of-range gain', () => {
     const props = renderSection();
-    const analog = screen.getAllByLabelText('Analog dB')[0];
-    fireEvent.change(analog, { target: { value: '99' } });
-    fireEvent.blur(analog);
+    const gain = card('sn:A').getByLabelText('Gain in dB');
+    fireEvent.change(gain, { target: { value: '99' } });
+    fireEvent.blur(gain);
     expect(props.onUpdate).not.toHaveBeenCalled();
-    expect(analog).toHaveValue(40);
+    expect(gain).toHaveValue(30);
   });
 
   it('offers the ppm measured on that dongle only', () => {

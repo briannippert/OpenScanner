@@ -16,7 +16,7 @@ import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
 import SettingsInputAntennaIcon from '@mui/icons-material/SettingsInputAntenna';
 import NotificationsIcon from '@mui/icons-material/Notifications';
-import ExtensionIcon from '@mui/icons-material/Extension';
+import CallIcon from '@mui/icons-material/Call';
 import StorageIcon from '@mui/icons-material/Storage';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import BugReportIcon from '@mui/icons-material/BugReport';
@@ -33,6 +33,7 @@ import type { AiCapabilities, ScannerState, UpdateState } from '../../types';
 import type { SettingsSection } from './settingsSections';
 import { isDesktopApp } from '../../lib/desktop';
 import RadiosSection from './RadiosSection';
+import GainControl from './GainControl';
 import { useRadios } from '../../hooks/useRadios';
 import { TEN_CODE_STATE_SETTING } from '../../hooks/useTenCodes';
 import { US_STATES } from '../../lib/tenCodes';
@@ -524,8 +525,8 @@ const SettingsManager: React.FC<Props> = ({
         { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
         ...(hasSdr ? [{ id: 'radios' as const, label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' as const }] : []),
         { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
-        { id: 'integrations', label: 'Integrations', icon: <ExtensionIcon />, group: 'Settings' },
-        { id: 'storage', label: 'Storage', icon: <StorageIcon />, group: 'Settings' },
+        { id: 'calls', label: 'Call Information', icon: <CallIcon />, group: 'Settings' },
+        { id: 'storage', label: 'Recordings & Storage', icon: <StorageIcon />, group: 'Settings' },
         { id: 'display', label: 'Display', icon: <DashboardIcon />, group: 'Settings' },
         { id: 'update', label: 'Software Update', icon: <SystemUpdateIcon />, group: 'System' },
         { id: 'diagnostics', label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' },
@@ -572,29 +573,6 @@ const SettingsManager: React.FC<Props> = ({
                             description="In call conversations, show the participant trail only when every radio has an alias. Saved for this browser only."
                             control={<Switch checked={hideIncompleteRadioIds} onChange={(_, checked) => setHideIncompleteRadioIds(checked)} inputProps={{ 'aria-label': 'Hide incomplete radio ID trails' }} />}
                         />
-                        <Row
-                            label="Default 10-code state"
-                            description="Point at a 10-code in a transcript to see its meaning. A channel uses the codes of its own state; this one applies to channels without a state."
-                            control={
-                                <Select
-                                    size="small"
-                                    displayEmpty
-                                    inputProps={{ 'aria-label': 'Default 10-code state' }}
-                                    value={settings[TEN_CODE_STATE_SETTING] ?? ''}
-                                    onChange={(e) => handleValueChange(TEN_CODE_STATE_SETTING, e.target.value)}
-                                >
-                                    <MenuItem value="">None (common codes)</MenuItem>
-                                    {Object.entries(US_STATES).map(([code, name]) => <MenuItem key={code} value={code}>{name}</MenuItem>)}
-                                </Select>
-                            }
-                        />
-                        {onOpenTenCodes && (
-                            <Row
-                                label="10-code meanings"
-                                description="Correct, add or hide codes for each state."
-                                control={<Button size="small" variant="outlined" aria-label="Edit 10-codes" onClick={openTool(onOpenTenCodes)}>Edit</Button>}
-                            />
-                        )}
                     </Section>
                 );
             case 'audio':
@@ -846,18 +824,11 @@ const SettingsManager: React.FC<Props> = ({
                         <Section>
                             <Row
                                 label="Tuner Gain"
-                                description="RTL-SDR tuner gain in dB. 0 uses the tuner's own AGC, which suits most setups; raise it manually if weak signals are being missed, lower it if a strong local transmitter is desensitising the front end."
+                                description="Start with Automatic. Use Manual to bring up weak signals, or to turn the gain down if a strong transmitter nearby overloads the SDR."
                                 control={
-                                    <TextField
-                                        type="number"
-                                        size="small"
-                                        variant="outlined"
-                                        style={{ width: '90px', minWidth: '90px' }}
-                                        value={settings['SdrGain'] ?? ''}
-                                        placeholder="0"
-                                        inputProps={{ min: 0, max: 50, step: 0.1 }}
-                                        onChange={(e) => handleSdrChange('SdrGain', e.target.value)}
-                                    />
+                                    <GainControl label="Tuner gain" hideLabel max={50}
+                                        value={parseFloat(settings['SdrGain'] ?? '') || 0}
+                                        onCommit={gain => handleSdrChange('SdrGain', String(gain), false)} />
                                 }
                             />
                             <Row
@@ -967,18 +938,42 @@ const SettingsManager: React.FC<Props> = ({
                         />
                     </Section>
                 );
-            case 'integrations':
+            case 'calls':
                 return (
                     <Section>
                         <Row
-                            label="PowerDMS Department"
-                            description="Public PowerDMS department slug for daily-log links. Leave blank to disable."
+                            label="Default 10-code state"
+                            description="Point at a 10-code in a transcript to see its meaning. A channel uses the codes of its own state; this one applies to channels without a state."
+                            control={
+                                <Select
+                                    size="small"
+                                    displayEmpty
+                                    inputProps={{ 'aria-label': 'Default 10-code state' }}
+                                    value={settings[TEN_CODE_STATE_SETTING] ?? ''}
+                                    onChange={(e) => handleValueChange(TEN_CODE_STATE_SETTING, e.target.value)}
+                                >
+                                    <MenuItem value="">None (common codes)</MenuItem>
+                                    {Object.entries(US_STATES).map(([code, name]) => <MenuItem key={code} value={code}>{name}</MenuItem>)}
+                                </Select>
+                            }
+                        />
+                        {onOpenTenCodes && (
+                            <Row
+                                label="10-code meanings"
+                                description="Correct, add or hide codes for each state."
+                                control={<Button size="small" variant="outlined" aria-label="Edit 10-codes" onClick={openTool(onOpenTenCodes)}>Edit</Button>}
+                            />
+                        )}
+                        <Row
+                            label="PowerDMS department"
+                            description="Links each day in the history to your department's public daily log. Enter the name in its PowerDMS address, or leave blank."
                             control={
                                 <TextField
                                     size="small"
                                     variant="outlined"
                                     placeholder="e.g. mytown-pd"
                                     style={{ width: '180px' }}
+                                    inputProps={{ 'aria-label': 'PowerDMS department' }}
                                     value={settings['PowerDmsDepartment'] || ''}
                                     onChange={(e) => handleValueChange('PowerDmsDepartment', e.target.value, true)}
                                 />
@@ -988,50 +983,88 @@ const SettingsManager: React.FC<Props> = ({
                 );
             case 'storage':
                 return (
-                    <Section>
-                        {storage ? (
-                            <Box>
-                                {storage.diskTotalBytes > 0 && (
-                                    <Box sx={{ mb: 1.5 }}>
-                                        <Box display="flex" justifyContent="space-between">
-                                            <Typography variant="caption" color="text.secondary">Disk used</Typography>
-                                            <Typography variant="caption" color="text.secondary">
-                                                {formatBytes(storage.diskTotalBytes - storage.diskFreeBytes)} / {formatBytes(storage.diskTotalBytes)}
-                                                {' '}({formatBytes(storage.diskFreeBytes)} free)
-                                            </Typography>
+                    <>
+                        <Section>
+                            {storage ? (
+                                <Box>
+                                    {storage.diskTotalBytes > 0 && (
+                                        <Box sx={{ mb: 1.5 }}>
+                                            <Box display="flex" justifyContent="space-between">
+                                                <Typography variant="caption" color="text.secondary">Disk used</Typography>
+                                                <Typography variant="caption" color="text.secondary">
+                                                    {formatBytes(storage.diskTotalBytes - storage.diskFreeBytes)} / {formatBytes(storage.diskTotalBytes)}
+                                                    {' '}({formatBytes(storage.diskFreeBytes)} free)
+                                                </Typography>
+                                            </Box>
+                                            <LinearProgress
+                                                variant="determinate"
+                                                value={Math.min(100, ((storage.diskTotalBytes - storage.diskFreeBytes) / storage.diskTotalBytes) * 100)}
+                                                sx={{ mt: 0.5, height: 6, borderRadius: 3 }}
+                                            />
                                         </Box>
-                                        <LinearProgress
-                                            variant="determinate"
-                                            value={Math.min(100, ((storage.diskTotalBytes - storage.diskFreeBytes) / storage.diskTotalBytes) * 100)}
-                                            sx={{ mt: 0.5, height: 6, borderRadius: 3 }}
-                                        />
+                                    )}
+                                    <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                                        <Typography variant="body2" color="text.secondary">Recordings ({storage.recordingsCount})</Typography>
+                                        <Typography variant="body2">{formatBytes(storage.recordingsBytes)}</Typography>
                                     </Box>
-                                )}
-                                <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                                    <Typography variant="body2" color="text.secondary">Recordings ({storage.recordingsCount})</Typography>
-                                    <Typography variant="body2">{formatBytes(storage.recordingsBytes)}</Typography>
+                                    <Box display="flex" justifyContent="space-between">
+                                        <Typography variant="body2" color="text.secondary">Database</Typography>
+                                        <Typography variant="body2">{formatBytes(storage.databaseBytes)}</Typography>
+                                    </Box>
+                                    <Button
+                                        variant="outlined"
+                                        color="error"
+                                        size="small"
+                                        fullWidth
+                                        startIcon={<DeleteForeverIcon />}
+                                        onClick={() => setConfirmDelete(true)}
+                                        disabled={storage.recordingsCount === 0}
+                                        sx={{ mt: 1.5 }}
+                                    >
+                                        Delete All Recordings
+                                    </Button>
                                 </Box>
-                                <Box display="flex" justifyContent="space-between">
-                                    <Typography variant="body2" color="text.secondary">Database</Typography>
-                                    <Typography variant="body2">{formatBytes(storage.databaseBytes)}</Typography>
-                                </Box>
-                                <Button
-                                    variant="outlined"
-                                    color="error"
-                                    size="small"
-                                    fullWidth
-                                    startIcon={<DeleteForeverIcon />}
-                                    onClick={() => setConfirmDelete(true)}
-                                    disabled={storage.recordingsCount === 0}
-                                    sx={{ mt: 1.5 }}
-                                >
-                                    Delete All Recordings
-                                </Button>
-                            </Box>
-                        ) : (
-                            <Typography variant="caption" color="text.secondary">Loading…</Typography>
-                        )}
-                    </Section>
+                            ) : (
+                                <Typography variant="caption" color="text.secondary">Loading…</Typography>
+                            )}
+                        </Section>
+                        <Section>
+                            <Row
+                                label="Download transcripts"
+                                description="Every transcribed transmission (time, channel, IDs and text) as a CSV file."
+                                control={
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<DownloadIcon />}
+                                        component="a"
+                                        href={`${apiBase()}/api/transcription/export`}
+                                        download
+                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Download
+                                    </Button>
+                                }
+                            />
+                            <Row
+                                label="Download recordings"
+                                description="Every recording's raw audio as a ZIP, with a CSV listing each file's time, channel, IDs and transcript. Can be large."
+                                control={
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        startIcon={<DownloadIcon />}
+                                        component="a"
+                                        href={`${apiBase()}/api/transcription/export/audio`}
+                                        download
+                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Download
+                                    </Button>
+                                }
+                            />
+                        </Section>
+                    </>
                 );
             case 'update':
                 return (
@@ -1088,42 +1121,6 @@ const SettingsManager: React.FC<Props> = ({
                                 />
                             </Section>
                         )}
-                        <Section>
-                            <Row
-                                label="Transcriptions"
-                                description="Download every transcribed transmission (time, channel, IDs and text) as a CSV file."
-                                control={
-                                    <Button
-                                        size="small"
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        component="a"
-                                        href={`${apiBase()}/api/transcription/export`}
-                                        download
-                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    >
-                                        Download
-                                    </Button>
-                                }
-                            />
-                            <Row
-                                label="Recordings"
-                                description="Download every recording's raw audio as a ZIP, with a CSV listing each file's time, channel, IDs and transcript. Can be large."
-                                control={
-                                    <Button
-                                        size="small"
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        component="a"
-                                        href={`${apiBase()}/api/transcription/export/audio`}
-                                        download
-                                        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    >
-                                        Download
-                                    </Button>
-                                }
-                            />
-                        </Section>
                         {onDownloadSupport && <SystemDebugPanel active={open} onDownloadSupport={onDownloadSupport} />}
                     </>
                 );

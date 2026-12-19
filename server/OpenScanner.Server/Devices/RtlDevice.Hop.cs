@@ -85,6 +85,7 @@ public partial class RtlDevice
         // A pipe read can end between the I and Q bytes of a sample. That byte starts the next
         // read; dropping the alignment swapped I and Q from then on, mirroring the spectrum.
         int carried = 0;
+        var overload = _overload;
         var lastUpdate = DateTime.MinValue;
         var segmentStartTime = DateTime.UtcNow;
 
@@ -126,8 +127,9 @@ public partial class RtlDevice
 
                 // Spectrum analysis is rate-limited (about 50 Hz) and skips the first 50 ms of a
                 // segment while the tuner settles. The dump gets every byte.
-                bool analyze = (DateTime.UtcNow - lastUpdate).TotalMilliseconds >= 20 &&
-                               (DateTime.UtcNow - segmentStartTime).TotalMilliseconds >= 50;
+                bool settled = (DateTime.UtcNow - segmentStartTime).TotalMilliseconds >= 50;
+                if (settled) overload.Observe(buffer.AsSpan(0, iqBytes), scanRate, Environment.TickCount64);
+                bool analyze = (DateTime.UtcNow - lastUpdate).TotalMilliseconds >= 20 && settled;
                 if (analyze)
                 {
                     lastUpdate = DateTime.UtcNow;
@@ -270,7 +272,7 @@ public partial class RtlDevice
 
         // Map dB to 0-100% (Assumes -60dB noise floor, 0dB max)
         double strength = Math.Clamp(((maxDetectedDb ?? -100) + 60) / 60.0 * 100, 0, 100);
-        UpdateState(s => s with { CurrentSignalDb = maxDetectedDb, SignalStrength = strength });
+        UpdateState(s => s with { CurrentSignalDb = maxDetectedDb, SignalStrength = strength, ClippedPercent = _overload.ClippedPercent });
 
         if (bestChannel != null)
         {

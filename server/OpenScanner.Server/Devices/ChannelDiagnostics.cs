@@ -18,6 +18,11 @@ internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = n
     private CalibrationReading? _reading;
     public ChannelQuality? Quality => Volatile.Read(ref _quality);
     public CalibrationReading? Reading => Volatile.Read(ref _reading);
+    private readonly Queue<double> _callPeaks = new();
+    private double? _callPeak;
+    private object? _snr; // a boxed double, so it can be read from another thread in one piece
+    /// <summary>How far above the idle noise the last few transmissions peaked: their median, in dB.</summary>
+    public double? SnrDb => (double?)Volatile.Read(ref _snr);
 
     // DSD-FME prints one link-control result after a synchronized LDU1.
     // Keep LDU2 results separate. A valid link-control check can coexist with an LDU2 error.
@@ -55,6 +60,16 @@ internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = n
     private void PublishQuality() =>
         Volatile.Write(ref _quality, new ChannelQuality(_links.Count, _errors, _ldu2.Count, _ldu2Errors));
 
+    private void EndCall()
+    {
+        if (_callPeak is not double peak) return;
+        _callPeak = null;
+        _callPeaks.Enqueue(peak);
+        if (_callPeaks.Count > 9) _callPeaks.Dequeue();
+        var sorted = _callPeaks.Order().ToArray();
+        Volatile.Write(ref _snr, Math.Round(sorted[sorted.Length / 2], 1));
+    }
+
     // Called at the channelizer's 100 ms meter cadence. An activity hang
     // includes silence, so require a carrier above the observed idle floor.
     public void Observe(long now, bool active, double power, double hz)
@@ -63,8 +78,10 @@ internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = n
         _lastSample = now;
         if (_reading != null && now - _lastCarrier > 300_000)
             Volatile.Write(ref _reading, null);
+        if (active && _floor is double idle) _callPeak = Math.Max(_callPeak ?? double.MinValue, power - idle);
         if (!active)
         {
+            EndCall();
             if (power > -89) _floor = _floor is double floor ? Math.Min(power, floor + 0.03) : power;
             return;
         }

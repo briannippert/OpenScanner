@@ -8,27 +8,77 @@ Search by name, frequency, city, mode, tag or group. Combine terms such as `fire
 
 ## Channel fields
 
+The editor has four parts. **Basics** and **Reception** are always open. **Details** and **Advanced** open when you click them, and show what is set while closed.
+
+### Basics
+
 | Field | Description |
 |---|---|
 | **Name** | Shown on the scanner display and in the history. |
-| **Frequency (MHz)** | The channel frequency, e.g. `154.4300`. |
-| **Description** | Optional note shown under the name in lists. |
 | **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
-| **Mode** | How to decode the channel. See below. |
-| **P25 demodulation** | SDR P25 channels only. Choose [Auto, C4FM or Simulcast](#p25-demodulation). |
-| **P25 filter** | SDR P25 only. Choose Standard (6.25 kHz cutoff) or Narrow (3 kHz cutoff) for each channel. |
-| **Tone** | Optional note of the channel's tone, e.g. `100.0`, shown on the display. This label does not enable SDR tone squelch. |
-| **CTCSS receive squelch (Hz)** | Optional for SDR FM and NFM. Enter the continuous subaudible tone, such as `136.5`, to restrict audio, recordings and paging alerts. Leave blank for ordinary carrier squelch. Monitor bypasses the gate for listening. |
-| **Bandwidth** | NFM only. See [Analog options](#analog-options). |
-| **License** | Optional reference, such as the FCC callsign. |
-| **Tag** | Optional label, such as `Fire` or `EMS`. |
-| **Encryption keys** | P25 and DMR only. See [Encryption](#encryption). |
-| **City / State** | Optional. The town this channel serves. AI call analysis uses it to find addresses when a call doesn't name the town. See [Call map](map.md). |
+| **Frequency (MHz)** | The channel frequency, e.g. `154.4300`. |
+| **Mode** | How to decode the channel. See [Modes](#modes). |
+| **Tone** | The channel's tone, e.g. `100.0`. See [Tone](#tone). On P25 channels this is the **NAC**. |
 | **Scan group** | Choose one group or leave the channel **Ungrouped**. |
-| **High priority** | Prefer continuous SDR coverage in [Auto mode](multiple-sdrs.md#auto). Other frequencies may go unscanned. |
+| **Mute Live Audio** | See [Mute live audio](#mute-live-audio). |
 | **Avoid Channel** | Leave the channel out of the scan without deleting it. |
 
+### Reception
+
+| Field | Description |
+|---|---|
+| **P25 decoding** | SDR P25 channels only. Choose [Automatic, C4FM or Simulcast](#p25-decoding). |
+| **P25 filter** | SDR P25 only. Choose Standard (6.25 kHz cutoff) or Narrow (3 kHz cutoff) for each channel. |
+| **Bandwidth** | FM and NFM only. See [Analog options](#analog-options). |
+| **Slot, Color Code, Talkgroup ID** | DMR only. See [DMR options](#dmr-options). |
+
+For a saved SDR channel, this part also shows the signal now, how far recent calls were above the noise, and the share of P25 checks that failed. The readings appear while an SDR fast-scans the channel. See [A channel that sounds bad](#a-channel-that-sounds-bad).
+
+### Details
+
+| Field | Description |
+|---|---|
+| **Description** | Optional note shown under the name in lists. |
+| **City / State** | Optional. The town this channel serves. AI call analysis uses it to find addresses when a call doesn't name the town. See [Call map](map.md). |
+| **License** | Optional reference, such as the FCC callsign. |
+| **Tag** | Optional label, such as `Fire` or `EMS`. |
+
+### Advanced
+
+For SDR channels only.
+
+| Field | Description |
+|---|---|
+| **High priority** | Prefer continuous SDR coverage in [Auto mode](multiple-sdrs.md#auto). Other frequencies may go unscanned. |
+| **Encryption keys** | P25 and DMR only. See [Encryption](#encryption). |
+
 ![Edit Channel with Law enforcement selected and High priority enabled](../assets/channel-editor.png){ .screenshot }
+
+## Tone
+
+Many agencies share a frequency and tell their calls apart with a continuous tone too low to notice. On an SDR FM or NFM channel, enter that tone under **Tone** and turn on **Only open for this tone**. Calls without it, static and data are then ignored: no audio, no recordings and no paging alerts. If the channel goes silent, the tone is wrong.
+
+While the switch is off, the tone is only a note shown on the display, and anything on the frequency opens the channel. Channels saved by older versions keep working as they did, so check this switch on channels that already had a tone.
+
+OpenScanner can require a CTCSS tone from 60 to 260 Hz. A DCS code or a P25 NAC on an SDR channel is always only a note. [Monitor](#monitor) still lets you listen without the tone.
+
+## A channel that sounds bad
+
+Edit the channel and choose **This channel sounds bad** under **Reception**. OpenScanner checks its recent readings for:
+
+| Problem | Suggested fix |
+|---|---|
+| The SDR is overloaded by strong signals | Lower the SDR's gain. This applies at once, to every channel on that SDR. |
+| The channel has a tone that isn't required | Turn on **Only open for this tone**. |
+| The signal is weak | Improve the antenna or its location. |
+| Calls are received off frequency | Check the SDR's [PPM](settings.md#frequency-correction) or the channel's frequency. |
+| Many P25 checks fail | Try the narrow filter, then Automatic decoding. |
+
+Use the button in a suggestion to make the change. Changes to the channel take effect when you save it. Make one change, listen to a few calls, then check again.
+
+The check needs recent calls. If it finds nothing, try again after the channel has been active.
+
+![The check suggesting that a channel require its tone](../assets/channel-sounds-bad.png){ .screenshot }
 
 ## Mute live audio
 
@@ -65,33 +115,33 @@ See [Multiple SDRs](multiple-sdrs.md).
 | **DMR (Digital)** | DMR digital voice. Adds the fields below. |
 | **NFM (Analog)** | Conventional analog FM, narrow or wide. Shown as **ANALOG** on the display. |
 
-### P25 demodulation
+### P25 decoding
 
 In **Manage Channels**, add or edit an SDR channel, set **Mode** to
-**P25 (Digital)** and choose **P25 demodulation**. Save the channel.
+**P25 (Digital)** and choose **P25 decoding** under **Reception**. Save the channel.
 Each frequency has its own setting, even when several share one SDR.
 Changing this setting leaves the receiver assignment and PPM correction alone.
 
 | Setting | When to use it |
 |---|---|
-| **Auto** (default for new channels) | Start here if you don't know the modulation. OpenScanner checks the signal every 10 ms and uses recent voice frame checks to stay with a working mode. |
-| **C4FM** | Try this if a previously clear channel sounds choppy on Auto. It uses the FM discriminator. Some simulcast networks also use C4FM. |
+| **Automatic** (used for new channels) | Start here if you don't know the modulation. OpenScanner checks the signal every 10 ms and uses recent voice frame checks to stay with a working mode. |
+| **C4FM** | Try this if a previously clear channel sounds choppy on Automatic. It uses the FM discriminator. Some simulcast networks also use C4FM. |
 | **Simulcast (LSM / CQPSK)** | Try this if the signal is strong but speech breaks up where transmitters overlap. It uses the phase of the received signal to recover symbols. |
 
-**P25 filter** is independent of the demodulation mode. Existing and new
+**P25 filter** is independent of the decoding choice. Existing and new
 channels use **Standard** by default. Try **Narrow** on a channel with
 broken speech or frequent frame errors. It reduces noise outside the
 center of the channel, but may also cut off part of the signal. Compare
 several calls and switch back if reception gets worse. This works in
 FastScan, when hopping, and on manual hold.
 
-**Auto** starts with C4FM. Two consecutive blocks showing a simulcast
+**Automatic** starts with C4FM. Two consecutive blocks showing a simulcast
 signal can select CQPSK. A successful voice frame check keeps the current
 mode for 600 ms. Three consecutive failed checks close together trigger
-a trial of the other mode. After a switch, Auto gives the new mode 400 ms
+a trial of the other mode. After a switch, Automatic gives the new mode 400 ms
 to settle. Fixed modes bypass this selection.
 
-Auto and Simulcast are experimental. For CQPSK, aim for a residual
+Automatic and Simulcast are experimental. For CQPSK, aim for a residual
 [frequency error](settings.md#frequency-correction) within about ±600 Hz.
 These settings apply to P25 Phase 1 on SDRs. Handheld receivers handle their
 own demodulation. Trunk tracking and Phase 2 are unsupported.
@@ -103,11 +153,11 @@ Compare similar numbers of checks and listen for missing words. A call that
 never syncs won't appear in the LC count.
 
 **Upgrades and imports.** Existing channels keep their saved settings.
-New channels and imports without a demodulation setting use Auto.
+New channels and imports without a decoding setting use Automatic.
 For Narrow, set `bandwidth` to `p25-narrow` in JSON or CSV.
 In CSV files, use `auto`, `c4fm` or `lsm` in the `p25Demodulation` column.
-A blank CSV cell selects Auto on import. In JSON, an explicit `null` retains
-the original C4FM behavior. Omit the field to use Auto on creation.
+A blank CSV cell selects Automatic on import. In JSON, an explicit `null` retains
+the original C4FM behavior. Omit the field to use Automatic on creation.
 
 During active calls, debug logs report signal power, CQPSK blocks per roughly
 one second and RMS phase error in degrees. Lower phase error means samples
@@ -141,7 +191,7 @@ P25 and DMR channels can hold decryption keys. With the right key, an encrypted 
 !!! warning "Authorized use only"
     Only add keys for systems you are authorized to monitor. In many places it is illegal to decrypt radio traffic without permission.
 
-Under **Encryption keys** in the channel editor, choose **Add key** and fill in:
+Under **Advanced → Encryption keys** in the channel editor, choose **Add key** and fill in:
 
 | Field | Description |
 |---|---|

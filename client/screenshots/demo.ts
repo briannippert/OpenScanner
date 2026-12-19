@@ -16,7 +16,7 @@ const ch = (id: number, frequency: number, alphaTag: string, description: string
   highPriority: id === 1, ...extra,
 });
 
-const channels = [
+export const channels = [
   ch(1, 155.0325, 'County PD Disp', 'Sheriff / police dispatch', 'P25', 'Law Dispatch'),
   ch(2, 154.4300, 'County Fire Disp', 'Fire dispatch and tone-outs', 'FM', 'Fire Dispatch'),
   ch(3, 154.2800, 'Fireground 1', 'Fire tactical', 'FM', 'Fire-Tac'),
@@ -138,7 +138,7 @@ const scannerState = {
   lastTranscription: calls[0].transcription,
   gps: { lat: 41.0, lon: -81.5, alt: 300, speed: 0, time: NOW.toISOString(), fix: 3, sats: 9, satsVisible: 12 },
   parallelChannels: [
-    parallel(1, true, -21, { sourceID: '1214', targetID: '1' }),
+    parallel(1, true, -21, { sourceID: '1214', targetID: '1', currentSignalDb: -21, snrDb: 27, quality: { checks: 100, errors: 2 } }),
     parallel(2, false, -85),
     parallel(3, true, -30),
     parallel(4, false, -85),
