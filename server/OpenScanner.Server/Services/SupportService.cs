@@ -787,7 +787,8 @@ public class SupportService : ISupportService
                 var sdr = c.SdrDeviceId == null ? -1 : Array.FindIndex(sdrs, d => d.Id == c.SdrDeviceId);
                 return new
                 {
-                    c.Frequency, c.Mode, c.Bandwidth, c.P25Demodulation, c.DmrSlot, c.DmrColorCode, c.DmrTalkgroup, c.Avoid,
+                    c.Frequency, c.Mode, c.Bandwidth, c.P25Demodulation, c.P25Phase, c.P25Slot,
+                    HasP25SystemIds = c.P25Wacn != null, c.P25Trunking, HasP25Talkgroups = c.P25Talkgroups != null, c.DmrSlot, c.DmrColorCode, c.DmrTalkgroup, c.Avoid,
                     PinnedToSdr = sdr < 0 ? (int?)null : sdr + 1,
                 };
             }).ToList();

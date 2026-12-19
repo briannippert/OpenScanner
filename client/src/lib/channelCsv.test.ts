@@ -11,6 +11,8 @@ describe('channel CSV', () => {
         encryptionKeys: [{ type: 'test', keyId: 3, key: 'sample' }] },
       { frequency: 154.19, alphaTag: 'Fire', mode: 'NFM', ctcssHz: 136.5 },
       { frequency: 459, alphaTag: 'Fixed', mode: 'P25', bandwidth: 'p25-narrow', p25Demodulation: null },
+      { frequency: 459.5, alphaTag: 'Phase 2', mode: 'P25', tone: '2D4', p25Phase: 2, p25Slot: 1, p25Wacn: 'BEE00', p25SystemId: '2D1' },
+      { frequency: 459.75, alphaTag: 'County', mode: 'P25', p25Trunking: true, p25Talkgroups: '100, 200' },
       { frequency: 460, alphaTag: 'Police', mode: 'P25', avoid: false },
     ];
     expect(readCsv(writeCsv(rows))).toEqual(rows);

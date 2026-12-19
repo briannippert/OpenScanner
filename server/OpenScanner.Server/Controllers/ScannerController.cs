@@ -55,6 +55,7 @@ public class ScannerController : ControllerBase
         }
 
         if (ChooseReceiver(channel, stored: null) is string receiverError) return Failed(receiverError);
+        if (P25SettingsValidator.Apply(channel) is string p25Error) return BadRequest(p25Error);
         if (Duplicate(channel, await _db.GetAllChannelsAsync()) is string duplicate) return Failed(duplicate);
 
         if (channel.IsOnRadio && _radio is IZoneReceiver receiver)
@@ -86,6 +87,7 @@ public class ScannerController : ControllerBase
         var stored = all.FirstOrDefault(c => c.Id == id);
         if (ChannelKeyValidator.Apply(channel, stored) is string keyError) return BadRequest(keyError);
         if (ChooseReceiver(channel, stored) is string receiverError) return Failed(receiverError);
+        if (P25SettingsValidator.Apply(channel) is string p25Error) return BadRequest(p25Error);
         if ((stored == null || !SameFrequency(stored, channel)) && Duplicate(channel, all) is string duplicate) return Failed(duplicate);
         bool moved = stored != null && stored.IsOnRadio != channel.IsOnRadio;
 

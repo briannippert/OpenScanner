@@ -37,7 +37,7 @@ assignment.
 
 OpenScanner tries to fast-scan every channel. If the channels span too many windows, it normally reserves one dongle to hop through the remaining frequencies.
 
-Turn on **High priority (prefer continuous wideband scanning)** in [Manage Channels](channels.md) for channels you want to hear continuously. Auto mode favors windows covering the most priority channels, then the most channels overall. When coverage is equal, it prefers separate analog and digital windows so each can use its own [gain](#gain).
+Turn on **High priority (prefer continuous wideband scanning)** in [Manage Channels](channels.md) for channels you want to hear continuously. [Trunked P25 systems](channels.md#trunked-p25-systems) always count as high priority. Auto mode favors windows covering the most priority channels, then the most channels overall. When coverage is equal, it prefers separate analog and digital windows so each can use its own [gain](#gain).
 
 !!! warning "High priority can leave channels unscanned"
     If using the last dongle for a fixed window covers more priority channels, OpenScanner uses it for that window. No dongle remains to hop through frequencies outside the selected windows.

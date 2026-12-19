@@ -61,6 +61,7 @@ public class ChannelTransferController(IDatabase db, IRadioSource radio) : Contr
             if (c.IsOnRadio || (c.Receiver != null && c.Receiver != Channel.OnSdr)) return BadRequest($"Channel {i + 1}: only SDR channels can be imported.");
             c.Id = null; c.Receiver = Channel.OnSdr;
             c.ApplyNewChannelDefaults();
+            if (P25SettingsValidator.Apply(c) is string p25Error) return BadRequest($"Channel {i + 1}: {p25Error}");
             if (ChannelKeyValidator.Apply(c, null) is string error) return BadRequest($"Channel {i + 1}: {error}");
             if (incoming.Take(i).Any(other => Same(other, c))) return BadRequest($"Channel {i + 1}: duplicate frequency in file.");
         }

@@ -5,7 +5,8 @@ using OpenScanner.Server.Services;
 
 namespace OpenScanner.Server.Decoders;
 
-public class P25 : DSDBase
+/// <summary>P25 voice. Phase 2 is in P25.Phase2.cs.</summary>
+public partial class P25 : DSDBase
 {
     // Matches: "Group Voice Channel User - Group 12345 Source 67890"
     private static readonly Regex GroupCallRegex =
@@ -31,7 +32,7 @@ public class P25 : DSDBase
     // " HDU  ALG ID: 0x84 KEY ID: 0x0012 MI: ..." at the start of a call and " LDU2 ALG ID: ..."
     // every 360 ms during it.
     private static readonly Regex AlgorithmRegex =
-        new(@"\b(?:HDU|LDU2)\s+ALG ID: 0x([0-9A-F]{2}) KEY ID: 0x([0-9A-F]{4})", RegexOptions.Compiled);
+        new(@"\b(?:HDU|LDU2)\s+ALG ID: 0x(?<alg>[0-9A-F]{2}) KEY ID: 0x(?<key>[0-9A-F]{4})", RegexOptions.Compiled);
 
     // An emergency is worth an alert even when the voice can't be played, but only one per call:
     // activity otherwise keeps the scanner on the channel.
@@ -51,8 +52,9 @@ public class P25 : DSDBase
     internal override void Bind(Channel channel)
     {
         base.Bind(channel);
-        if (_data != null) _parser = new P25DataParser(channel, _data.Enqueue, Time);
+        if (_data != null) _parser = new P25DataParser(channel.Configured, _data.Enqueue, Time);
         _encryption = new EncryptionTracker(Time) { Keys = channel.EncryptionKeys ?? [] };
+        BindPhase2(channel);
     }
 
     public override string GetCommandLine(Channel channel)
@@ -61,14 +63,15 @@ public class P25 : DSDBase
         int outputRate = 48000;
         int dsdOutputRate = 8000;
         string rtlMode = "fm";
-        string dsdArgs = "-f1" + DsdKeys.Arguments(channel); // P25 Phase 1
+        string dsdArgs = (channel.IsP25Phase2 ? Phase2Arguments(channel) : "-f1") + DsdKeys.Arguments(channel);
+        int dsdChannels = channel.IsP25Phase2 ? 2 : 1;
 
         // -l 0: no squelch. rtl_fm's squelch gates the sample stream, and dsd-fme needs a
         // continuous one to hold C4FM symbol sync — chopping it costs the opening syllables of
         // every call and breaks marginal signals outright.
         string source = InputSource ?? $"{PlatformTools.ShellWord(PlatformTools.RtlFm)} -f {Mhz(channel.Frequency)}M -s {captureRate} -r {outputRate} {Tuning.RtlFmArgs()} -l 0 -M {rtlMode} -";
 
-        return $"{SourceStage(source)}{PlatformTools.Stdbuf("-i0 -o0")}{PlatformTools.ShellWord(PlatformTools.DsdFme)} {dsdArgs} -i - -o - -s {outputRate} | {PlatformTools.Stdbuf("-o0")}{PlatformTools.ShellWord(PlatformTools.Ffmpeg)} -f s16le -ar {dsdOutputRate} -ac 1 -probesize 32 -analyzeduration 0 -i - -f s16le -ar {outputRate} -ac 1 -fflags nobuffer -flags low_delay -flush_packets 1 - -loglevel quiet";
+        return $"{SourceStage(source)}{PlatformTools.Stdbuf("-i0 -o0")}{PlatformTools.ShellWord(PlatformTools.DsdFme)} {dsdArgs} -i - -o - -s {outputRate} | {PlatformTools.Stdbuf("-o0")}{PlatformTools.ShellWord(PlatformTools.Ffmpeg)} -f s16le -ar {dsdOutputRate} -ac {dsdChannels} -probesize 32 -analyzeduration 0 -i - -f s16le -ar {outputRate} -ac 1 -fflags nobuffer -flags low_delay -flush_packets 1 - -loglevel quiet";
     }
 
     /// <summary>Test hook: parse one dsd-fme stderr line.</summary>
@@ -77,6 +80,11 @@ public class P25 : DSDBase
     protected override void ParseMetadata(string line)
     {
         line = AnsiRegex.Replace(line, "");
+        if (CurrentChannel?.IsP25Phase2 == true)
+        {
+            ParsePhase2(line);
+            return;
+        }
         _parser?.Parse(line);
         if (line.TrimStart().StartsWith("Text:", StringComparison.Ordinal)) return;
 
@@ -147,22 +155,7 @@ public class P25 : DSDBase
         var m = AlgorithmRegex.Match(line);
         if (m.Success)
         {
-            int alg = Convert.ToInt32(m.Groups[1].Value, 16);
-            int keyId = Convert.ToInt32(m.Groups[2].Value, 16);
-            if (alg is 0x80 or 0)
-            {
-                Encryption.MarkClear();
-                return;
-            }
-            string? type = alg switch
-            {
-                0xAA => ChannelKeyTypes.Adp,
-                0x81 => ChannelKeyTypes.Des,
-                0x89 => ChannelKeyTypes.Aes128,
-                0x84 => ChannelKeyTypes.Aes256,
-                _ => null,
-            };
-            Encryption.MarkAlgorithm(type, type != null ? ChannelKeyTypes.Label(type) : $"Algorithm {alg:X2}", keyId);
+            MarkAlgorithm(Encryption, m);
         }
         // The link control's encrypted bit arrives before the algorithm when joining a call late.
         // Many systems never set it, so its absence says nothing.
@@ -170,5 +163,25 @@ public class P25 : DSDBase
         {
             Encryption.MarkEncrypted();
         }
+    }
+
+    private static void MarkAlgorithm(EncryptionTracker tracker, Match m)
+    {
+        int alg = Convert.ToInt32(m.Groups["alg"].Value, 16);
+        int keyId = Convert.ToInt32(m.Groups["key"].Value, 16);
+        if (alg is 0x80 or 0)
+        {
+            tracker.MarkClear();
+            return;
+        }
+        string? type = alg switch
+        {
+            0xAA => ChannelKeyTypes.Adp,
+            0x81 => ChannelKeyTypes.Des,
+            0x89 => ChannelKeyTypes.Aes128,
+            0x84 => ChannelKeyTypes.Aes256,
+            _ => null,
+        };
+        tracker.MarkAlgorithm(type, type != null ? ChannelKeyTypes.Label(type) : $"Algorithm {alg:X2}", keyId);
     }
 }

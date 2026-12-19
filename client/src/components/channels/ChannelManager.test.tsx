@@ -148,6 +148,40 @@ it('saves the narrow filter and simulcast demodulator independently on SDR P25',
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, bandwidth: 'p25-narrow', p25Demodulation: 'lsm' }));
 });
 
+it('asks for the slot and system IDs only on P25 Phase 2', async () => {
+  fetchMock.mockReset().mockImplementation(async (url: string) =>
+    respond(url === '/api/scan-groups' ? [] : radios('auto')));
+  const onSave = vi.fn();
+  render(<ChannelManager open onClose={() => {}} channels={[{ ...channels[0], mode: 'P25', tone: '2D4' }]} onSave={onSave} onDelete={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Fire' }));
+  expect(screen.queryByLabelText('WACN')).not.toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 phase' }));
+  fireEvent.click(screen.getByRole('option', { name: /Phase 2/ }));
+  expect(screen.queryByRole('combobox', { name: 'P25 filter' })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('WACN'), { target: { value: 'BEE00' } });
+  expect(screen.getByLabelText(/System ID/)).toBeRequired();
+  expect(screen.getByLabelText(/^NAC/)).toBeRequired();
+  fireEvent.change(screen.getByLabelText(/System ID/), { target: { value: '2D1' } });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Slot' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Slot 2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ p25Phase: 2, p25Slot: 2, p25Wacn: 'BEE00', p25SystemId: '2D1', tone: '2D4' }));
+});
+
+it('turns a P25 channel into a trunked system, without asking for what it announces', () => {
+  const onSave = vi.fn();
+  render(<ChannelManager open onClose={() => {}} channels={[{ ...channels[0], mode: 'P25', p25Phase: 2 }]} onSave={onSave} onDelete={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Edit / }));
+  expect(screen.getByLabelText('WACN')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Talkgroups')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Trunked system'));
+  expect(screen.queryByLabelText('WACN')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Talkgroups'), { target: { value: '100, 200' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ p25Trunking: true, p25Talkgroups: '100, 200', p25Phase: 2 }));
+});
+
 describe('channel groups and priority', () => {
   const group = { id: 3, name: 'Dispatch', avoid: false };
   beforeEach(() => {

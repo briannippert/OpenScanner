@@ -52,6 +52,17 @@ public abstract class DSDBase : IDecoder
         _logger = logger;
     }
 
+    private static System.Threading.Channels.Channel<byte[]> CreateInput() =>
+        System.Threading.Channels.Channel.CreateBounded<byte[]>(
+            new System.Threading.Channels.BoundedChannelOptions(InputQueueChunks)
+            {
+                FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+            });
+
+    /// <summary>Keeps samples fed from now on until the decoder has started, rather than dropping them.</summary>
+    internal void QueueInput() => _input ??= CreateInput();
+
     public abstract string GetCommandLine(Channel channel);
 
     /// <summary>How to start the decoder: its command line in a shell, unless overridden.</summary>
@@ -79,7 +90,11 @@ public abstract class DSDBase : IDecoder
 
     public async Task StartAsync(Channel channel, CancellationToken token)
     {
+        // Samples fed while this decoder was starting belong to this run.
+        var input = _input;
+        _input = null;
         Stop();
+        if (CanFeedInput) _input = input ??= CreateInput();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         _decodeCts = cts;
         var innerToken = cts.Token;
@@ -117,15 +132,8 @@ public abstract class DSDBase : IDecoder
             return;
         }
 
-        if (CanFeedInput)
+        if (input != null)
         {
-            var input = System.Threading.Channels.Channel.CreateBounded<byte[]>(
-                new System.Threading.Channels.BoundedChannelOptions(InputQueueChunks)
-                {
-                    FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
-                    SingleReader = true,
-                });
-            _input = input;
             _ = Task.Run(() => PumpInputAsync(process, input.Reader, innerToken), innerToken);
         }
 

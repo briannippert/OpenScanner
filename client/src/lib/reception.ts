@@ -16,7 +16,7 @@ type Fix =
 
 export interface Finding {
     id: 'held' | 'avoided' | 'group-avoided' | 'unscanned' | 'sdr' | 'encrypted' | 'muted' | 'volume'
-        | 'overload' | 'tone' | 'tone-required' | 'weak' | 'frequency' | 'decoding';
+        | 'overload' | 'tone' | 'tone-required' | 'weak' | 'frequency' | 'decoding' | 'system-ids' | 'trunk-hop' | 'trunk-silent' | 'trunk-missed';
     title: string;
     detail: string;
     /** Worth knowing, but not necessarily a problem. */
@@ -64,12 +64,15 @@ export const liveReception = (channel: Channel, state?: ScannerState, radios?: R
     return { live, planned, sdr: state?.devices?.find(d => d.id === id), radio: radios?.devices.find(d => d.id === id) };
 };
 
+const list = (frequencies: number[]) =>
+    frequencies.slice(0, 4).map(f => f.toFixed(4)).join(', ') + (frequencies.length > 4 ? ` and ${frequencies.length - 4} more` : '');
+
 /** Why a channel would not be heard here at all, however well it is received. */
 export const diagnoseSilence = (
     channel: Channel, saved: Channel, mutes: LiveMutes, volume?: number,
     state?: ScannerState, radios?: RadiosResponse | null,
 ): Finding[] => {
-    const { live, sdr } = liveReception(saved, state, radios);
+    const { live, planned, sdr } = liveReception(saved, state, radios);
     const findings: Finding[] = [];
 
     const held = state?.manualHoldFrequency;
@@ -100,6 +103,26 @@ export const diagnoseSilence = (
         id: 'sdr',
         title: `${sdr.label} is not receiving`,
         detail: 'Check that it is plugged in. If it is, unplug it for a few seconds, and prefer a powered USB port.',
+    });
+
+    const trunk = saved.p25Trunking && channel.p25Trunking ? live?.trunk : undefined;
+    if (saved.p25Trunking && planned?.role === 'Hop') findings.push({
+        id: 'trunk-hop',
+        title: 'Calls on this system are not followed',
+        detail: 'Its SDR hops between frequencies, but has to stay on a control channel. Give the system an SDR of its own, or only channels within 2.4 MHz of it.',
+    });
+    else if (trunk && !trunk.isReceiving) findings.push({
+        id: 'trunk-silent',
+        title: 'No control channel is heard here',
+        detail: 'Calls can only be followed while it is. Check the frequency and the P25 phase. Some systems also move their control channel between a few frequencies.',
+    });
+    if (trunk?.missed) findings.push({
+        id: 'trunk-missed',
+        title: `${trunk.missed} call${trunk.missed === 1 ? ' was' : 's were'} not followed`,
+        detail: trunk.outsideFrequencies.length
+            ? `An SDR hears 2.4 MHz at once. Calls were also sent to ${list(trunk.outsideFrequencies)} MHz, outside that. The SDR moves by itself to where most calls are, as far as its other channels allow.`
+            : 'Too many calls were on at once. List only the talkgroups you want.',
+        hint: true,
     });
 
     if (live?.encryptedCall) findings.push({
@@ -191,6 +214,13 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
         });
     }
 
+    if (channel.mode === 'P25' && channel.p25Phase === 2 && !channel.p25Trunking && !(channel.p25Wacn && channel.p25SystemId)) findings.push({
+        id: 'system-ids',
+        title: 'The Phase 2 system IDs are missing',
+        detail: 'Voice stays silent without the WACN, system ID and NAC, unless the frequency announces them itself.',
+        hint: true,
+    });
+
     const offset = live?.calibration;
     const digital = saved.mode === 'P25' || saved.mode === 'DMR';
     if (offset && offset.samples >= 21 && offset.madHz <= 100 && Math.abs(offset.offsetHz) >= (digital ? 600 : 1500)) findings.push({
@@ -204,13 +234,13 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
         const filter = (c: Channel) => c.bandwidth ?? null;
         const decoding = (c: Channel) => c.p25Demodulation ?? null;
         const title = `${Math.round(failed * 100)}% of P25 checks failed`;
-        if (filter(channel) !== filter(saved) || decoding(channel) !== decoding(saved)) findings.push({
+        if ((channel.p25Phase ?? 1) !== (saved.p25Phase ?? 1) || filter(channel) !== filter(saved) || decoding(channel) !== decoding(saved)) findings.push({
             id: 'decoding', title, detail: 'Measured before the changes above. Save, listen to a few calls, then check again.',
         });
         else if (findings.some(f => f.id !== 'tone' && !f.hint)) findings.push({
             id: 'decoding', title, detail: 'Fix the problem above first. It is probably the cause.',
         });
-        else if (filter(saved) !== 'p25-narrow') findings.push({
+        else if (saved.p25Phase !== 2 && filter(saved) !== 'p25-narrow') findings.push({
             id: 'decoding', title, detail: 'The narrow filter often helps. Change one setting at a time and listen to a few calls.',
             fix: { label: 'Use the narrow filter', channel: { bandwidth: 'p25-narrow' } },
         });
@@ -219,7 +249,7 @@ export const diagnose = (channel: Channel, saved: Channel, state?: ScannerState,
             fix: { label: 'Use automatic decoding', channel: { p25Demodulation: 'auto' } },
         });
         else findings.push({
-            id: 'decoding', title, detail: 'Try C4FM and then Simulcast under P25 decoding, a few calls each.',
+            id: 'decoding', title, detail: `Try ${saved.p25Phase === 2 ? 'FM' : 'C4FM'} and then Simulcast under P25 decoding, a few calls each.`,
         });
     }
     return findings;

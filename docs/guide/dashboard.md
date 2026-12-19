@@ -44,7 +44,7 @@ and errors. **All** is the default and includes packet CRC failures and failed P
 latest 500 events across channels before applying the channel filter. The
 list refreshes every five seconds and works with AI call analysis off.
 
-OpenScanner reads P25 Phase 1 metadata from DSD-FME on SDR channels. It
+OpenScanner reads P25 Phase 1 metadata from DSD-FME on SDR channels. Phase 2 channels don't report here. It
 recognizes registration traffic, acknowledgements, data headers, supported
 clear-text packet messages, CRC failures and embedded GPS fixes. **To**
 identifies a packet destination. **From** identifies a source. Aliases are

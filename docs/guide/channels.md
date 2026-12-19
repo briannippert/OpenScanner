@@ -18,7 +18,7 @@ The editor has four parts. **Basics** and **Reception** are always open. **Detai
 | **Listen with** | Only with [a DM-1701 and an RTL-SDR](dm1701.md#together-with-an-rtl-sdr): which of them receives the channel. |
 | **Frequency (MHz)** | The channel frequency, e.g. `154.4300`. |
 | **Mode** | How to decode the channel. See [Modes](#modes). |
-| **Tone** | The channel's tone, e.g. `100.0`. See [Tone](#tone). On P25 channels this is the **NAC**. |
+| **Tone** | The channel's tone, e.g. `100.0`. See [Tone](#tone). On P25 channels this is the **NAC**, which [Phase 2](#p25-phase-2) needs. |
 | **Scan group** | Choose one group or leave the channel **Ungrouped**. |
 | **Mute Live Audio** | See [Mute live audio](#mute-live-audio). |
 | **Avoid Channel** | Leave the channel out of the scan without deleting it. |
@@ -27,6 +27,8 @@ The editor has four parts. **Basics** and **Reception** are always open. **Detai
 
 | Field | Description |
 |---|---|
+| **P25 phase** | SDR P25 only. Phase 1, or [Phase 2](#p25-phase-2), which adds a slot and the system's IDs. |
+| **Trunked system** | SDR P25 only. Follow the calls of a [trunked system](#trunked-p25-systems) from its control channel. |
 | **P25 decoding** | SDR P25 channels only. Choose [Automatic, C4FM or Simulcast](#p25-decoding). |
 | **P25 filter** | SDR P25 only. Choose Standard (6.25 kHz cutoff) or Narrow (3 kHz cutoff) for each channel. |
 | **Bandwidth** | FM and NFM only. See [Analog options](#analog-options). |
@@ -125,7 +127,7 @@ See [Multiple SDRs](multiple-sdrs.md).
 
 | Mode | Use for |
 |---|---|
-| **P25 (Digital)** | P25 Phase 1 digital voice, common for public safety. |
+| **P25 (Digital)** | P25 digital voice, common for public safety. Phase 1, or [Phase 2](#p25-phase-2) as an experiment. |
 | **DMR (Digital)** | DMR digital voice. Adds the fields below. |
 | **NFM (Analog)** | Conventional analog FM, narrow or wide. Shown as **ANALOG** on the display. |
 
@@ -157,8 +159,8 @@ to settle. Fixed modes bypass this selection.
 
 Automatic and Simulcast are experimental. For CQPSK, aim for a residual
 [frequency error](settings.md#frequency-correction) within about ±600 Hz.
-These settings apply to P25 Phase 1 on SDRs. Handheld receivers handle their
-own demodulation. Trunk tracking and Phase 2 are unsupported.
+These settings apply to SDRs. Handheld receivers handle their
+own demodulation.
 
 **Comparing modes.** Listen to several calls on the same frequency with the
 same SDR, gain and antenna. Note the [LC results](dashboard.md#p25-reception-quality)
@@ -176,6 +178,71 @@ the original C4FM behavior. Omit the field to use Automatic on creation.
 During active calls, debug logs report signal power, CQPSK blocks per roughly
 one second and RMS phase error in degrees. Lower phase error means samples
 cluster closer to the ideal transitions. It doesn't measure corrected voice bit errors.
+
+### P25 Phase 2
+
+Phase 2 (TDMA) puts two calls on one frequency by having them take turns. To try it
+on an SDR channel, set **P25 phase** to **Phase 2 (TDMA)** under **Reception**.
+
+!!! warning "Experimental"
+    Reception was tested with a recording of a real Phase 2 control channel, and voice with
+    simulated calls. It hasn't been tested on a real Phase 2 call. If you can receive one,
+    please [report how it went](https://github.com/briannippert/OpenScanner/issues).
+
+| Field | What to enter |
+|---|---|
+| **Slot** | **Both** plays both calls, mixed together and in one recording. Choose **Slot 1** or **Slot 2** to hear only that one. |
+| **WACN** and **System ID** | The system's IDs in hex, such as `BEE00` and `2D1`. RadioReference lists them for most systems. |
+| **NAC** | The site's NAC in hex, such as `2D4`. On Phase 2 it is more than a note. |
+
+Phase 2 voice is scrambled with the WACN, system ID and NAC. This isn't encryption, but with
+a wrong or missing ID you hear nothing, or noise. You can leave the IDs out only on a frequency that
+announces them, such as a Phase 2 control channel.
+
+Most Phase 2 systems are trunked. Set those up as a [trunked system](#trunked-p25-systems) instead:
+it finds the calls, their slots and the IDs by itself.
+
+**P25 decoding** works as in Phase 1, with **FM** in place of C4FM. **P25 filter** doesn't
+apply. In CSV and JSON, set `p25Phase` to `2`, `p25Slot` to `1`, `2` or blank, and use
+`p25Wacn`, `p25SystemId` and `tone` (the NAC).
+
+### Trunked P25 systems
+
+On a trunked system, a control channel sends each call to whichever frequency is free. Add the
+control channel as an SDR channel with **Mode** set to **P25 (Digital)**, and turn on
+**Trunked system** under **Reception**. OpenScanner then follows its calls, Phase 1 and Phase 2,
+several at once.
+
+!!! warning "Experimental"
+    Call announcements were tested with a recording of a real control channel, and following
+    with a simulated system. It hasn't been tested on a live one. Please
+    [report how it went](https://github.com/briannippert/OpenScanner/issues).
+
+| Field | What to enter |
+|---|---|
+| **Frequency** | The control channel. RadioReference marks these in its site lists. |
+| **P25 phase** | The phase of the control channel, not of the calls. It is nearly always Phase 1. |
+| **Talkgroups** | The only talkgroups to follow, such as `1201, 1305`. Leave it empty to follow all. |
+
+Calls are saved and shown under the system's channel, with their talkgroup. Name the talkgroups in
+[Radio Aliases](aliases.md). Muting or holding the channel applies to the whole system.
+
+**What it can miss**
+
+- **Calls more than 2.4 MHz apart.** That is as much as one SDR hears at once, and it must include the
+  control channel. OpenScanner learns which frequencies the system uses, and moves the SDR to
+  where most calls are. This restarts the SDR for about a second, when it is quiet.
+  **Check the sound** lists the frequencies it couldn't reach.
+- **Calls when the SDR has other work.** An SDR can't follow calls while it hops, so Auto mode treats the
+  system as high priority. With one SDR, channels too far from it are then left unscanned.
+- **Calls after the control channel moves.** Some systems move it between a few frequencies.
+  OpenScanner doesn't look for the new one. **Check the sound** says when no control channel is heard.
+- **Encrypted calls** without a [key](#encryption), calls between two radios, and more than eight calls at once.
+
+Each call runs its own decoder, so a busy system needs more processing power than ordinary channels.
+On a Raspberry Pi, start with a few talkgroups.
+
+In CSV and JSON, set `p25Trunking` to `true` and list any talkgroups in `p25Talkgroups`.
 
 ### Analog options
 

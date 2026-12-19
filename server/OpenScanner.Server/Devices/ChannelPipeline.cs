@@ -162,7 +162,9 @@ public class ChannelPipeline : IDisposable
         double offsetHz = (channel.Frequency - centerFreqMhz) * 1e6;
 
         bool isAm = channel.Mode?.ToUpper() == "AM";
-        var (channelCutoffHz, deviationHz) = FilterProfile(channel.Mode, channel.Bandwidth);
+        var (channelCutoffHz, deviationHz) = FilterProfile(
+            // Phase 2 needs the full channel: the narrow P25 filter would cut into its faster symbols.
+            channel.Mode, channel.IsP25Phase2 ? null : channel.Bandwidth);
         _outputRate = outputSampleRate;
         _audioFilter = CreateAudioFilter(channel.Mode, outputSampleRate);
         if (!NeedsDecoderProcess(channel.Mode))
@@ -178,9 +180,10 @@ public class ChannelPipeline : IDisposable
         }
         _channelizer = new Channelizer(
             inputSampleRate, outputSampleRate, offsetHz, isAm, channelCutoffHz, deviationHz,
-            string.Equals(channel.Mode, "P25", StringComparison.OrdinalIgnoreCase) ? channel.P25Demodulation : null);
+            _p25 ? channel.P25Demodulation : null,
+            channel.IsP25Phase2 ? P25Simulcast.Phase2SymbolRate : P25Simulcast.Phase1SymbolRate);
 
-        Diagnostics = new ChannelDiagnostics(_p25, _channelizer.Simulcast?.Selector);
+        Diagnostics = new ChannelDiagnostics(_p25, _channelizer.Simulcast?.Selector, channel.IsP25Phase2, channel.P25Trunking);
 
         // Pre-allocate audio buffers (generous size for typical IQ chunk of 65536 bytes)
         _audioBuffer = new byte[_channelizer.MaxOutputBytes(65536 * 2)];
@@ -500,9 +503,13 @@ public class ChannelPipeline : IDisposable
         // This enables us to feed channelized audio via FeedInput().
         _decoder.InputSource = DSDBase.StdinSource;
 
+        // A followed call is fed what it has missed before its decoder is up.
+        if (_channel.TrunkSystem != null) (_decoder as DSDBase)?.QueueInput();
+
         _decoder.OnAudio += (chunk) =>
         {
-            if (_disposed) return;
+            // A control channel carries no voice. Its calls have pipelines of their own.
+            if (_disposed || _channel.P25Trunking) return;
 
             // Only treat non-silent audio as activity — dsd-fme emits low-level
             // filler between calls, which must not keep the channel "active".
@@ -530,7 +537,7 @@ public class ChannelPipeline : IDisposable
 
         _decoder.OnActivity += (src, tgt, tone) =>
         {
-            if (_disposed) return;
+            if (_disposed || _channel.P25Trunking) return;
 
             lock (_activityLock)
             {
@@ -563,7 +570,7 @@ public class ChannelPipeline : IDisposable
 
         _decoder.OnEncrypted += (label) =>
         {
-            if (!_disposed) OnEncrypted?.Invoke(_channel, label);
+            if (!_disposed && !_channel.P25Trunking) OnEncrypted?.Invoke(_channel, label);
         };
 
         // Start the decoder process asynchronously. The decoder is captured: Dispose() clears

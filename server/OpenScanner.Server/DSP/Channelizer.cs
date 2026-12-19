@@ -138,7 +138,8 @@ public class Channelizer
     /// analog voice; P25 C4FM peaks at 1800 and DMR 4FSK at 1944, and scaling those as if they
     /// were 5 kHz leaves the decoder ~11 dB of unused headroom.
     /// </param>
-    /// <param name="p25Demodulation">Optional Phase 1 SDR demodulator ("auto" or "lsm").</param>
+    /// <param name="p25Demodulation">Optional P25 SDR demodulator ("auto" or "lsm").</param>
+    /// <param name="p25SymbolRate">Symbols per second that demodulator expects; Phase 2 is faster.</param>
     public Channelizer(
         int inputRate,
         int outputRate,
@@ -146,7 +147,8 @@ public class Channelizer
         bool amMode = false,
         double channelCutoffHz = 0,
         double deviationHz = 5000.0,
-        string? p25Demodulation = null)
+        string? p25Demodulation = null,
+        int p25SymbolRate = P25Simulcast.Phase1SymbolRate)
     {
         _inputRate = inputRate;
         _outputRate = outputRate;
@@ -155,7 +157,7 @@ public class Channelizer
         if (p25Demodulation is "lsm" or "auto")
         {
             if (outputRate != 48000) throw new ArgumentException("P25 simulcast requires 48 kHz output.", nameof(outputRate));
-            Simulcast = new P25Simulcast(p25Demodulation == "auto", deviationHz);
+            Simulcast = new P25Simulcast(p25Demodulation == "auto", deviationHz, p25SymbolRate);
         }
 
         int totalDecim = inputRate / outputRate;

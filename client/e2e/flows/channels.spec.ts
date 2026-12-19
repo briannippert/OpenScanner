@@ -16,6 +16,60 @@ test.describe('Channel Management', () => {
     }
   });
 
+  test('sets up a trunked P25 system', async ({ page }) => {
+    let saved: Record<string, unknown> | undefined;
+    await page.route(/\/api\/channels/, async route => {
+      if (route.request().method() === 'POST') {
+        saved = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: { id: 99 } });
+      } else {
+        await route.fulfill({ json: mockChannels });
+      }
+    });
+
+    await page.getByRole('button', { name: 'Add Channel' }).click();
+    await page.getByLabel('Frequency (MHz)').fill('851.5');
+    await page.getByLabel('Name').fill('County');
+    await page.getByLabel('Trunked system').check();
+    await page.getByLabel('Talkgroups').fill('police');
+    await page.getByRole('button', { name: 'Save' }).click();
+    expect(saved).toBeUndefined();
+
+    await page.getByLabel('Talkgroups').fill('1201, 1305');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => saved).toMatchObject({ mode: 'P25', p25Trunking: true, p25Talkgroups: '1201, 1305' });
+  });
+
+  test('asks for all the P25 Phase 2 system IDs, in hex', async ({ page }) => {
+    let saved: Record<string, unknown> | undefined;
+    await page.route(/\/api\/channels/, async route => {
+      if (route.request().method() === 'POST') {
+        saved = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: { id: 99 } });
+      } else {
+        await route.fulfill({ json: mockChannels });
+      }
+    });
+
+    await page.getByRole('button', { name: 'Add Channel' }).click();
+    await page.getByLabel('Frequency (MHz)').fill('771.10625');
+    await page.getByLabel('Name').fill('Phase 2');
+    await page.getByLabel('P25 phase').click();
+    await page.getByRole('option', { name: 'Phase 2 (TDMA)' }).click();
+    await page.getByLabel('WACN').fill('BEE0G');
+    await page.getByLabel('System ID').fill('2D1');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByLabel('NAC').fill('2D4');
+    await page.getByRole('button', { name: 'Save' }).click();
+    expect(saved).toBeUndefined();
+
+    await page.getByLabel('WACN').fill('BEE00');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => saved).toMatchObject({
+      mode: 'P25', p25Phase: 2, p25Wacn: 'BEE00', p25SystemId: '2D1', tone: '2D4', p25Demodulation: 'auto',
+    });
+  });
+
   test('can add an encryption key, and is stopped by one of the wrong length', async ({ page }) => {
     let saved: { encryptionKeys?: unknown } | undefined;
     await page.route(/\/api\/channels/, async route => {

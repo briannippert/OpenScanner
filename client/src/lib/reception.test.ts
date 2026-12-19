@@ -53,6 +53,29 @@ describe('diagnose', () => {
     expect(fix(both).fix).toBeUndefined();
   });
 
+  it('asks for missing Phase 2 system IDs, and does not suggest the Phase 1 filter', () => {
+    const phase2: Channel = { ...channel, p25Phase: 2 };
+    expect(ids(phase2, phase2)).toEqual(['system-ids']);
+    const known = { ...phase2, p25Wacn: 'BEE00', p25SystemId: '2D1' };
+    expect(ids(known, known)).toEqual([]);
+    expect(diagnose(known, known, state(failing), radios('FastScan', 'Digital'))[0].fix)
+      .toMatchObject({ channel: { p25Demodulation: 'auto' } });
+  });
+
+  it('explains why calls on a trunked system are missed', () => {
+    const system: Channel = { ...channel, p25Trunking: true, p25Phase: 2 };
+    const none: LiveMutes = { channels: [], scanMutes: [], mutedGroups: [] };
+    const trunk = { isReceiving: true, calls: [], followed: 4, missed: 0, outsideFrequencies: [] };
+    const found = (live: object, role: 'FastScan' | 'Hop' = 'FastScan') =>
+      diagnoseSilence(system, system, none, 1, state({ trunk: { ...trunk, ...live } }), radios(role, 'Digital'));
+    expect(ids(system, system)).toEqual([]);
+    expect(found({})).toEqual([]);
+    expect(found({ isReceiving: false }).map(f => f.id)).toEqual(['trunk-silent']);
+    expect(found({}, 'Hop').map(f => f.id)).toEqual(['trunk-hop']);
+    expect(found({ missed: 3, outsideFrequencies: [856, 857, 858, 859, 860] })[0].detail).toContain('859.0000 and 1 more MHz');
+    expect(found({ missed: 1 })[0].title).toBe('1 call was not followed');
+  });
+
   it('finds a weak signal, a wrong frequency and a tone that is not required', () => {
     expect(ids(channel, channel, state({ snrDb: 8, calibration: { samples: 30, offsetHz: -900, madHz: 20 } }))).toEqual(['weak', 'frequency']);
     const fm = { ...channel, mode: 'NFM', tone: '136.5' };

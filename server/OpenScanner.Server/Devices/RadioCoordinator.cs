@@ -152,7 +152,9 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         {
             sb.Append('|').Append(N(c.Frequency)).Append(':').Append(c.Mode).Append(':').Append(c.Tone).Append(':').Append(c.CtcssHz)
               .Append(':').Append(c.DmrSlot).Append(':').Append(c.DmrColorCode).Append(':').Append(c.DmrTalkgroup)
-              .Append(':').Append(c.Bandwidth).Append(':').Append(c.P25Demodulation).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
+              .Append(':').Append(c.Bandwidth).Append(':').Append(c.P25Demodulation)
+              .Append(':').Append(c.P25Phase).Append(':').Append(c.P25Slot).Append(':').Append(c.P25Wacn).Append(':').Append(c.P25SystemId)
+              .Append(':').Append(c.P25Trunking).Append(':').Append(c.P25Talkgroups).Append(':').Append(KeyFingerprint(c)).Append(':').Append(c.AlphaTag);
         }
         return sb.ToString();
     }
@@ -280,7 +282,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
                 IsHardwareConnected: state?.IsHardwareConnected ?? (attached && role == SdrRole.Idle),
                 GainClass: (a?.GainClass ?? GainClass.Analog).ToString(),
                 Gain: state?.Gain ?? a?.GainFor(),
-                CenterFrequency: fast?.CenterFrequency,
+                CenterFrequency: fast == null ? null : state?.CaptureCenterMHz ?? fast.CenterFrequency,
                 CurrentFrequency: a?.Role == SdrRole.Hop ? state?.CurrentFrequency : null,
                 Frequencies: a?.Channels.Select(c => c.Frequency).ToArray() ?? Array.Empty<double>())
             { ClippedPercent = state?.ClippedPercent };

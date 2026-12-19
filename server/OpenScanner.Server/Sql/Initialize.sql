@@ -68,6 +68,12 @@ CREATE TABLE IF NOT EXISTS channels (
     state TEXT,
     bandwidth TEXT,
     p25Demodulation TEXT,
+    p25Phase INTEGER,            -- 2 = Phase 2 (TDMA); NULL means Phase 1
+    p25Slot INTEGER,
+    p25Wacn TEXT,
+    p25SystemId TEXT,
+    p25Trunking INTEGER DEFAULT 0, -- a trunked system's control channel, whose calls are followed
+    p25Talkgroups TEXT,          -- the only talkgroups to follow, comma separated; NULL means all
     encryptionKeys TEXT
 );
 

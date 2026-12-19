@@ -4,13 +4,13 @@ using OpenScanner.Server.DSP;
 namespace OpenScanner.Server.Devices;
 
 /// <summary>FastScan measurements for one channel, reset when its pipeline is rebuilt.</summary>
-internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = null)
+internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = null, bool phase2 = false, bool control = false)
 {
     private readonly Queue<double> _offsets = new();
     private readonly Queue<bool> _links = new();
     private double? _floor;
     private long _lastSample, _lastCarrier, _lastLink;
-    private bool _pending, _pendingLdu2;
+    private bool _pending, _pendingLdu2, _pendingControl;
     private readonly Queue<bool> _ldu2 = new();
     private int _ldu2Errors;
     private int _errors;
@@ -29,6 +29,30 @@ internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = n
     public void Metadata(string line)
     {
         if (!p25) return;
+        if (phase2)
+        {
+            // Every Phase 2 control message carries its own check; dsd-fme names the ones that pass.
+            if (!line.Contains("P25p2 ")) return;
+            bool bad = line.Contains("R-S ERR") || line.Contains("CRC12 ERR") || line.Contains("CRC16 ERR");
+            if (!bad && !line.Contains(" MAC_")) return;
+            selector?.Report(!bad);
+            AddLink(bad);
+            return;
+        }
+        if (control)
+        {
+            // A Phase 1 control channel says nothing about messages that pass, so one is good unless
+            // an error has been printed by the time the next one starts.
+            bool failedCheck = line.Contains("CRC ERR");
+            if (_pendingControl && (failedCheck || line.Contains("Sync:")))
+            {
+                _pendingControl = false;
+                selector?.Report(!failedCheck);
+                AddLink(failedCheck);
+            }
+            if (line.Contains("Sync:")) _pendingControl = line.Contains("TSBK");
+            return;
+        }
         if (line.Contains("Sync:"))
         {
             _pending = line.Contains("LDU1");
@@ -50,6 +74,11 @@ internal sealed class ChannelDiagnostics(bool p25, P25AutoSelector? selector = n
         if (!failed && !line.Contains("Group Voice Channel User") && !line.Contains("Unit to Unit Voice Channel User")) return;
         _pending = false;
         selector?.Report(!failed);
+        AddLink(failed);
+    }
+
+    private void AddLink(bool failed)
+    {
         _links.Enqueue(failed);
         if (failed) _errors++;
         if (_links.Count > 100 && _links.Dequeue()) _errors--;
