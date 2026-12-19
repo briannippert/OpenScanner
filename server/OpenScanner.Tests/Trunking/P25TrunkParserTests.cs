@@ -55,6 +55,17 @@ public class P25TrunkParserTests
         Assert.Equal([new TrunkGrant(762_131_250, slot, 5, null, false)], Ready().Parse(line));
     }
 
+    [Theory]
+    [InlineData("  Channel 1 [20A0] Group 1 [5][0005]", 501_000_000, null)]
+    [InlineData("  Channel 1 [B015] Group 1 [5][0005]", 762_131_250, 2)]
+    public void ReadsTheChannelPlansOfNewerDsdFme(string line, long frequency, int? slot)
+    {
+        var parser = new P25TrunkParser();
+        parser.Parse(" Iden: 2; Base Frequency: 500000000 Hz; Bandwidth: 12500 Hz; Spacing: 6250 Hz; TX Offset: +3000000 Hz; FDMA;");
+        parser.Parse(" Iden: 11; Base Frequency: 762006250 Hz; Spacing: 12500 Hz; TX Offset: +30000000 Hz; TDMA;");
+        Assert.Equal([new TrunkGrant(frequency, slot, 5, null, null)], parser.Parse(line));
+    }
+
     [Fact]
     public void ReadsTwoPatchedCallsFromOneLine() =>
         Assert.Equal([new TrunkGrant(500_006_250, null, 7, null, null), new TrunkGrant(500_012_500, null, 8, null, null)],

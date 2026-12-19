@@ -17,7 +17,12 @@ internal readonly record struct TrunkGrant(long FrequencyHz, int? Slot, int Talk
 /// </summary>
 internal sealed partial class P25TrunkParser(TimeProvider? time = null)
 {
-    // "  Channel Identifier [3] Channel Type [3] Transmit Offset [2960]" for TDMA, "BW [5]" for
+    // dsd-fme from 12 December 2026 prints a channel plan on one line:
+    // " Iden: 3; Base Frequency: 762006250 Hz; Spacing: 12500 Hz; TX Offset: +30000000 Hz; TDMA;"
+    [GeneratedRegex(@"Iden: (?<id>\d+); Base Frequency: (?<base>\d+) Hz;.* Spacing: (?<spacing>\d+) Hz;.* (?<kind>[FT])DMA")]
+    private static partial Regex NewPlanRegex();
+
+    // Older versions print "  Channel Identifier [3] Channel Type [3] Transmit Offset [2960]" for TDMA, "BW [5]" for
     // FDMA, then on the next line "  Channel Spacing [064] Base Frequency [09157562] [762006250]".
     [GeneratedRegex(@"Channel Identifier \[(?<id>[0-9A-F])\] (?:BW|Channel Type \[(?<type>[0-9A-F])\])")]
     private static partial Regex PlanRegex();
@@ -57,6 +62,14 @@ internal sealed partial class P25TrunkParser(TimeProvider? time = null)
     {
         if (line.Contains(" TSBK") || line.Contains(" MAC_")) _heardAt = _time.GetTimestamp();
 
+        if (NewPlanRegex().Match(line) is { Success: true } one)
+        {
+            // This doesn't give the TDMA channel type. Phase 2 systems use two slots.
+            if (int.TryParse(one.Groups["id"].Value, out int id) && id < _plans.Length
+                && long.TryParse(one.Groups["base"].Value, out long baseHz) && long.TryParse(one.Groups["spacing"].Value, out long spacingHz))
+                _plans[id] = new Plan(baseHz, spacingHz, one.Groups["kind"].Value == "T" ? 2 : 1);
+            return [];
+        }
         if (PlanRegex().Match(line) is { Success: true } plan)
         {
             _pendingPlan = (Hex(plan, "id"), plan.Groups["type"].Success ? SlotsFor(Hex(plan, "type")) : 1);
@@ -64,8 +77,8 @@ internal sealed partial class P25TrunkParser(TimeProvider? time = null)
         }
         if (PlanFrequencyRegex().Match(line) is { Success: true } frequency)
         {
-            if (_pendingPlan is var (id, slots))
-                _plans[id] = new Plan(Hex(frequency, "base") * 5L, Hex(frequency, "spacing") * 125L, slots);
+            if (_pendingPlan is var (planId, slots))
+                _plans[planId] = new Plan(Hex(frequency, "base") * 5L, Hex(frequency, "spacing") * 125L, slots);
             _pendingPlan = null;
             return [];
         }
