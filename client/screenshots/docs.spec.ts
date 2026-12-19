@@ -143,11 +143,16 @@ test.describe('desktop', () => {
     await page.route(/\/api\/channels(\?.*)?$/, (route) => route.fulfill({ json: [{
       ...channels[1], tone: '136.5', highPriority: false,
     }, channels[0]] }));
+    await page.route(/\/api\/transmissions\?channel=/, (route) => route.fulfill({ json: {
+      items: [{ id: 'last', timestamp: new Date().toISOString(), frequency: channels[1].frequency, alphaTag: channels[1].alphaTag, description: '', audio_path: 'last.wav' }],
+      nextCursor: null,
+    } }));
     await load(page);
     await page.getByRole('button', { name: 'Manage channels' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Edit County Fire Disp' }).click();
-    await dialog.getByRole('button', { name: 'This channel sounds bad' }).click();
+    await dialog.getByRole('button', { name: 'Check the sound' }).click();
+    await expect(dialog.getByText('Last call:')).toBeVisible();
     await page.mouse.move(0, 0);
     await settle(page);
     await dialog.screenshot({ path: `${ASSETS}/channel-sounds-bad.png` });

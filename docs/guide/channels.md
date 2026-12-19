@@ -32,7 +32,7 @@ The editor has four parts. **Basics** and **Reception** are always open. **Detai
 | **Bandwidth** | FM and NFM only. See [Analog options](#analog-options). |
 | **Slot, Color Code, Talkgroup ID** | DMR only. See [DMR options](#dmr-options). |
 
-For a saved SDR channel, this part also shows the signal now, how far recent calls were above the noise, and the share of P25 checks that failed. The readings appear while an SDR fast-scans the channel. See [A channel that sounds bad](#a-channel-that-sounds-bad).
+For a saved SDR channel, this part also shows the signal now, how far recent calls were above the noise, and the share of P25 checks that failed. The readings appear while an SDR fast-scans the channel. See [A channel that sounds bad or is silent](#a-channel-that-sounds-bad-or-is-silent).
 
 ### Details
 
@@ -62,21 +62,35 @@ While the switch is off, the tone is only a note shown on the display, and anyth
 
 OpenScanner can require a CTCSS tone from 60 to 260 Hz. A DCS code or a P25 NAC on an SDR channel is always only a note. [Monitor](#monitor) still lets you listen without the tone.
 
-## A channel that sounds bad
+## A channel that sounds bad or is silent
 
-Edit the channel and choose **This channel sounds bad** under **Reception**. OpenScanner checks its recent readings for:
+Edit the channel and choose **Check the sound** under **Reception**.
+
+The check first looks for reasons you would hear nothing:
 
 | Problem | Suggested fix |
 |---|---|
-| The SDR is overloaded by strong signals | Lower the SDR's gain. This applies at once, to every channel on that SDR. |
+| The scanner is held on another channel | Resume scanning. |
+| The channel or its scan group is avoided | Stop avoiding it. |
+| No SDR is scanning the channel, or its SDR is not receiving | Turn on **High priority**, or check the SDR's connection. |
+| The channel, its group or its tag is [muted](#mute-live-audio) | Unmute it, for everyone listening. |
+| The volume is off in this browser | Turn the volume on. |
+
+It then looks at recent calls for reasons they would sound bad:
+
+| Problem | Suggested fix |
+|---|---|
+| The SDR is overloaded by strong signals | Lower the SDR's gain. |
 | The channel has a tone that isn't required | Turn on **Only open for this tone**. |
-| The signal is weak | Improve the antenna or its location. |
+| The signal is weak | Improve the antenna or its location. If the gain is set by hand and has room, raise it. |
 | Calls are received off frequency | Check the SDR's [PPM](settings.md#frequency-correction) or the channel's frequency. |
 | Many P25 checks fail | Try the narrow filter, then Automatic decoding. |
 
-Use the button in a suggestion to make the change. Changes to the channel take effect when you save it. Make one change, listen to a few calls, then check again.
+Use the button in a suggestion to make the change. Changes to the channel take effect when you save it. A gain change applies at once, to every channel on that SDR. The check then keeps the readings from before it, so you can compare them after a few calls, and a button to put the gain back. Make one change at a time.
 
-The check needs recent calls. If it finds nothing, try again after the channel has been active.
+**Last call** shows when the channel was last recorded. Many channels are quiet for hours. Play the recording to tell where a problem is: if it is clear but live audio is missing or choppy, the cause is the browser or its connection, not the radio.
+
+**Good**, **Fair** or **Poor reception** sums up the readings. Reception is poor when recent calls are less than 12 dB above the noise or at least 10% of P25 checks fail, and fair below 18 dB or from 5%. If nothing has been measured yet, check again after a call.
 
 ![The check suggesting that a channel require its tone](../assets/channel-sounds-bad.png){ .screenshot }
 

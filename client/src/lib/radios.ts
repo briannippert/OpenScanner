@@ -58,6 +58,15 @@ export const MANUAL_GAIN = 30;
 export const lowerGain = (gain: number): number | null =>
     gain === 0 ? MANUAL_GAIN : gain > 6 ? Math.round((gain - 6) * 10) / 10 : null;
 
+/** The highest gain suggested for a weak channel. Above it, most SDRs overload sooner than they hear better. */
+const HIGHEST_SUGGESTED_GAIN = 42;
+
+/** The next gain to try for a weak signal, or null on automatic or when it is already high. */
+export const higherGain = (gain: number): number | null =>
+    gain > 0 && gain + 6 <= HIGHEST_SUGGESTED_GAIN ? Math.round((gain + 6) * 10) / 10 : null;
+
+export const gainName = (gain: number) => gain === 0 ? 'automatic' : `${gain} dB`;
+
 /** Clipped samples, in percent, from which an SDR counts as overloaded. A healthy one stays near zero. */
 const OVERLOAD_PERCENT = 1;
 
