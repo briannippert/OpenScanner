@@ -228,6 +228,7 @@ public class RadioCoordinatorTests : IDisposable
         {
             IsHardwareConnected = true,
             ParallelChannels = new[] { new ParallelChannelState(Ch(155.0), false, -90, false, DeviceId: fast.DeviceId) },
+            ClippedPercent = 17.5,
         });
         hop.Raise(hop.State with { Status = "RECEIVING", CurrentFrequency = 460.0, SourceID = 42 });
 
@@ -238,6 +239,9 @@ public class RadioCoordinatorTests : IDisposable
         Assert.True(state.IsHardwareConnected);
         Assert.Single(state.ParallelChannels!);
         Assert.Equal(new[] { "FastScan", "Hop" }, state.Devices!.Select(d => d.Role).OrderBy(r => r));
+        // An overload belongs to the SDR it was measured on.
+        Assert.Equal(17.5, state.Devices!.Single(d => d.Role == "FastScan").ClippedPercent);
+        Assert.Null(state.Devices!.Single(d => d.Role == "Hop").ClippedPercent);
     }
 
     [Fact]

@@ -282,7 +282,8 @@ public class RadioCoordinator : BackgroundService, IRadioSource
                 Gain: state?.Gain ?? a?.GainFor(),
                 CenterFrequency: fast?.CenterFrequency,
                 CurrentFrequency: a?.Role == SdrRole.Hop ? state?.CurrentFrequency : null,
-                Frequencies: a?.Channels.Select(c => c.Frequency).ToArray() ?? Array.Empty<double>());
+                Frequencies: a?.Channels.Select(c => c.Frequency).ToArray() ?? Array.Empty<double>())
+            { ClippedPercent = state?.ClippedPercent };
         }
     }
 

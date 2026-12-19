@@ -60,7 +60,7 @@ describe('SettingsManager sections', () => {
 
   it('opens on the page it is given', async () => {
     render(<SettingsManager open onClose={() => {}} section="storage" />);
-    expect(await screen.findByRole('heading', { name: 'Storage' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Recordings & Storage' })).toBeInTheDocument();
   });
 
   it('shows the version on the Software Update page', async () => {
@@ -122,19 +122,38 @@ describe('SettingsManager diagnostics', () => {
     expect(calls).toEqual(['close settings', 'open rf debug']);
   });
 
-  it('offers the transcript and recording downloads even when no debug tools are wired up', async () => {
-    render(<SettingsManager open onClose={() => {}} />);
+  it('keeps the transcript and recording downloads with the recordings', async () => {
+    render(<SettingsManager open onClose={() => {}} section="storage" />);
 
-    await screen.findByRole('heading', { name: 'Transcription' });
-    goTo('Diagnostics');
-
-    expect(screen.queryByText('RF Spectrum Debug')).not.toBeInTheDocument();
-    const link = within(rowFor('Transcriptions')).getByRole('link', { name: 'Download' });
+    await screen.findByRole('heading', { name: 'Recordings & Storage' });
+    const link = within(rowFor('Download transcripts')).getByRole('link', { name: 'Download' });
     expect(link.getAttribute('href')).toMatch(/\/api\/transcription\/export$/);
     expect(link).toHaveAttribute('download');
-    const audio = within(rowFor('Recordings')).getByRole('link', { name: 'Download' });
+    const audio = within(rowFor('Download recordings')).getByRole('link', { name: 'Download' });
     expect(audio.getAttribute('href')).toMatch(/\/api\/transcription\/export\/audio$/);
     expect(audio).toHaveAttribute('download');
+  });
+
+  it('groups 10-codes and PowerDMS under Call Information', async () => {
+    const calls: string[] = [];
+    render(<SettingsManager open onClose={() => calls.push('close settings')} section="calls" onOpenTenCodes={() => calls.push('open 10-codes')} />);
+
+    await screen.findByRole('heading', { name: 'Call Information' });
+    expect(await screen.findByRole('combobox', { name: 'Default 10-code state' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'PowerDMS department' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit 10-codes' }));
+    expect(calls).toEqual(['close settings', 'open 10-codes']);
+  });
+
+  it('switches the gain when no SDR is listed', async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve({
+      ok: true, json: async () => (url.endsWith('/api/settings') ? { SdrGain: '0' } : {}),
+    }));
+    render(<SettingsManager open onClose={() => {}} section="radios" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tuner gain: Manual' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/scanner/gain'),
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ value: 30 }) })));
+    expect(screen.getByRole('spinbutton', { name: 'Tuner gain in dB' })).toHaveValue(30);
   });
 });
 

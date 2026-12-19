@@ -53,6 +53,8 @@ export interface ParallelChannelState {
     isActive: boolean;
     signalStrength: number;
     currentSignalDb?: number | null;
+    /** How far above the idle noise recent transmissions peaked, in dB. */
+    snrDb?: number | null;
     isRecording: boolean;
     sourceID?: number;
     targetID?: number;
@@ -129,6 +131,8 @@ export interface SdrDeviceState {
     centerFrequency?: number;
     currentFrequency?: number;
     frequencies: number[];
+    /** Worst share of clipped samples in the last few minutes, in percent. */
+    clippedPercent?: number | null;
 }
 
 /** One dongle and its stored settings (GET /api/radios). */

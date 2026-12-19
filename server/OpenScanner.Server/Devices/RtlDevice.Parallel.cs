@@ -176,6 +176,7 @@ public partial class RtlDevice
         var buffer = new byte[bufferSize + 1];
         int carried = 0;
         var baseStream = process.StandardOutput.BaseStream;
+        var overload = _overload;
         var lastFftUpdate = DateTime.MinValue;
         var lastMeterUpdate = DateTime.MinValue;
         var segmentStartTime = DateTime.UtcNow;
@@ -228,6 +229,7 @@ public partial class RtlDevice
                 // Distribute IQ to ALL channel pipelines (never skip - audio data must be continuous)
                 if (!ReferenceEquals(_parallelPipelines, pipelines)) break;
                 DistributeIQ(pipelines, batch, buffer, iqBytes);
+                overload.Observe(buffer.AsSpan(0, iqBytes), sampleRate, Environment.TickCount64);
 
                 // Rate-limited FFT for spectrum display (~50 Hz)
                 if ((DateTime.UtcNow - lastFftUpdate).TotalMilliseconds >= 20)
@@ -483,8 +485,8 @@ public partial class RtlDevice
             Calibration: p.Diagnostics.Reading,
             DeviceId: DeviceId,
             EncryptedCall: _parallelEncrypted.TryGetValue(p.Channel.Frequency, out var enc) ? enc.Label : null
-        ) { CurrentSignalDb = p.MeasuredPowerDb }).ToArray();
+        ) { CurrentSignalDb = p.MeasuredPowerDb, SnrDb = p.Diagnostics.SnrDb }).ToArray();
 
-        UpdateState(s => s with { ParallelChannels = states });
+        UpdateState(s => s with { ParallelChannels = states, ClippedPercent = _overload.ClippedPercent });
     }
 }

@@ -48,9 +48,9 @@ test.describe('Multiple SDRs', () => {
     await expect(dialog.getByRole('heading', { name: 'Radios' })).toBeVisible();
     await expect(dialog.getByTestId('plan-summary')).toHaveText('2 of 2 channels fast-scanned across 2 SDRs');
     await expect(dialog.getByTestId('radio-sn:ROOF').getByLabel('SDR name')).toHaveValue('Roof');
-    await expect(dialog.getByTestId('radio-sn:ROOF').getByLabel('Digital dB')).toHaveValue('28');
+    await expect(dialog.getByTestId('radio-sn:ROOF').getByLabel('Gain in dB', { exact: true })).toHaveValue('28');
 
-    await dialog.getByRole('button', { name: 'Manual' }).click();
+    await dialog.getByRole('button', { name: 'Manual', exact: true }).click();
     await expect.poll(() => writes.find(w => w.url.endsWith('/api/radios/mode'))?.body).toEqual({ mode: 'manual' });
     await expect(dialog.getByText(/Manual uses the SDR you pick/)).toBeVisible();
   });
@@ -61,7 +61,7 @@ test.describe('Multiple SDRs', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Radios' }).click();
 
-    const gain =page.getByTestId('radio-sn:ATTIC').getByLabel('Analog dB');
+    const gain = page.getByTestId('radio-sn:ATTIC').getByLabel('Gain in dB', { exact: true });
     await gain.fill('35');
     await gain.press('Enter');
 

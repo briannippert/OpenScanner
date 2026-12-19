@@ -53,11 +53,12 @@ Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in 
 
 ## Receiving a signal but digital audio is garbled or silent
 
+- Edit the channel and choose [**This channel sounds bad**](guide/channels.md#a-channel-that-sounds-bad). It checks for the common causes and suggests a fix.
 - Check that **Mode** matches the channel (P25, DMR or NFM).
 - If one P25 channel breaks up while others on the same SDR sound clear,
-  compare [P25 demodulation settings](guide/channels.md#p25-demodulation).
+  compare [P25 decoding settings](guide/channels.md#p25-decoding).
   Try fixed **Simulcast (LSM / CQPSK)** for a strong but garbled signal,
-  or **C4FM** if Auto made a previously clear channel worse.
+  or **C4FM** if Automatic made a previously clear channel worse.
   Try **P25 filter → Narrow** on that channel and compare several calls
   before changing the gain or tuning of the entire SDR.
 - If the scanner shows activity without speech, open [P25 Data](guide/dashboard.md#p25-data),
@@ -66,7 +67,7 @@ Check **Avoid Channel** and [**Avoid group**](guide/channels.md#scan-groups) in 
 - If several channels on one dongle are affected, check its **PPM** under
   **Radios** using the [frequency correction guide](guide/settings.md#frequency-correction).
 - For DMR, check the **Color Code** and **Slot**.
-- Try adjusting the gain: too low misses weak signals, too high overloads on strong ones. Digital channels often decode better with less gain; with **Radios** you can set the **Digital** gain on its own.
+- Try adjusting the gain: too low misses weak signals, too high overloads on strong ones. Digital channels often decode better with less gain; a dongle's card in **Settings → Radios** warns when it is overloaded.
 
 ## A channel shows ENCRYPTED
 
@@ -86,7 +87,7 @@ If the type and ID match but the voice is garbled, the key itself is probably wr
 
 ## The disk is filling up
 
-OpenScanner removes the oldest non-favorite recordings when free space drops below 2 GB. To free space sooner, delete recordings from the history or use **Delete All Recordings** in [Settings → Storage](guide/settings.md#storage).
+OpenScanner removes the oldest non-favorite recordings when free space drops below 2 GB. To free space sooner, delete recordings from the history or use **Delete All Recordings** in [Settings → Recordings & Storage](guide/settings.md#recordings-storage).
 
 ## An update failed
 

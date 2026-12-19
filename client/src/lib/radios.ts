@@ -39,3 +39,26 @@ export function calibration(state: ScannerState | undefined, current: number, de
     if (candidates[candidates.length - 1].ppm - candidates[0].ppm > 1) return null;
     return candidates.sort((a, b) => b.samples - a.samples || a.madHz - b.madHz)[0];
 }
+
+export type GainKey = 'gainAnalog' | 'gainDigital' | 'gainMixed';
+
+export const GAIN_KEYS: GainKey[] = ['gainAnalog', 'gainDigital', 'gainMixed'];
+
+/** The gains an SDR uses with its present channels. A hopping SDR switches gain with each channel. */
+export const gainsInUse = (planned?: PlanDevice): GainKey[] => {
+    if (!planned || planned.role === 'Idle') return [];
+    if (planned.gainClass === 'Mixed') return planned.role === 'Hop' ? ['gainAnalog', 'gainDigital'] : ['gainMixed'];
+    return [planned.gainClass === 'Digital' ? 'gainDigital' : 'gainAnalog'];
+};
+
+/** Where Manual gain starts, in dB: below what automatic gain usually picks, and enough for most antennas. */
+export const MANUAL_GAIN = 30;
+
+/** The next gain to try when `gain` overloads the SDR (0 is automatic), or null when it is already low. */
+export const lowerGain = (gain: number): number | null =>
+    gain === 0 ? MANUAL_GAIN : gain > 6 ? Math.round((gain - 6) * 10) / 10 : null;
+
+/** Clipped samples, in percent, from which an SDR counts as overloaded. A healthy one stays near zero. */
+const OVERLOAD_PERCENT = 1;
+
+export const isOverloaded = (clippedPercent: number | null | undefined) => (clippedPercent ?? 0) >= OVERLOAD_PERCENT;

@@ -7,37 +7,15 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import StatusChip from '../common/StatusChip';
 import ConfirmDialog from '../common/ConfirmDialog';
 import type { AssignmentMode, PlanDevice, Radio, RadiosResponse, ScannerState } from '../../types';
-import { calibration, planSummary, roleSummary } from '../../lib/radios';
+import Disclosure from '../common/Disclosure';
+import GainControl from './GainControl';
+import NumberField from './NumberField';
+import { calibration, GAIN_KEYS, gainsInUse, isOverloaded, lowerGain, planSummary, roleSummary, type GainKey } from '../../lib/radios';
 import type { RadioPatch } from '../../hooks/useRadios';
 
 const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
-/** A number input that saves on blur or Enter, not on every keystroke (each save restarts the SDR). */
-const NumberField: React.FC<{
-    label: string; value: number; min: number; max: number; step?: number; onCommit: (v: number) => void; width?: number;
-}> = ({ label, value, min, max, step = 0.1, onCommit, width = 96 }) => {
-    // Seeded from the saved value; the caller keys this by that value, so a save (or a
-    // change from elsewhere) remounts it with the new one.
-    const [draft, setDraft] = useState(String(value));
-    const commit = () => {
-        const v = parseFloat(draft);
-        if (!Number.isFinite(v) || v < min || v > max) { setDraft(String(value)); return; }
-        if (v !== value) onCommit(v);
-    };
-    return (
-        <TextField
-            label={label}
-            type="number"
-            size="small"
-            value={draft}
-            inputProps={{ min, max, step, 'aria-label': label }}
-            onChange={e => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-            sx={{ width }}
-        />
-    );
-};
+const GAIN_LABEL: Record<GainKey, string> = { gainAnalog: 'Analog gain', gainDigital: 'Digital gain', gainMixed: 'Mixed gain' };
 
 /** The SDR's name, saved on blur or Enter. Keyed by the saved name, like NumberField. */
 const LabelField: React.FC<{ value: string; onCommit: (v: string) => void }> = ({ value, onCommit }) => {
@@ -65,6 +43,15 @@ const RadioCard: React.FC<{
 }> = ({ radio, planned, scannerState, single, onUpdate, onForget }) => {
     const live = scannerState?.devices?.find(d => d.id === radio.id);
     const measured = calibration(scannerState, radio.ppm, radio.id, single);
+    const inUse = gainsInUse(planned);
+    const overloaded = radio.attached && radio.enabled && isOverloaded(live?.clippedPercent);
+    const lower = Object.fromEntries(inUse.flatMap(key => {
+        const gain = lowerGain(radio[key]);
+        return gain == null ? [] : [[key, gain]];
+    }));
+    const lowered = Object.values(lower);
+    const gainControl = (key: GainKey, label: string) =>
+        <GainControl key={key} label={label} value={radio[key]} onCommit={v => onUpdate({ [key]: v })} />;
 
     const chip = !radio.attached
         ? { label: 'UNPLUGGED', tone: 'error' as const }
@@ -104,15 +91,23 @@ const RadioCard: React.FC<{
             {radio.attached && radio.enabled && (
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
                     {roleSummary(planned)}
-                    {planned && planned.role === 'FastScan' && planned.gainClass !== 'Mixed' && ` · ${planned.gainClass.toLowerCase()} gain`}
-                    {planned && planned.role === 'FastScan' && planned.gainClass === 'Mixed' && ' · mixed gain'}
                 </Typography>
             )}
 
-            <Box sx={{ display: 'flex', gap: 1.5, mt: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-                <NumberField label="Analog dB" key={`gainAnalog-${radio.gainAnalog}`} value={radio.gainAnalog} min={0} max={60} onCommit={v => onUpdate({ gainAnalog: v })} />
-                <NumberField label="Digital dB" key={`gainDigital-${radio.gainDigital}`} value={radio.gainDigital} min={0} max={60} onCommit={v => onUpdate({ gainDigital: v })} />
-                <NumberField label="Mixed dB" key={`gainMixed-${radio.gainMixed}`} value={radio.gainMixed} min={0} max={60} onCommit={v => onUpdate({ gainMixed: v })} />
+            {overloaded && (
+                <Alert severity="warning" sx={{ mt: 1.5 }} action={lowered.length > 0 && (
+                    <Button color="inherit" size="small" onClick={() => onUpdate(lower)}>
+                        {lowered.length === 1 ? `Set to ${lowered[0]} dB` : 'Lower gain'}
+                    </Button>
+                )}>
+                    <strong>Overloaded: lower the gain.</strong> Strong signals cut off up to {live!.clippedPercent}% of
+                    the samples in the last few minutes, which can garble every channel on this SDR.
+                    {lowered.length === 0 && ' The gain is already low, so move the antenna or add an attenuator.'}
+                </Alert>
+            )}
+
+            <Box sx={{ display: 'flex', columnGap: 3, rowGap: 1.5, mt: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+                {inUse.map(key => gainControl(key, inUse.length === 1 ? 'Gain' : GAIN_LABEL[key]))}
                 <NumberField label="PPM" key={`ppm-${radio.ppm}`} value={radio.ppm} min={-500} max={500} onCommit={v => onUpdate({ ppm: v })} />
                 {radio.attached && radio.enabled && planned?.role === 'FastScan' && (
                     measured ? (
@@ -126,6 +121,17 @@ const RadioCard: React.FC<{
                         <Typography variant="caption" color="text.secondary">Waiting for a stable carrier to estimate PPM</Typography>
                     )
                 )}
+            </Box>
+
+            <Box sx={{ mt: 1 }}>
+                <Disclosure title="Advanced">
+                    <Typography variant="caption" color="text.secondary">
+                        {inUse.length > 0
+                            ? 'Not in use now. An SDR has its own gain for carrying analog channels, digital channels, or both, and switches when its channels change.'
+                            : 'The gain used depends on whether this SDR carries analog channels, digital channels, or both.'}
+                    </Typography>
+                    {GAIN_KEYS.filter(key => !inUse.includes(key)).map(key => gainControl(key, GAIN_LABEL[key]))}
+                </Disclosure>
             </Box>
         </Box>
     );
@@ -209,11 +215,9 @@ const RadiosSection: React.FC<Props> = ({ radios, error, scannerState, onSetMode
             </ConfirmDialog>
 
             <Typography variant="caption" color="text.secondary" component="div">
-                Gain is in dB; 0 uses the tuner&apos;s AGC. An SDR carrying only digital (P25/DMR) channels uses the
-                digital gain, which usually wants to be lower: overload and intermodulation break symbol decoding long
-                before they are audible. Analog-only SDRs use the analog gain, and an SDR carrying both uses the mixed
-                gain. A hopping SDR switches gain with each channel. PPM corrects the dongle&apos;s crystal error; each
-                dongle has its own.
+                Start with Automatic gain. Use Manual if an SDR is overloaded, or to bring up weak
+                signals. Digital channels usually want less gain than analog ones. PPM corrects the
+                dongle&apos;s crystal error; each dongle has its own.
             </Typography>
         </>
     );

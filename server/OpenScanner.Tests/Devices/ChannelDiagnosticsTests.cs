@@ -44,6 +44,25 @@ public class ChannelDiagnosticsTests
     }
 
     [Fact]
+    public void SnrIsTheMedianPeakOfRecentTransmissions()
+    {
+        var meter = new ChannelDiagnostics(false);
+        long now = 0;
+        void Call(double peak)
+        {
+            meter.Observe(now += 100, false, -50, 0);
+            meter.Observe(now += 100, true, -50 + peak / 2, 0);
+            meter.Observe(now += 100, true, -50 + peak, 0);
+        }
+        Call(10);
+        Assert.Null(meter.SnrDb); // still on the air
+        Call(30);
+        Call(12);
+        meter.Observe(now + 100, false, -50, 0);
+        Assert.Equal(12, meter.SnrDb!.Value, 0.2);
+    }
+
+    [Fact]
     public void LinkStatisticsIgnoreTerminatorsAndKeepLastHundredChecks()
     {
         var meter = new ChannelDiagnostics(true);

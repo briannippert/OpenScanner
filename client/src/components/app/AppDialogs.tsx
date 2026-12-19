@@ -3,6 +3,7 @@ import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
   CommandPalette, TenCodeManager,
 } from '../../lazyDialogs';
+import { LiveStateContext } from '../common/LiveStateContext';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 
 /**
@@ -14,15 +15,17 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
   return (
     <Suspense fallback={null}>
       {dialogs.wasOpened('channels') && (
-        <ChannelManager
-          open={dialogs.isOpen('channels')}
-          onClose={dialog.channels.close}
-          channels={scanner.channels}
-          onSave={scanner.handleSaveChannel}
-          onDelete={scanner.handleDeleteChannel}
-          fromRadio={app.receiver.isSdr ? undefined : app.receiver.name}
-          hasSdr={app.receiver.hasSdr}
-        />
+        <LiveStateContext value={dialogs.isOpen('channels') ? scannerState : undefined}>
+          <ChannelManager
+            open={dialogs.isOpen('channels')}
+            onClose={dialog.channels.close}
+            channels={scanner.channels}
+            onSave={scanner.handleSaveChannel}
+            onDelete={scanner.handleDeleteChannel}
+            fromRadio={app.receiver.isSdr ? undefined : app.receiver.name}
+            hasSdr={app.receiver.hasSdr}
+          />
+        </LiveStateContext>
       )}
       {dialogs.wasOpened('fireTones') && (
         <FireToneManager

@@ -30,7 +30,12 @@ public record ScannerState(
     ParallelChannelState[]? ParallelChannels = null,
     SdrDeviceState[]? Devices = null,
     string? EncryptedCall = null // an encrypted call with no key for it is on the current channel
-);
+)
+{
+    /// <summary>One SDR's own overload reading, sent to clients as <see cref="SdrDeviceState.ClippedPercent"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? ClippedPercent { get; init; }
+}
         
 
 /// <summary>
@@ -71,6 +76,9 @@ public record ParallelChannelState(
 {
     /// <summary>FastScan power in dBFS, or the original receiver reading for a combined call.</summary>
     public double? CurrentSignalDb { get; init; } = SignalStrength;
+
+    /// <summary>How far above the channel's idle noise its recent transmissions peaked, in dB. Null until one has been heard.</summary>
+    public double? SnrDb { get; init; }
 }
 
 /// <summary>Recent link-control and LDU2 encryption sync checks, each limited to 100 results.</summary>

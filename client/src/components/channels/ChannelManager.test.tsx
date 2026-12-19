@@ -4,7 +4,8 @@ import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChannelManager from './ChannelManager';
 import theme from '../../theme/theme';
-import type { Channel, RadiosResponse } from '../../types';
+import type { Channel, RadiosResponse, ScannerState } from '../../types';
+import { LiveStateContext } from '../common/LiveStateContext';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
@@ -117,7 +118,7 @@ describe('ChannelManager with a radio and an SDR', () => {
   it('adds channels to the SDR, unless told otherwise', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Add Channel' }));
-    expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('Auto (default)');
+    expect(screen.getByRole('combobox', { name: 'P25 decoding' })).toHaveTextContent('Automatic');
     expect(screen.getByRole('combobox', { name: 'Listen with' })).toHaveTextContent('RTL-SDR');
   });
 
@@ -135,13 +136,13 @@ it('saves the narrow filter and simulcast demodulator independently on SDR P25',
   const channel = { ...channels[0], mode: 'P25' };
   render(<ChannelManager open onClose={() => {}} channels={[channel]} onSave={onSave} onDelete={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Fire' }));
-  expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('C4FM');
+  expect(screen.getByRole('combobox', { name: 'P25 decoding' })).toHaveTextContent('C4FM');
   const filter = screen.getByRole('combobox', { name: 'P25 filter' });
   expect(filter).toHaveTextContent('Standard');
   fireEvent.mouseDown(filter);
   fireEvent.click(screen.getByRole('option', { name: /Narrow/ }));
-  expect(screen.getByRole('combobox', { name: 'P25 demodulation' })).toHaveTextContent('C4FM');
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 demodulation' }));
+  expect(screen.getByRole('combobox', { name: 'P25 decoding' })).toHaveTextContent('C4FM');
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'P25 decoding' }));
   fireEvent.click(screen.getByRole('option', { name: /Simulcast/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 1, bandwidth: 'p25-narrow', p25Demodulation: 'lsm' }));
@@ -218,5 +219,108 @@ describe('browsing channels', () => {
     expect(screen.getByLabelText('New group')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: /Channels/ }));
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Central');
+  });
+});
+
+describe('the tone field', () => {
+  beforeEach(() => {
+    fetchMock.mockReset().mockImplementation(async (url: string) => respond(url === '/api/scan-groups' ? [] : radios('auto')));
+  });
+  const edit = (extra: Partial<Channel>) => {
+    const onSave = vi.fn();
+    render(<ChannelManager open onClose={() => {}} channels={[{ ...channels[0], ...extra }]} onSave={onSave} onDelete={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
+    return onSave;
+  };
+  const tone = () => screen.getByRole('textbox', { name: 'Tone' });
+  const only = () => screen.getByRole('switch', { name: 'Only open for this tone' });
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  it('says when a typed tone is only a note, and can require it', () => {
+    const onSave = edit({ tone: '136.5 PL' });
+    expect(tone()).toHaveValue('136.5 PL');
+    expect(only()).not.toBeChecked();
+    expect(screen.getByText(/only a note for now/)).toBeInTheDocument();
+    fireEvent.click(only());
+    expect(screen.queryByText(/only a note for now/)).not.toBeInTheDocument();
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ctcssHz: 136.5 }));
+  });
+
+  it('leaves both settings alone when the tone was not touched', () => {
+    const onSave = edit({ tone: 'Dispatch PL', ctcssHz: 136.5 });
+    expect(tone()).toHaveValue('136.5');
+    expect(only()).toBeChecked();
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ tone: 'Dispatch PL', ctcssHz: 136.5 }));
+  });
+
+  it('stops requiring a tone when the switch is off or the tone is cleared', () => {
+    const onSave = edit({ tone: '', ctcssHz: 136.5 });
+    fireEvent.click(only());
+    save();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ tone: '136.5', ctcssHz: null }));
+  });
+
+  it('will not save a required tone the receiver cannot use', () => {
+    const onSave = edit({ ctcssHz: 136.5 });
+    fireEvent.change(tone(), { target: { value: 'D023' } });
+    expect(screen.getByText(/Enter a CTCSS tone/)).toBeInTheDocument();
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(tone(), { target: { value: '' } });
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ tone: '', ctcssHz: null }));
+  });
+
+  it('cannot require a DCS code', () => {
+    edit({ tone: 'D023' });
+    expect(only()).toBeDisabled();
+  });
+
+  it('drops the required tone when the channel turns digital', () => {
+    const onSave = edit({ ctcssHz: 136.5 });
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
+    fireEvent.click(screen.getByRole('option', { name: 'P25 (Digital)' }));
+    save();
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('ctcssHz');
+  });
+});
+
+it('shows what is set in the closed sections of the editor', () => {
+  fetchMock.mockReset().mockResolvedValue(respond([]));
+  render(<ChannelManager open onClose={() => {}} channels={[{ ...channels[0], city: 'Salem', state: 'NH', tag: 'Fire', highPriority: true }]}
+    onSave={() => {}} onDelete={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
+  expect(screen.getByText('Salem, NH · Fire')).toBeInTheDocument();
+  expect(screen.getByText('High priority')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+  expect(screen.getByText(/High priority \(/)).toBeVisible();
+});
+
+describe('a channel that sounds bad', () => {
+  const state = {
+    status: 'SCANNING', signalStrength: 0,
+    devices: [{ id: 'sn:A', label: 'SDR A', clippedPercent: 18 }],
+    parallelChannels: [{ channel: { id: 1 }, isActive: false, signalStrength: -50, currentSignalDb: -50, snrDb: 25, isRecording: false, deviceId: 'sn:A' }],
+  } as unknown as ScannerState;
+
+  it('shows the readings and fixes the SDR gain or the channel', async () => {
+    fetchMock.mockReset().mockImplementation(async (url: string) => respond(url === '/api/scan-groups' ? [] : radios('auto')));
+    render(<LiveStateContext value={state}><ChannelManager open onClose={() => {}} channels={[{ ...channels[0], tone: '136.5' }]}
+      onSave={() => {}} onDelete={() => {}} /></LiveStateContext>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fire' }));
+    expect(screen.getByTestId('reception')).toHaveTextContent('On SDR A · signal now -50 dB · recent calls 25 dB above noise');
+
+    fireEvent.click(screen.getByRole('button', { name: 'This channel sounds bad' }));
+    expect(screen.getByText('SDR A is overloaded')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Set SDR A gain to 30 dB' }));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/radios\/sn%3AA$/), expect.objectContaining({ method: 'PUT', body: JSON.stringify({ gainAnalog: 30 }) }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Only open for this tone' }));
+    expect(screen.getByRole('switch', { name: 'Only open for this tone' })).toBeChecked();
+    expect(screen.queryByText(/tone is not required/)).not.toBeInTheDocument();
   });
 });

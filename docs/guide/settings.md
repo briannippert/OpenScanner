@@ -2,7 +2,7 @@
 
 Open **Settings** from the header. Pick a page from the list on the left (a row of tabs on a phone). Changes apply immediately.
 
-The pages are in two groups: **Settings** (Audio, Transcription, Radios, Notifications, Integrations, Storage, Display) and **System** (Software Update, Diagnostics, Power).
+The pages are in two groups: **Settings** (Audio, Transcription, Radios, Notifications, Call Information, Recordings & Storage, Display) and **System** (Software Update, Diagnostics, Power).
 
 ![Settings, with the list of pages on the left](../assets/settings.png){ .screenshot }
 
@@ -44,11 +44,13 @@ Each dongle has a card:
 |---|---|
 | **Name** | Your name for the dongle, e.g. `Roof`. |
 | **On/off switch** | Stop using the dongle without unplugging it. |
-| **Analog dB / Digital dB / Mixed dB** | Tuner gain when the dongle carries only analog, only digital, or both kinds of channel. `0` is automatic. See [Gain](multiple-sdrs.md#gain). |
+| **Gain** | **Automatic**, or **Manual** with a value in dB. This is the gain in use now; the ones for other kinds of channel are under **Advanced**. See [Gain](multiple-sdrs.md#gain). |
 | **PPM** | The dongle's crystal error. See [Frequency correction](#frequency-correction). |
 | **Remove** | Shown only for an unplugged dongle. Forgets its settings and clears channels pinned to it. If plugged in again, it appears as a new SDR. |
 
 The card also says what the dongle is doing: fast-scanning a range, hopping through some channels, or idle.
+
+**Overloaded: lower the gain** appears when strong signals have cut off 1% or more of the dongle's samples in the last five minutes. An overload can garble every channel on the dongle, not only the strong one. The button in the warning sets a lower gain. If the warning comes back, lower it again.
 
 ![An unplugged SDR with its Remove control in Radio settings](../assets/settings-radios.png){ .screenshot }
 
@@ -58,7 +60,7 @@ Shown instead of **Radios** when no dongle can be listed (none is plugged in yet
 
 ### Tuner Gain
 
-The RTL-SDR tuner gain in dB. `0` uses the tuner's own automatic gain control, which suits most setups.
+**Automatic** uses the tuner's own gain control. **Manual** sets a fixed gain in dB.
 
 - **Raise it** if weak signals are being missed.
 - **Lower it** if a strong nearby transmitter is overloading the receiver.
@@ -84,13 +86,20 @@ and are withheld if channel estimates disagree by more than one ppm.
 
 Push [fire tone-outs](fire-tones.md#phone-notifications) to your phone with ntfy.
 
-## Integrations
+## Call Information
 
-**PowerDMS Department** — your department's public PowerDMS slug. When set, the [history](history.md#powerdms-daily-log) links to each day's daily log. Leave blank to disable.
+What OpenScanner adds to the calls in your history.
 
-## Storage
+- **Default 10-code state** and **10-code meanings**: what to show for [10-codes in transcripts](history.md).
+- **PowerDMS department**: the name in your department's public PowerDMS address. When set, the [history](history.md#powerdms-daily-log) links to each day's daily log. Leave blank to disable.
+
+![The Call Information page](../assets/settings-calls.png){ .screenshot }
+
+## Recordings & Storage
 
 Shows how much disk is used, and how much of that is recordings and the database.
+
+**Download transcripts** saves every transcript as a CSV file; see [Exporting transcripts](transcription.md#exporting-transcripts). **Download recordings** saves every recording as a ZIP file, which can be large.
 
 **Delete All Recordings** removes every recording. This cannot be undone.
 

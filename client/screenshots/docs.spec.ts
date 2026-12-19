@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { radios, test } from './demo';
+import { channels, radios, test } from './demo';
 
 /** Where the images go, relative to client/. */
 const ASSETS = '../docs/assets';
@@ -49,6 +49,7 @@ test.describe('desktop', () => {
     await dialog.screenshot({ path: `${ASSETS}/manage-channels.png` });
 
     await dialog.getByRole('button', { name: 'Edit County PD Disp' }).click();
+    await dialog.getByRole('button', { name: 'Advanced' }).click();
     await expect(dialog.getByLabel(/High priority/)).toBeChecked();
     await page.mouse.move(0, 0);
     await settle(page);
@@ -80,6 +81,9 @@ test.describe('desktop', () => {
     await goTo(page, 'Display');
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/settings-display.png` });
+    await goTo(page, 'Call Information');
+    await settle(page);
+    await page.screenshot({ path: `${ASSETS}/settings-calls.png` });
   });
 
   test('settings', async ({ page }) => {
@@ -132,6 +136,21 @@ test.describe('desktop', () => {
     await expect(page.getByText('42 Orchard Ln').first()).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/daily-report.png` });
+  });
+
+  test('channel sounds bad', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1250 });
+    await page.route(/\/api\/channels(\?.*)?$/, (route) => route.fulfill({ json: [{
+      ...channels[1], tone: '136.5', highPriority: false,
+    }, channels[0]] }));
+    await load(page);
+    await page.getByRole('button', { name: 'Manage channels' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Edit County Fire Disp' }).click();
+    await dialog.getByRole('button', { name: 'This channel sounds bad' }).click();
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await dialog.screenshot({ path: `${ASSETS}/channel-sounds-bad.png` });
   });
 
   test('unplugged radio', async ({ page }) => {

@@ -7,7 +7,7 @@ export type SettingsSection =
   | 'audio'
   | 'radios'
   | 'notifications'
-  | 'integrations'
+  | 'calls'
   | 'storage'
   | 'display'
   | 'update'

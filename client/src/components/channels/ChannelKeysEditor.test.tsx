@@ -28,6 +28,7 @@ describe('channel encryption keys', () => {
 
   it('adds a key with a hex key ID', () => {
     openEditor(channel());
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add key' }));
     fireEvent.change(screen.getByLabelText(/Key ID/), { target: { value: '1f' } });
     fireEvent.change(screen.getByLabelText(/^Key(?! ID)/), { target: { value: 'ab '.repeat(32) } });
@@ -55,6 +56,7 @@ describe('channel encryption keys', () => {
 
   it('removes a key by saving an empty list', () => {
     openEditor(channel({ encryptionKeys: [{ type: 'adp', keyId: 5, hasKey: true }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove key 1' }));
     submit();
     expect(onSave.mock.calls[0][0].encryptionKeys).toEqual([]);
@@ -65,7 +67,14 @@ describe('channel encryption keys', () => {
     expect(screen.queryByText('Encryption keys')).not.toBeInTheDocument();
   });
 
-  it('blocks a list with a repeated ID', () => {
+  it('opens Advanced for a field the browser rejects', () => {
+    openEditor(channel({ encryptionKeys: [{ type: 'adp', keyId: 5 }] }));
+    expect(screen.queryByRole('button', { name: 'Add key' })).not.toBeInTheDocument();
+    fireEvent.invalid(screen.getByLabelText(/^Key(?! ID)/));
+    expect(screen.getByRole('button', { name: 'Add key' })).toBeInTheDocument();
+  });
+
+  it('blocks a list with a repeated ID, without hiding why', () => {
     openEditor(channel({ encryptionKeys: [{ type: 'adp', keyId: 5, hasKey: true }, { type: 'des', keyId: 5, hasKey: true }] }));
     expect(screen.getByRole('alert')).toHaveTextContent('Key ID 5 is used twice.');
     submit();

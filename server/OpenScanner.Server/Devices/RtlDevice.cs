@@ -99,6 +99,9 @@ public partial class RtlDevice : ISdrWorker
     // What this SDR carries. Null until the coordinator assigns it, in which case the
     // worker scans every non-avoided channel (single-SDR behaviour, and what tests use).
     private DeviceAssignment? _assignment;
+    // Replaced with each assignment, so clipping at an old gain is forgotten when the gain changes.
+    // Captures keep the one they started with; one still shutting down can't write to the new one.
+    private volatile OverloadMeter _overload = new();
     private volatile bool _running;
     private readonly object _stateLock = new();
 
@@ -190,9 +193,11 @@ public partial class RtlDevice : ISdrWorker
     public void Assign(DeviceAssignment assignment, int? deviceIndex)
     {
         _assignment = assignment;
+        _overload = new OverloadMeter();
         _deviceIndex = deviceIndex;
         UpdateState(s => s with {
             Gain = assignment.GainFor(),
+            ClippedPercent = null,
             Ppm = assignment.Device.Ppm,
         });
 

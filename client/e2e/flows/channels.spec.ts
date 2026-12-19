@@ -30,12 +30,16 @@ test.describe('Channel Management', () => {
     await page.getByRole('button', { name: 'Add Channel' }).click();
     await page.getByLabel('Frequency (MHz)').fill('158.000');
     await page.getByLabel('Name').fill('Encrypted');
+    await page.getByRole('button', { name: 'Advanced' }).click();
     const keys = page.getByRole('group', { name: 'Encryption keys' });
     await keys.getByRole('button', { name: 'Add key' }).click();
     await keys.getByLabel('Key ID (hex)').fill('12');
     const key = keys.locator('input[type="password"]');
 
+    // Closed again, so that Save has to bring the bad field back into view.
     await key.fill('abcd');
+    await page.getByRole('button', { name: 'Advanced' }).click();
+    await expect(key).toBeHidden();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(key).toBeVisible();
     expect(saved).toBeUndefined();
@@ -72,6 +76,28 @@ test.describe('Channel Management', () => {
     // Assuming successful save closes the form but keeps manager open, or refreshes list
     // The previous test checked for 'Manage Channels' visibility which implies we stay in manager
     await expect(page.getByText('Manage Channels')).toBeVisible();
+  });
+
+  test('can require a typed tone', async ({ page }) => {
+    let saved: { tone?: string; ctcssHz?: number } | undefined;
+    await page.route(/\/api\/channels/, async route => {
+      if (route.request().method() === 'POST') {
+        saved = route.request().postDataJSON();
+        await route.fulfill({ status: 201, json: { id: 99 } });
+      } else {
+        await route.fulfill({ json: mockChannels });
+      }
+    });
+    await page.getByRole('button', { name: 'Add Channel' }).click();
+    await page.getByLabel('Frequency (MHz)').fill('158.000');
+    await page.getByLabel('Name').fill('Toned');
+    await page.getByRole('combobox').first().click();
+    await page.getByRole('option', { name: 'NFM (Analog)' }).click();
+    await page.getByLabel('Tone', { exact: true }).fill('136.5');
+    await expect(page.getByText(/only a note for now/)).toBeVisible();
+    await page.getByLabel('Only open for this tone').click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => saved).toMatchObject({ tone: '136.5', ctcssHz: 136.5 });
   });
 
   test('can edit existing channel', async ({ page }) => {

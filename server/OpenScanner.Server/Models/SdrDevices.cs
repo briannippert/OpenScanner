@@ -145,4 +145,11 @@ public record SdrDeviceState(
     double? Gain,
     double? CenterFrequency,
     double? CurrentFrequency,
-    double[] Frequencies);
+    double[] Frequencies)
+{
+    /// <summary>
+    /// Worst share of clipped samples in the last few minutes, in percent. More than a trace
+    /// means the gain is too high. Null before the first reading.
+    /// </summary>
+    public double? ClippedPercent { get; init; }
+}
