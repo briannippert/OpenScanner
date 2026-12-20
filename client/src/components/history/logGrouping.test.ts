@@ -43,6 +43,28 @@ describe('groupCallLogs', () => {
     expect(entries[1]).toEqual({ kind: 'single', log: logs[1] });
   });
 
+  it('puts a call in the incident named after it, though the page has it without an incidentId', () => {
+    const dispatch = makeLog('d1', '2026-12-08T09:30:00Z', undefined, {
+      insight: { transmissionId: 'd1', analyzedAt: '2026-12-08T09:30:00Z', isIncident: true, callType: 'traffic_collision', incidentId: null },
+    });
+    const logs = [
+      makeLog('f2', '2026-12-08T09:34:00Z', 'd1'),
+      makeLog('f1', '2026-12-08T09:33:00Z', 'd1'),
+      dispatch,
+    ];
+    const entries = groupCallLogs(logs);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].kind === 'incident' && entries[0].calls.map(c => c.id)).toEqual(['f2', 'f1', 'd1']);
+  });
+
+  it('leaves chatter out of an incident named after it', () => {
+    const chatter = makeLog('d1', '2026-12-08T09:30:00Z', undefined, {
+      insight: { transmissionId: 'd1', analyzedAt: '2026-12-08T09:30:00Z', isIncident: false, incidentId: null },
+    });
+    const entries = groupCallLogs([makeLog('f2', '2026-12-08T09:34:00Z', 'd1'), makeLog('f1', '2026-12-08T09:33:00Z', 'd1'), chatter]);
+    expect(entries.map(e => e.kind)).toEqual(['incident', 'single']);
+  });
+
   it('keeps single-call incidents as individual rows', () => {
     const logs = [makeLog('c1', '2026-12-08T09:30:00Z', 'inc-solo')];
     const entries = groupCallLogs(logs);
