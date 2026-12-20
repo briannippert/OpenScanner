@@ -57,6 +57,21 @@ public partial class IncidentAnalysisServiceTests
 
     // ---- Request building ----
 
+    [Theory]
+    [InlineData("fire", "fire")]
+    [InlineData("police", null)]     // both services are on it, so either side's call type may fit
+    public async Task Summarize_SendsTheServiceOnlyWhenTheCallsAgree(string second, string? sent)
+    {
+        var other = IncidentRow("c1", 0, "Unconscious female");
+        other.Service = second;
+        var service = SummaryService(IncidentRow("c2", 4), other);
+
+        await service.Summaries.SummarizeAsync("c1", CancellationToken.None);
+
+        var body = JsonDocument.Parse(_handler.Bodies["/v2/incident/summary"]).RootElement;
+        Assert.Equal(sent, body.GetProperty("service").GetString());
+    }
+
     [Fact]
     public void BuildSummaryRequest_SendsCallsOldestFirstWithTheirAnalysis()
     {
@@ -79,7 +94,7 @@ public partial class IncidentAnalysisServiceTests
     }
 
     [Fact]
-    public void BuildSummaryRequest_KeepsThe20MostRecentCallsWithUniqueIds()
+    public void BuildSummaryRequest_KeepsTheFirstTwoAndTheMostRecentCallsWithUniqueIds()
     {
         var calls = Enumerable.Range(0, 25).Select(i => SummaryCall($"c{i}", i)).ToList();
         calls.Add(SummaryCall("c24", 30, "a duplicate id"));
@@ -89,7 +104,7 @@ public partial class IncidentAnalysisServiceTests
         var sent = Calls(RemoteTranscriptionClient.BuildIncidentSummaryRequest(null, calls)!);
 
         Assert.Equal(20, sent.Count);
-        Assert.Equal("c5", sent[0]!["id"]!.GetValue<string>());
+        Assert.Equal(new[] { "c0", "c1", "c7" }, sent.Take(3).Select(c => c!["id"]!.GetValue<string>()));
         Assert.Equal("c24", sent[^1]!["id"]!.GetValue<string>());
         Assert.Equal("Engine 1 on scene", sent[^1]!["text"]!.GetValue<string>());   // the first c24 was kept
         Assert.Equal(20, sent.Select(c => c!["id"]!.GetValue<string>()).Distinct().Count());
@@ -103,8 +118,8 @@ public partial class IncidentAnalysisServiceTests
         var sent = Calls(RemoteTranscriptionClient.BuildIncidentSummaryRequest("fire", calls)!);
 
         Assert.All(sent, c => Assert.Equal(2000, c!["text"]!.GetValue<string>().Length));
-        // 4 x 2,000 fits; the two oldest are dropped.
-        Assert.Equal(new[] { "c2", "c3", "c4", "c5" }, sent.Select(c => c!["id"]!.GetValue<string>()));
+        // 4 x 2,000 fits; the two in the middle are dropped.
+        Assert.Equal(new[] { "c0", "c1", "c4", "c5" }, sent.Select(c => c!["id"]!.GetValue<string>()));
     }
 
     [Fact]

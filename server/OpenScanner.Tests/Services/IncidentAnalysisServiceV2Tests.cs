@@ -344,17 +344,29 @@ public partial class IncidentAnalysisServiceTests
     }
 
     [Fact]
-    public async Task Analyze_RelatedCallWithoutAnIncidentFallsBackToDistanceGrouping()
+    public async Task Analyze_FollowUpOfACallWithoutALocationStartsTheirIncident()
     {
-        // The related call was never grouped (no location), and this one has no location either.
+        _db.Setup(d => d.GetInsightAsync("h2")).ReturnsAsync(new TransmissionInsight { TransmissionId = "h2", IsIncident = true });
+        var service = V2ServiceWithHistory();
+
+        var insight = await service.AnalyzeAsync(V2Log(), CancellationToken.None);
+
+        Assert.Equal("h2", insight!.IncidentId);
+        _db.Verify(d => d.SetIncidentIdAsync("h2", "h2"), Times.Once);
+    }
+
+    [Fact]
+    public async Task Analyze_LinkToRoutineChatterStartsNoIncident()
+    {
         _db.Setup(d => d.GetInsightAsync("h2")).ReturnsAsync(new TransmissionInsight { TransmissionId = "h2" });
         var service = V2ServiceWithHistory();
 
         var insight = await service.AnalyzeAsync(V2Log(), CancellationToken.None);
 
         Assert.Null(insight!.IncidentId);
-        _db.Verify(d => d.FindIncidentCandidatesAsync(It.IsAny<string?>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _db.Verify(d => d.SetIncidentIdAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _db.Verify(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
+            It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
     // ---- Field-unit radios ----

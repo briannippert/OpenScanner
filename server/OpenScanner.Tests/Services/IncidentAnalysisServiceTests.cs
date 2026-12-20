@@ -139,11 +139,11 @@ public partial class IncidentAnalysisServiceTests
         _handler.Responses["/swagger/v1/swagger.json"] = (HttpStatusCode.OK, SwaggerWithTransmission);
         _handler.Responses["/transmission"] = (HttpStatusCode.OK, FireResponse);
         var log = Log();
-        _db.Setup(d => d.FindIncidentCandidatesAsync("fire", It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(),
-                It.IsAny<string>(), It.IsAny<string>(), "tx1"))
+        _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
+                "Salem FD", It.IsAny<string>(), It.IsAny<string>(), "tx1"))
             .ReturnsAsync(new[]
             {
-                new IncidentCandidate { TransmissionId = "tx0", IncidentId = "first", Lat = 42.7825, Lon = -71.2334, Timestamp = DateTime.UtcNow.AddMinutes(-4).ToString("o") },
+                new IncidentCandidate { TransmissionId = "tx0", IncidentId = "first", Service = "fire", Lat = 42.7825, Lon = -71.2334, Timestamp = DateTime.UtcNow.AddMinutes(-4).ToString("o") },
             });
 
         var insight = await service.AnalyzeAsync(log, CancellationToken.None);
@@ -175,9 +175,9 @@ public partial class IncidentAnalysisServiceTests
             new UngroupedIncident { TransmissionId = "b", Service = "fire", Lat = 42.78, Lon = -71.23, Timestamp = t0.AddMinutes(3).ToString("o") },
         });
         // "b" finds "a", which was grouped just before it.
-        _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<string?>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(),
-                It.IsAny<string>(), It.IsAny<string>(), "b"))
-            .ReturnsAsync(new[] { new IncidentCandidate { TransmissionId = "a", IncidentId = "a", Lat = 42.78, Lon = -71.23, Timestamp = t0.ToString("o") } });
+        _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
+                It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string>(), "b"))
+            .ReturnsAsync(new[] { new IncidentCandidate { TransmissionId = "a", IncidentId = "a", Service = "fire", Lat = 42.78, Lon = -71.23, Timestamp = t0.ToString("o") } });
         var assigned = new Dictionary<string, string>();
         _db.Setup(d => d.SetIncidentIdAsync(It.IsAny<string>(), It.IsAny<string>()))
             .Callback<string, string>((tx, id) => assigned[tx] = id).Returns(Task.CompletedTask);
@@ -185,6 +185,27 @@ public partial class IncidentAnalysisServiceTests
         Assert.Equal(2, await service.GroupUngroupedAsync(CancellationToken.None));
         Assert.Equal("a", assigned["a"]);
         Assert.Equal("a", assigned["b"]);
+    }
+
+    [Fact]
+    public async Task GroupUngrouped_FollowsStoredLinksToCallsWithoutALocation()
+    {
+        var service = CreateService(out _);
+        var t0 = DateTime.UtcNow.AddHours(-1);
+        _db.Setup(d => d.GetUngroupedIncidentsAsync()).ReturnsAsync(new[]
+        {
+            new UngroupedIncident { TransmissionId = "b", RelatedCallId = "a", Service = "fire", Timestamp = t0.AddMinutes(1).ToString("o") },
+            new UngroupedIncident { TransmissionId = "c", RelatedCallId = "b", Service = "fire", Timestamp = t0.AddMinutes(2).ToString("o") },
+        });
+        var assigned = new Dictionary<string, string>();
+        _db.Setup(d => d.SetIncidentIdAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback<string, string>((tx, id) => assigned[tx] = id).Returns(Task.CompletedTask);
+        _db.Setup(d => d.GetInsightAsync(It.IsAny<string>())).ReturnsAsync((string id) =>
+            new TransmissionInsight { TransmissionId = id, IsIncident = true, IncidentId = assigned.GetValueOrDefault(id) });
+
+        await service.GroupUngroupedAsync(CancellationToken.None);
+
+        Assert.Equal(new Dictionary<string, string> { ["a"] = "a", ["b"] = "a", ["c"] = "a" }, assigned);
     }
 
     [Fact]
