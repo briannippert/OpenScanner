@@ -908,6 +908,30 @@ const SettingsManager: React.FC<Props> = ({
                             }
                         />
                         <Row
+                            label="OpenScanner Address"
+                            description="Tapping a notification opens its call at this address, so your phone must be able to reach it. Leave blank for no link."
+                            control={
+                                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                    <TextField
+                                        size="small"
+                                        variant="outlined"
+                                        placeholder="http://scanner.local"
+                                        style={{ width: '200px' }}
+                                        value={settings['NtfyClickUrl'] || ''}
+                                        onChange={(e) => handleValueChange('NtfyClickUrl', e.target.value, true)}
+                                    />
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        onClick={() => handleValueChange('NtfyClickUrl', window.location.origin)}
+                                        disabled={settings['NtfyClickUrl'] === window.location.origin}
+                                    >
+                                        Use current
+                                    </Button>
+                                </Box>
+                            }
+                        />
+                        <Row
                             label="Access Token"
                             description={
                                 ntfyTest.status === 'ok' ? `✓ ${ntfyTest.message}`

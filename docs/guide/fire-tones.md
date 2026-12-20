@@ -44,7 +44,10 @@ OpenScanner can push each tone-out to your phone through [ntfy](https://ntfy.sh)
 1. Turn on **Push tone-outs via ntfy**.
 2. Choose a **Topic** and subscribe to the same topic in the ntfy app.
 3. Leave **Server URL** blank to use the public `ntfy.sh` server, or enter your own.
-4. Add an **Access Token** if your topic or server requires one.
+4. Set **OpenScanner Address** to open the call when you tap its notification. **Use current** fills in the address you are browsing from. Use one your phone can reach: `localhost` won't work, and a home network address only works while you're at home or on a VPN. Leave it blank for no link.
+5. Add an **Access Token** if your topic or server requires one.
+
+**Send test** sends a sample notification. Tapping it opens OpenScanner, so you can check the address.
 
 !!! warning "ntfy.sh topics are public"
-    Anyone who knows the topic name can read its messages. Pick a long, hard-to-guess name, or use a protected topic.
+    Anyone who knows the topic name can read its messages, including the OpenScanner address if you set one. Pick a long, hard-to-guess name, or use a protected topic.

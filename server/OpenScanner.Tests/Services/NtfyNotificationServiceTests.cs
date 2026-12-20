@@ -235,6 +235,45 @@ public class NtfyNotificationServiceTests
         Assert.Equal(3, _handler.Requests.Count);
     }
 
+    private static string? Click(CapturedRequest req)
+    {
+        using var json = JsonDocument.Parse(req.Body);
+        return json.RootElement.TryGetProperty("click", out var click) ? click.GetString() : null;
+    }
+
+    [Theory]
+    [InlineData("https://scanner.example.com/", "https://scanner.example.com/?call=log_1000")]
+    [InlineData("scanner.local:8080", "http://scanner.local:8080/?call=log_1000")]
+    [InlineData("https://example.com/scanner", "https://example.com/scanner/?call=log_1000")]
+    [InlineData("", null)]
+    [InlineData("javascript://alert", null)]
+    public async Task ToneOut_LinksToItsCall(string address, string? expected)
+    {
+        _settings["NtfyClickUrl"] = address;
+        await PageAsync();
+        Assert.Equal(expected, Click(Assert.Single(_handler.Requests)));
+    }
+
+    [Fact]
+    public async Task ToneOutWithoutTransmission_LinksToTheMatchedRecording()
+    {
+        _settings["NtfyClickUrl"] = "http://scanner.local";
+        var e = ToneOut();
+        e.TransmissionId = null;
+        await _service.HandleEventAsync(e);
+        await _service.HandleTranscriptionAsync(Transcribed("Medic 1", id: "log_3", detectedTone: "Station 1"));
+        Assert.Equal("http://scanner.local/?call=log_3", Click(Assert.Single(_handler.Requests)));
+    }
+
+    [Fact]
+    public async Task EmergencyLinksToItsCall_AndTestOpensTheApp()
+    {
+        _settings["NtfyClickUrl"] = "http://scanner.local";
+        await _service.HandleEventAsync(Emergency());
+        await _service.SendTestAsync();
+        Assert.Equal(new[] { "http://scanner.local/?call=log_2000", "http://scanner.local/" }, _handler.Requests.Select(Click));
+    }
+
     [Fact]
     public async Task HttpFailure_IsSwallowed()
     {

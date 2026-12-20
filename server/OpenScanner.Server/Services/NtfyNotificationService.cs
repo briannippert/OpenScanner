@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Models;
 
@@ -13,7 +15,9 @@ namespace OpenScanner.Server.Services;
 /// (transcription off, blank result, or <see cref="TranscriptTimeout"/> elapses) it falls
 /// back to the channel/frequency/tone details. Configured via the <c>Ntfy*</c> settings:
 /// <c>NtfyEnabled</c>, <c>NtfyServerUrl</c> (blank = ntfy.sh), <c>NtfyTopic</c>,
-/// <c>NtfyToken</c> (optional bearer token) and <c>NtfyPriority</c> (1-5, default 5).
+/// <c>NtfyToken</c> (optional bearer token), <c>NtfyPriority</c> (1-5, default 5) and
+/// <c>NtfyClickUrl</c> (the address OpenScanner is reached at; when set, tapping a
+/// notification opens its call there).
 /// </summary>
 public class NtfyNotificationService : IHostedService
 {
@@ -27,6 +31,11 @@ public class NtfyNotificationService : IHostedService
     public static readonly TimeSpan TranscriptTimeout = TimeSpan.FromMinutes(3);
 
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+
+    private static readonly JsonSerializerOptions PublishJson = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     private readonly IRadioSource _radio;
     private readonly ITranscriptionService _transcription;
@@ -149,7 +158,7 @@ public class NtfyNotificationService : IHostedService
             foreach (var page in matched)
             {
                 page.TimeoutCts.Cancel();
-                await SendPageAsync(page.Event, log.Transcription);
+                await SendPageAsync(page.Event, log.Transcription, log.Id);
             }
         }
         catch (Exception ex)
@@ -177,7 +186,7 @@ public class NtfyNotificationService : IHostedService
         _logger.LogInformation("No transcript for tone-out {Label} after {Timeout}; sending without it", page.Event.Label, TranscriptTimeout);
         try
         {
-            await SendPageAsync(page.Event, null);
+            await SendPageAsync(page.Event, null, page.Event.TransmissionId);
         }
         catch (Exception ex)
         {
@@ -185,14 +194,14 @@ public class NtfyNotificationService : IHostedService
         }
     }
 
-    private async Task SendPageAsync(RadioEvent e, string? transcript)
+    private async Task SendPageAsync(RadioEvent e, string? transcript, string? callId)
     {
         // Settings may have changed while waiting for the transcript.
         var config = await LoadConfigAsync();
         if (config == null) return;
 
         var body = string.IsNullOrWhiteSpace(transcript) ? FormatMessage(e) : transcript.Trim();
-        var (ok, message) = await PublishAsync(config, $"Tone out: {e.Label}", body, "rotating_light");
+        var (ok, message) = await PublishAsync(config, $"Tone out: {e.Label}", body, "rotating_light", callId);
         if (!ok) _logger.LogWarning("ntfy notification for {Label} failed: {Message}", e.Label, message);
     }
 
@@ -202,7 +211,7 @@ public class NtfyNotificationService : IHostedService
         if (config == null) return;
 
         var where = string.IsNullOrWhiteSpace(e.AlphaTag) ? e.Label : e.AlphaTag;
-        var (ok, message) = await PublishAsync(config, $"EMERGENCY: {where}", FormatMessage(e), "sos");
+        var (ok, message) = await PublishAsync(config, $"EMERGENCY: {where}", FormatMessage(e), "sos", e.TransmissionId);
         if (!ok) _logger.LogWarning("ntfy emergency notification for {Label} failed: {Message}", e.Label, message);
     }
 
@@ -234,7 +243,7 @@ public class NtfyNotificationService : IHostedService
         return parts.Count > 0 ? string.Join(" · ", parts) : e.Label;
     }
 
-    private record NtfyConfig(string ServerUrl, string Topic, string? Token, int Priority);
+    private record NtfyConfig(string ServerUrl, string Topic, string? Token, int Priority, string? AppUrl);
 
     private async Task<NtfyConfig?> LoadConfigAsync(bool requireEnabled = true)
     {
@@ -250,12 +259,33 @@ public class NtfyNotificationService : IHostedService
         var priority = int.TryParse(await _db.GetSettingAsync("NtfyPriority"), out var p) && p is >= 1 and <= 5
             ? p : DefaultPriority;
 
-        return new NtfyConfig(server.TrimEnd('/'), topic, string.IsNullOrEmpty(token) ? null : token, priority);
+        return new NtfyConfig(server.TrimEnd('/'), topic, string.IsNullOrEmpty(token) ? null : token, priority,
+            NormalizeAppUrl(await _db.GetSettingAsync("NtfyClickUrl")));
     }
+
+    /// <summary>
+    /// The configured OpenScanner address without a trailing slash, assuming http when no scheme
+    /// is given. Null when blank or not a usable web address.
+    /// </summary>
+    internal static string? NormalizeAppUrl(string? value)
+    {
+        var url = value?.Trim();
+        if (string.IsNullOrEmpty(url)) return null;
+        if (!url.Contains("://")) url = $"http://{url}";
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https")
+            ? uri.GetLeftPart(UriPartial.Path).TrimEnd('/')
+            : null;
+    }
+
+    // The client reads ?call= on load (client/src/lib/callLink.ts). Without a call, just open the app.
+    private static string? ClickUrl(string? appUrl, string? callId) =>
+        appUrl == null ? null
+        : string.IsNullOrEmpty(callId) ? $"{appUrl}/"
+        : $"{appUrl}/?call={Uri.EscapeDataString(callId)}";
 
     // Uses ntfy's JSON publish API (POST to the server root) rather than headers, so
     // non-ASCII tone set names survive intact.
-    private async Task<(bool ok, string message)> PublishAsync(NtfyConfig config, string title, string message, string tag)
+    private async Task<(bool ok, string message)> PublishAsync(NtfyConfig config, string title, string message, string tag, string? callId = null)
     {
         try
         {
@@ -268,7 +298,8 @@ public class NtfyNotificationService : IHostedService
                     message,
                     priority = config.Priority,
                     tags = new[] { tag },
-                }),
+                    click = ClickUrl(config.AppUrl, callId),
+                }, options: PublishJson),
             };
             if (config.Token != null)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.Token);

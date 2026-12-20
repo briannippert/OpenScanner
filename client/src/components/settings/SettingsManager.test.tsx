@@ -58,6 +58,14 @@ describe('SettingsManager sections', () => {
     expect(onSectionChange).toHaveBeenLastCalledWith('notifications');
   });
 
+  it('fills the notification link address from the current page', async () => {
+    render(<SettingsManager open onClose={() => {}} section="notifications" />);
+    await screen.findByText('OpenScanner Address');
+    fireEvent.click(screen.getByRole('button', { name: 'Use current' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/settings/NtfyClickUrl'),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(window.location.origin) })));
+  });
+
   it('opens on the page it is given', async () => {
     render(<SettingsManager open onClose={() => {}} section="storage" />);
     expect(await screen.findByRole('heading', { name: 'Recordings & Storage' })).toBeInTheDocument();

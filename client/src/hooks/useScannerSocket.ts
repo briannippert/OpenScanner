@@ -112,7 +112,7 @@ export function useScannerSocket() {
       .then(res => res.json())
       .then(data => { if (revision === channelRevision.current) setChannels(data); })
       .catch(err => console.error('Failed to fetch channels:', err))
-      .finally(() => setChannelsLoaded(true));
+      .finally(() => { if (revision === channelRevision.current) setChannelsLoaded(true); });
   }, []);
 
   useEffect(() => {

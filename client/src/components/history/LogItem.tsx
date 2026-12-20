@@ -18,6 +18,23 @@ import {
 
 type LogItemProps = { log: CallLog; tree?: boolean } & LogNodeProps;
 
+/**
+ * Centers a row in the log and, on a phone, in the page that scrolls around it. Only
+ * containers the user can scroll are moved: el.scrollIntoView() would also scroll
+ * overflow-hidden ancestors, pushing the fire tone-out panel out of view with no way back.
+ */
+function centerInScrollers(el: HTMLElement) {
+    let top = el.getBoundingClientRect().top;
+    for (let box = el.parentElement; box; box = box.parentElement) {
+        const room = box.scrollHeight - box.clientHeight;
+        if (room <= 0 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+        const wanted = (top - box.getBoundingClientRect().top) - (box.clientHeight - el.clientHeight) / 2;
+        const delta = Math.max(-box.scrollTop, Math.min(wanted, room - box.scrollTop));
+        box.scrollBy({ top: delta, behavior: 'smooth' });
+        top -= delta; // where the row will be once this scroll finishes
+    }
+}
+
 const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle }: LogItemProps) => {
     const [isFavorite, setIsFavorite] = useState(log.isFavorite ?? false);
     const highlight = useContext(HighlightContext);
@@ -40,16 +57,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         if (!highlight || highlight.id !== log.id) return;
         const el = itemRef.current;
         if (!el) return;
-        // Scroll ONLY the log's own scroll container — using el.scrollIntoView()
-        // would also scroll ancestor containers (pushing the fire tone-out panel
-        // out of view with no way to scroll back). Center the row within it.
-        const container = el.closest('[data-log-scroll]') as HTMLElement | null;
-        if (container) {
-            const cRect = container.getBoundingClientRect();
-            const eRect = el.getBoundingClientRect();
-            const delta = (eRect.top - cRect.top) - (container.clientHeight - el.clientHeight) / 2;
-            container.scrollBy({ top: delta, behavior: 'smooth' });
-        }
+        centerInScrollers(el);
         if (typeof el.animate !== 'function') return;
         const flash = alpha(HIGHLIGHT, 0.28);
         const anim = el.animate(
