@@ -11,6 +11,7 @@ import type { SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
 import { useSolo } from './useSolo';
 import { soloKey } from '../lib/solo';
+import { callFromUrl, clearCallFromUrl } from '../lib/callLink';
 import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
 import { useAppView } from './useAppView';
@@ -27,7 +28,11 @@ export function useScannerApp() {
     return saved !== null ? parseFloat(saved) : 1.0;
   });
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [highlightLog, setHighlightLog] = useState<{ id: string; seq: number } | null>(null);
+  const [highlightLog, setHighlightLog] = useState<{ id: string; seq: number } | null>(() => {
+    const id = callFromUrl();
+    return id ? { id, seq: 1 } : null;
+  });
+  useEffect(clearCallFromUrl, []);
   const [polledAvailable, setPolledAvailable] = useState(false);
   const [debugFreq, setDebugFreq] = useState<string>('155.500');
   const [debugGain, setDebugGain] = useState<number>(40);
@@ -243,7 +248,9 @@ export function useScannerApp() {
   return {
     volume, setVolume,
     isFullscreen, toggleFullscreen,
-    highlightLog,
+    // Held back until the channels are in: on a phone they can sit above the log, and their
+    // arrival would push a call opened from a link back out of view.
+    highlightLog: scanner.channelsLoaded ? highlightLog : null,
     debugFreq, setDebugFreq, debugGain, setDebugGain, debugDevice, setDebugDevice,
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,

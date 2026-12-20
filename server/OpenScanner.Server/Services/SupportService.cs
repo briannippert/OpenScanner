@@ -589,7 +589,7 @@ public class SupportService : ISupportService
 
     // Saved settings whose values must not appear in a support package.
     private static readonly string[] PrivateSettings =
-        { "NtfyToken", "NtfyTopic", "NtfyServerUrl", "RemoteTranscriptionUrl", "PowerDmsDepartment" };
+        { "NtfyToken", "NtfyTopic", "NtfyServerUrl", "NtfyClickUrl", "RemoteTranscriptionUrl", "PowerDmsDepartment" };
 
     // The only configuration included in a support package. The full configuration also holds every
     // environment variable.
