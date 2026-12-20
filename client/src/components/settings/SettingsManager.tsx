@@ -756,7 +756,23 @@ const SettingsManager: React.FC<Props> = ({
                                                         />
                                                     }
                                                 />
-                                                {aiEnabled && (
+                                                {aiEnabled && (<>
+                                                    <Row
+                                                        label="History calls"
+                                                        description="Earlier calls on the channel sent with each call, so the AI can tell a follow-up from a new incident. More calls help it link them but make each answer slower. Never more than the AI server's own limit (History calls on its LLM page). Default 10."
+                                                        control={
+                                                            <TextField
+                                                                type="number"
+                                                                size="small"
+                                                                variant="outlined"
+                                                                style={{ width: '80px', minWidth: '80px' }}
+                                                                value={settings['AiHistoryCalls'] || ''}
+                                                                placeholder="10"
+                                                                inputProps={{ min: 1, max: 50, 'aria-label': 'History calls' }}
+                                                                onChange={(e) => handleValueChange('AiHistoryCalls', e.target.value, true)}
+                                                            />
+                                                        }
+                                                    />
                                                     <Row
                                                         label="Analyze history"
                                                         description={
@@ -791,7 +807,7 @@ const SettingsManager: React.FC<Props> = ({
                                                             </Box>
                                                         }
                                                     />
-                                                )}
+                                                </>)}
                                                 {aiBackfill?.running && aiBackfill.total > 0 && (
                                                     <LinearProgress variant="determinate" value={(aiBackfill.processed / aiBackfill.total) * 100} sx={{ mb: 1 }} />
                                                 )}
@@ -979,6 +995,22 @@ const SettingsManager: React.FC<Props> = ({
                                     <MenuItem value="">None (common codes)</MenuItem>
                                     {Object.entries(US_STATES).map(([code, name]) => <MenuItem key={code} value={code}>{name}</MenuItem>)}
                                 </Select>
+                            }
+                        />
+                        <Row
+                            label="Calls in the list"
+                            description="How many recent calls the call list keeps before you load older ones. More rows make the page slower on a phone or a Pi. Applies when the page is next loaded. Default 100."
+                            control={
+                                <TextField
+                                    type="number"
+                                    size="small"
+                                    variant="outlined"
+                                    style={{ width: '90px', minWidth: '90px' }}
+                                    value={settings['CallListLength'] || ''}
+                                    placeholder="100"
+                                    inputProps={{ min: 25, max: 500, 'aria-label': 'Calls in the list' }}
+                                    onChange={(e) => handleValueChange('CallListLength', e.target.value, true)}
+                                />
                             }
                         />
                         {onOpenTenCodes && (

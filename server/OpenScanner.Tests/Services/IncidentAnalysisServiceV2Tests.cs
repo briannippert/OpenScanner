@@ -462,4 +462,38 @@ public partial class IncidentAnalysisServiceTests
         Assert.Equal("dispatch", history[0]);
         Assert.Equal(RemoteTranscriptionClient.MaxHistoryItems, history.Count);
     }
+
+    [Theory]
+    // The setting, never more than the server accepts; an older server without limits takes 10.
+    [InlineData(null, "{\"maxHistoryCalls\": 12, \"maxHistoryCharacters\": 9000}", 10)]
+    [InlineData("5", "{\"maxHistoryCalls\": 12, \"maxHistoryCharacters\": 9000}", 5)]
+    [InlineData("20", "{\"maxHistoryCalls\": 12, \"maxHistoryCharacters\": 9000}", 12)]
+    [InlineData("20", "{\"status\": \"ok\"}", 10)]
+    public async Task Analyze_V2SendsTheConfiguredHistoryWithinTheServersLimit(string? setting, string health, int expected)
+    {
+        var rows = Enumerable.Range(0, 30).Select(i => ChainRow($"other{i}", CallTime.AddMinutes(-14 + i * 0.4), $"Car {i} copy", $"8641{i:00} → 1")).ToList();
+        _db.Setup(d => d.GetChannelHistoryAsync(It.IsAny<string>(), It.IsAny<double>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .ReturnsAsync(rows);
+        if (setting is not null) _settings[RemoteTranscriptionClient.HistoryCallsSetting] = setting;
+        var service = CreateService(out _);
+        _handler.Responses["/swagger/v1/swagger.json"] = (HttpStatusCode.OK, SwaggerWithV2);
+        _handler.Responses["/health"] = (HttpStatusCode.OK, health);
+        _handler.Responses["/v2/transmission"] = (HttpStatusCode.OK, "{}");
+        var log = new CallLog("tx1", CallTime.ToString("o"), 154.43, "Salem PD", "Police", null, null, "tx1.raw", 4,
+            "Warrant confirmed", sourceID: 1, targetID: 3, speakerChain: "864099 → 1");
+
+        await service.AnalyzeAsync(log, CancellationToken.None);
+
+        Assert.Equal(expected, V2Body().GetProperty("history").GetArrayLength());
+    }
+
+    [Fact]
+    public void BuildV2Request_KeepsHistoryTextWithinTheServersLimit()
+    {
+        var history = Enumerable.Range(0, 20).Select(i => Call(new string('x', 900), CallTime.AddMinutes(-20 + i), $"c{i}")).ToList();
+        var body = RemoteTranscriptionClient.BuildTransmissionV2Request(Call("now"), history, null, null, null,
+            new RemoteTranscriptionClient.HistoryLimits(20, 9000))!;
+        Assert.Equal(10, body["history"]!.AsArray().Count);   // 10 x 900 characters
+        Assert.Equal("c19", body["history"]!.AsArray()[^1]!["id"]!.GetValue<string>());
+    }
 }

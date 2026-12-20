@@ -210,9 +210,21 @@ public class RemoteTranscriptionClient
     /// <summary>The server accepts at most this many characters of text.</summary>
     public const int MaxTransmissionTextLength = 2000;
 
-    /// <summary><c>/v2/transmission</c> limits; breaking one gets a 400, so requests are trimmed to fit.</summary>
+    /// <summary>
+    /// <c>/v2/transmission</c> history limits of a server that does not report its own (in
+    /// <c>/health</c>); breaking one gets a 400, so requests are trimmed to fit.
+    /// </summary>
     public const int MaxHistoryItems = 10;
     public const int MaxHistoryTextLength = 6000;
+    /// <summary>The setting for how many history calls to send, at most the server's limit.</summary>
+    public const string HistoryCallsSetting = "AiHistoryCalls";
+    public const int MaxHistoryCallsSetting = 50;
+
+    /// <summary>How many history calls, and how much of their text in all, a request carries.</summary>
+    public readonly record struct HistoryLimits(int Calls, int Characters)
+    {
+        public static readonly HistoryLimits Default = new(MaxHistoryItems, MaxHistoryTextLength);
+    }
     public const int MaxShortFieldLength = 100;
     public const int MaxSummaryLength = 500;
     public const int MaxSpeakers = 32;
@@ -227,7 +239,7 @@ public class RemoteTranscriptionClient
     private static readonly TimeSpan CapabilityCacheTtl = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<string, (Capabilities Caps, DateTime CheckedUtc)> _capabilityCache = new();
 
-    private readonly record struct Capabilities(bool V1, bool V2, bool IncidentSummary);
+    private readonly record struct Capabilities(bool V1, bool V2, bool IncidentSummary, HistoryLimits History);
 
     /// <summary>
     /// Whether the server at <paramref name="url"/> offers AI call analysis, detected by
@@ -261,6 +273,7 @@ public class RemoteTranscriptionClient
         }
 
         bool v1 = false, v2 = false, summary = false;
+        var history = HistoryLimits.Default;
         try
         {
             var client = _httpClientFactory.CreateClient();
@@ -277,6 +290,13 @@ public class RemoteTranscriptionClient
                     summary = HasPost(paths, "/v2/incident/summary");
                 }
             }
+            // Servers since 0.1.57 report their history limits; older ones take the defaults.
+            if (v2)
+            {
+                using var health = await client.GetAsync($"{baseUrl}/health", ct);
+                if (health.IsSuccessStatusCode)
+                    history = ReadHistoryLimits(await health.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct));
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -287,9 +307,29 @@ public class RemoteTranscriptionClient
             _logger.LogDebug(ex, "Capability probe failed for {Url}", SafeForLog(baseUrl));
         }
 
-        var caps = new Capabilities(v1, v2, summary);
+        var caps = new Capabilities(v1, v2, summary, history);
         _capabilityCache[baseUrl] = (caps, DateTime.UtcNow);
         return caps;
+    }
+
+    internal static HistoryLimits ReadHistoryLimits(JsonElement health)
+    {
+        static int? Read(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) && n > 0 ? n : null;
+        return new HistoryLimits(Read(health, "maxHistoryCalls") ?? MaxHistoryItems,
+            Read(health, "maxHistoryCharacters") ?? MaxHistoryTextLength);
+    }
+
+    /// <summary>
+    /// The history to send to the server at <paramref name="url"/>: the <see cref="HistoryCallsSetting"/>
+    /// number of calls (default 10), but never more calls or text than the server accepts.
+    /// </summary>
+    public async Task<HistoryLimits> GetHistoryLimitsAsync(string url, CancellationToken ct = default)
+    {
+        var server = (await ProbeTransmissionRoutesAsync(url, ct)).History;
+        var wanted = int.TryParse(await _db.GetSettingAsync(HistoryCallsSetting), out var n)
+            ? Math.Clamp(n, 1, MaxHistoryCallsSetting) : MaxHistoryItems;
+        return server with { Calls = Math.Min(wanted, server.Calls) };
     }
 
     private static bool HasPost(JsonElement paths, string route) =>
@@ -349,12 +389,12 @@ public class RemoteTranscriptionClient
     /// and <see cref="TransmissionInsight.LocationSource"/>. <paramref name="history"/> is
     /// oldest first; it is trimmed to the server's limits rather than risk a 400.
     /// </summary>
-    public async Task<TransmissionInsight?> ExtractTransmissionV2Async(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default)
+    public async Task<TransmissionInsight?> ExtractTransmissionV2Async(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default, HistoryLimits? limits = null)
     {
         var baseUrl = await GetConfiguredUrlAsync();
         if (baseUrl == null) return null;
 
-        var request = BuildTransmissionV2Request(current, history, service, defaultCity, defaultState);
+        var request = BuildTransmissionV2Request(current, history, service, defaultCity, defaultState, limits);
         if (request == null) return null;
 
         try
@@ -394,13 +434,14 @@ public class RemoteTranscriptionClient
 
     /// <summary>
     /// Builds a <c>/v2/transmission</c> body that satisfies the server's limits: texts trimmed to
-    /// 2,000 characters, at most 10 history calls and 6,000 characters of history text (the
-    /// oldest are dropped first), short fields to 100 and summaries to 500 characters, control
+    /// 2,000 characters, history within <paramref name="limits"/> (by default 10 calls and 6,000
+    /// characters of text; the oldest are dropped first), short fields to 100 and summaries to 500 characters, control
     /// characters removed, and no history call later than the current one. Returns null when
     /// the current call has no text.
     /// </summary>
-    internal static JsonObject? BuildTransmissionV2Request(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity, string? defaultState)
+    internal static JsonObject? BuildTransmissionV2Request(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity, string? defaultState, HistoryLimits? limits = null)
     {
+        var (maxCalls, maxText) = limits ?? HistoryLimits.Default;
         var text = CleanField(current.Text, MaxTransmissionTextLength);
         if (text == null) return null;
         var currentTime = ParseUtc(current.Timestamp);
@@ -427,7 +468,7 @@ public class RemoteTranscriptionClient
         // the likeliest to be what this call follows up. The oldest other call goes first.
         int Length(int i) => items[i].Item["text"]!.GetValue<string>().Length;
         var total = items.Select((_, i) => Length(i)).Sum();
-        while (items.Count > MaxHistoryItems || total > MaxHistoryTextLength)
+        while (items.Count > maxCalls || total > maxText)
         {
             var drop = items.FindIndex(i => !i.SharesUnit);
             if (drop < 0) drop = 0;

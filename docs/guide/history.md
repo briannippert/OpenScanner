@@ -6,7 +6,7 @@ Transmissions are recorded and listed in the history panel, with its channel, ti
 
 | View | Shows |
 |---|---|
-| **Recent** | Live transmissions as they arrive. |
+| **Recent** | Live transmissions as they arrive: the newest 100, or the number set in **Settings → Call Information → Calls in the list** (25–500). **Load older** shows more. |
 | **Favorites** | Recordings you have starred. |
 | **Browse** | Everything, organised as Year → Month → Day → Channel. |
 
