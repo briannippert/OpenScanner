@@ -168,7 +168,7 @@ const TransmissionLog: React.FC<Props> = ({
 
     // Older history below the live window. The first "Load older" pins the current live
     // list as a snapshot, so rows that later scroll out of the live window (it keeps the
-    // newest 100) stay put rather than leaving a gap above the older pages.
+    // newest 100, or the CallListLength setting) stay put rather than leaving a gap above the older pages.
     const [olderAnchor, setOlderAnchor] = useState<{ until: string; snapshot: CallLog[] } | null>(null);
     const older = useTransmissionPages(
         olderAnchor ? transmissionQuery({ until: olderAnchor.until, ...filterParams(filter) }) : null,

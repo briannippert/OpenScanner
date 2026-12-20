@@ -22,14 +22,23 @@ public class HistoryController : ControllerBase
     /// <summary>
     /// Retrieves the most recent transmission logs.
     /// </summary>
-    /// <returns>A list of the latest 100 transmission logs.</returns>
+    /// <returns>The latest transmission logs: <see cref="CallListSetting"/> of them, 100 by default.</returns>
     /// <remarks>For paging or filters use <c>GET /api/transmissions</c>.</remarks>
     [HttpGet("")]
     [ProducesResponseType(typeof(IEnumerable<CallLog>), StatusCodes.Status200OK)]
     public async Task<IEnumerable<CallLog>> GetHistory()
     {
-        return await _db.GetHistoryAsync(100);
+        var length = await CallListLengthAsync(_db);
+        // The page keeps this many as new calls arrive.
+        Response.Headers["X-Call-List-Length"] = length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await _db.GetHistoryAsync(length);
     }
+
+    /// <summary>The setting for how many recent calls the call list keeps (25-500, default 100).</summary>
+    public const string CallListSetting = "CallListLength";
+
+    internal static async Task<int> CallListLengthAsync(IDatabase db) =>
+        int.TryParse(await db.GetSettingAsync(CallListSetting), out var n) ? Math.Clamp(n, 25, 500) : 100;
 
     /// <summary>
     /// Retrieves a single transmission log by its ID.

@@ -161,8 +161,9 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         TransmissionInsight? insight;
         if (url != null && await _remote.HasTransmissionV2RouteAsync(url, ct))
         {
-            var (current, history) = await BuildV2ContextAsync(log);
-            insight = await _remote.ExtractTransmissionV2Async(current, history, service, channel?.City, channel?.State, ct);
+            var limits = await _remote.GetHistoryLimitsAsync(url, ct);
+            var (current, history) = await BuildV2ContextAsync(log, limits.Calls);
+            insight = await _remote.ExtractTransmissionV2Async(current, history, service, channel?.City, channel?.State, ct, limits);
         }
         else
         {
@@ -220,14 +221,15 @@ public class IncidentAnalysisService : IHostedService, IDisposable
 
     /// <summary>
     /// The current call and its history for <c>/v2/transmission</c>: up to
-    /// <see cref="RemoteTranscriptionClient.MaxHistoryItems"/> earlier transcribed calls on the
+    /// <paramref name="maxCalls"/> earlier transcribed calls on the
     /// same channel, oldest first, with SRC/TG aliases, the radios heard in each call and any
     /// stored call type and summary. The calls a field unit of this call was heard in during the
     /// last <see cref="UnitRadios.UnitWindow"/> come first (see <see cref="UnitRadios.SelectHistory"/>),
     /// then the calls within <see cref="IncidentGrouping.Window"/>. History is bounded by the
     /// call's own timestamp, so a backfilled call only sees the calls that came before it.
     /// </summary>
-    internal async Task<(TransmissionV2Call Current, IReadOnlyList<TransmissionV2Call> History)> BuildV2ContextAsync(CallLog log)
+    internal async Task<(TransmissionV2Call Current, IReadOnlyList<TransmissionV2Call> History)> BuildV2ContextAsync(CallLog log,
+        int maxCalls = RemoteTranscriptionClient.MaxHistoryItems)
     {
         var aliases = (await _db.GetAliasesAsync())
             .Where(a => a.AlphaTag == log.AlphaTag && Math.Abs(a.Frequency - log.Frequency) < 0.0005)
@@ -249,8 +251,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             when.ToString("o", CultureInfo.InvariantCulture),
             log.Id, HistoryCandidates);
         var units = UnitRadios.Units(log.SpeakerChain, log.SourceID, radios, Alias);
-        var history = UnitRadios.SelectHistory(units, rows, radios, Alias, when, IncidentGrouping.Window,
-                RemoteTranscriptionClient.MaxHistoryItems)
+        var history = UnitRadios.SelectHistory(units, rows, radios, Alias, when, IncidentGrouping.Window, maxCalls)
             .Select(h => ToV2Call(h.Row.Id, h.Row.Transcription, h.Row.Timestamp, h.Row.SourceID, h.Row.TargetID,
                 h.Row.SpeakerChain, h.Row.CallType, h.Row.Summary, aliases, radios) with
             {

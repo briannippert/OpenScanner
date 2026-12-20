@@ -41,6 +41,7 @@ export function useScannerSocket() {
   const [logLoaded, setLogLoaded] = useState(false);
 
   const wsControl = useRef<WebSocket | null>(null);
+  const callListLength = useRef(100);
   // Raw text of the last STATE_UPDATE applied, to drop exact repeats without parsing them.
   const lastStateRaw = useRef<string | null>(null);
 
@@ -234,7 +235,13 @@ export function useScannerSocket() {
     fetch('/api/firetones').then(r => r.json()).then(setFireTones)
       .catch(err => console.error('Failed to fetch fire tones:', err));
     // Merged, not replaced: a NEW_LOG received while this loads is newer than the response.
-    fetch('/api/history').then(r => r.json()).then((history: CallLog[]) => setCallLog(live => mergeById(live, history, 100)))
+    fetch('/api/history').then(async r => {
+      // The server says how many calls the list keeps (the CallListLength setting).
+      const length = Number(r.headers?.get('X-Call-List-Length'));
+      if (Number.isInteger(length) && length > 0) callListLength.current = length;
+      const history = await r.json() as CallLog[];
+      setCallLog(live => mergeById(live, history, callListLength.current));
+    })
       .catch(err => console.error('Failed to fetch history:', err)).finally(() => setLogLoaded(true));
     fetch('/api/events').then(r => r.json()).then(setRadioEvents)
       .catch(err => console.error('Failed to fetch events:', err));
@@ -273,7 +280,7 @@ export function useScannerSocket() {
               if (log.some(x => x.id === newEntry.id)) {
                 return log.map(x => x.id === newEntry.id ? newEntry : x);
               }
-              return [newEntry, ...log].slice(0, 100);
+              return [newEntry, ...log].slice(0, callListLength.current);
             });
           } else if (message.type === 'NEW_EVENT') {
             const newEvent = message.payload as RadioEvent;

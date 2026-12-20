@@ -15,7 +15,10 @@ public class HistoryControllerTests
     public HistoryControllerTests()
     {
         _dbMock = new Mock<IDatabase>();
-        _controller = new HistoryController(_dbMock.Object);
+        _controller = new HistoryController(_dbMock.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() },
+        };
     }
 
     [Theory]
@@ -218,5 +221,22 @@ public class HistoryControllerTests
         // Assert
         Assert.NotNull(result);
         _dbMock.Verify(db => db.ClearHistoryAsync(), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(null, 100)]
+    [InlineData("250", 250)]
+    [InlineData("3", 25)]
+    [InlineData("99999", 500)]
+    [InlineData("lots", 100)]
+    public async Task GetHistory_ReturnsTheConfiguredNumberOfCalls(string? setting, int expected)
+    {
+        _dbMock.Setup(db => db.GetSettingAsync(HistoryController.CallListSetting)).ReturnsAsync(setting);
+        _dbMock.Setup(db => db.GetHistoryAsync(expected)).ReturnsAsync(new List<CallLog>());
+
+        await _controller.GetHistory();
+
+        _dbMock.Verify(db => db.GetHistoryAsync(expected), Times.Once);
+        Assert.Equal(expected.ToString(), _controller.Response.Headers["X-Call-List-Length"].ToString());
     }
 }

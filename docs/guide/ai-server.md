@@ -52,6 +52,7 @@ journalctl -u openscanner-ai -f
 2. Enter the **Server URL**, for example `http://192.168.1.100:8090`, and click **Test**.
 3. Pick a **Model**. The list comes from the models installed on the AI server.
 4. Turn on **AI call analysis**, which appears once OpenScanner sees that the server supports it. See [Call map](map.md#turning-on-ai-call-analysis) for setting each channel's town and analyzing older calls.
+5. Optionally set **History calls**: how many earlier calls on the channel are sent with each call, so the AI can tell a follow-up from a new incident (default 10). More calls help it link them but make each answer slower. OpenScanner never sends more than the AI server accepts, which is set on the AI server's **LLM** page (**History calls** and **History text**).
 
 Audio is sent to the AI server and transcripts come back. Nothing leaves your network except the geocoding lookups for call locations.
 
