@@ -47,6 +47,18 @@ public class WebSocketBroadcaster
         /// </summary>
         public (int Channels, int SampleRate)? AnnouncedFormat { get; set; }
 
+        /// <summary>The stream <see cref="AnnouncedFormat"/> was announced for.</summary>
+        public SoloChannel? AnnouncedSolo { get; set; }
+
+        /// <summary>
+        /// The only channel this session hears, or null for the full mix. The choice belongs to the
+        /// client: it lasts as long as the connection and no other session is affected.
+        /// </summary>
+        public SoloChannel? Solo { get; set; }
+
+        /// <summary>Held while switching <see cref="Solo"/> and while queueing audio.</summary>
+        public object AudioLock { get; } = new();
+
         public SocketSession(WebSocket socket, LiveAudioCodec codec = LiveAudioCodec.LegacyPcm)
         {
             Socket = socket;
@@ -67,15 +79,28 @@ public class WebSocketBroadcaster
     /// </summary>
     private static readonly TimeSpan EncoderGapReset = TimeSpan.FromMilliseconds(200);
 
+    /// <summary>An Opus stream: encoded once, with the same bytes sent to every session that hears it.</summary>
+    private sealed class LiveStream
+    {
+        public OpusStreamEncoder? Encoder;
+        public DateTime LastAudioAt = DateTime.MinValue;
+    }
+
     /// <summary>
-    /// Shared encoder for the live stream: encode once, send the same bytes to every Opus session.
-    /// Guarded by <see cref="_encoderLock"/> because <see cref="OpusStreamEncoder"/> is not
-    /// thread-safe and audio arrives from two producer threads (the decoder's stdout reader and
-    /// the parallel mixer's timer).
+    /// The full mix, and one stream per soloed channel. Guarded by <see cref="_encoderLock"/>
+    /// because <see cref="OpusStreamEncoder"/> is not thread-safe and audio arrives from several
+    /// producer threads (the mixer's and the radio's).
     /// </summary>
-    private OpusStreamEncoder? _liveEncoder;
+    private readonly LiveStream _mixStream = new();
+    private readonly Dictionary<SoloChannel, LiveStream> _soloStreams = new();
+    private HashSet<SoloChannel> _soloed = [];
     private readonly object _encoderLock = new();
-    private DateTime _lastAudioAt = DateTime.MinValue;
+
+    /// <summary>Raised with the channels that at least one client has soloed, when that changes.</summary>
+    public event Action<IReadOnlyCollection<SoloChannel>>? SoloedChannelsChanged;
+
+    /// <summary>Number of soloed channels currently being encoded. For tests.</summary>
+    internal int SoloEncoderCount { get { lock (_encoderLock) return _soloStreams.Count; } }
 
     /// <summary>Whether the server can encode Opus. False disables negotiation of it.</summary>
     public bool OpusAvailable { get; private set; } = true;
@@ -95,7 +120,8 @@ public class WebSocketBroadcaster
         _radio.OnStateChanged += BroadcastState;
         _radio.OnNewLog += BroadcastLog;
         _radio.OnNewEvent += BroadcastEvent;
-        _radio.OnAudio += BroadcastAudio;
+        _radio.OnAudio += chunk => BroadcastAudio(chunk, null);
+        _radio.OnChannelAudio += (channel, chunk) => BroadcastAudio(chunk, channel);
     }
 
     /// <summary>
@@ -122,14 +148,18 @@ public class WebSocketBroadcaster
     /// </summary>
     /// <param name="socket">The WebSocket connection.</param>
     /// <param name="codec">The codec negotiated from the <c>?codec=</c> query parameter.</param>
-    public async Task HandleAudioConnection(WebSocket socket, LiveAudioCodec codec = LiveAudioCodec.LegacyPcm)
+    /// <param name="solo">The only channel to send, or null for the full mix. The client can change
+    /// it later with a <c>SOLO</c> message.</param>
+    public async Task HandleAudioConnection(
+        WebSocket socket, LiveAudioCodec codec = LiveAudioCodec.LegacyPcm, SoloChannel? solo = null)
     {
-        var session = new SocketSession(socket, codec);
+        var session = new SocketSession(socket, codec) { Solo = solo };
         _logger.LogInformation("New Audio WebSocket connection: {Id} ({Codec})", session.Id, codec);
 
         // The pre-roll only ever holds mono: it is fed by the single-channel decoder path and
         // cleared when decoding starts, so the parallel mixer never contributes to it.
-        var preRollData = _radio.GetPreRollBuffer();
+        // It doesn't say which channel it is from, so a soloed session goes without.
+        var preRollData = solo == null ? _radio.GetPreRollBuffer() : [];
 
         // The pre-roll is sent directly, before the sender starts draining live audio.
         List<(byte[] Data, WebSocketMessageType Type)> preRoll;
@@ -158,9 +188,14 @@ public class WebSocketBroadcaster
         }
 
         if (!session.Closed.IsCancellationRequested) _audioSessions.TryAdd(session.Id, session);
+        RefreshSoloedChannels();
 
         var sender = RunSender(session, _audioSessions);
-        await HandleSessionLoop(session, _audioSessions, sender);
+        await HandleSessionLoop(session, _audioSessions, sender, text =>
+        {
+            if (SoloChannel.TryReadMessage(text, out var channel)) SetSolo(session, channel);
+        });
+        RefreshSoloedChannels();
     }
 
     /// <summary>
@@ -201,11 +236,13 @@ public class WebSocketBroadcaster
     }
 
     private async Task HandleSessionLoop(
-        SocketSession session, ConcurrentDictionary<string, SocketSession> sessions, Task sender)
+        SocketSession session, ConcurrentDictionary<string, SocketSession> sessions, Task sender,
+        Action<ReadOnlyMemory<byte>>? onText = null)
     {
         var socket = session.Socket;
         var token = session.Closed.Token;
         var buffer = new byte[1024 * 4];
+        bool continued = false; // the previous frame was part of the same message
         try
         {
             while (socket.State == WebSocketState.Open)
@@ -216,6 +253,12 @@ public class WebSocketBroadcaster
                     await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed by client", token)
                         .WaitAsync(SendTimeout, token);
                 }
+                else if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage && !continued)
+                {
+                    // Every message we understand fits in one buffer; longer ones are ignored.
+                    onText?.Invoke(buffer.AsMemory(0, result.Count));
+                }
+                continued = !result.EndOfMessage;
             }
         }
         catch (Exception ex)
@@ -248,11 +291,14 @@ public class WebSocketBroadcaster
 
                 if (message.Format is { } format &&
                     session.Codec != LiveAudioCodec.LegacyPcm &&
-                    session.AnnouncedFormat != format)
+                    (session.AnnouncedFormat != format || session.AnnouncedSolo != message.Solo))
                 {
+                    // Also announced when only the solo changed: a new stream starts here, and the
+                    // client must not carry decoder state over from the old one.
                     var announcement = FormatMessageBytes(session.Codec, format.Channels, format.SampleRate);
                     await SendFramesAsync(session, new[] { (announcement, WebSocketMessageType.Text) });
                     session.AnnouncedFormat = format;
+                    session.AnnouncedSolo = message.Solo;
                 }
 
                 await SendFramesAsync(session, message.Frames);
@@ -434,7 +480,8 @@ public class WebSocketBroadcaster
         BroadcastJson(msg);
     }
 
-    private void BroadcastAudio(AudioChunk chunk)
+    /// <summary>Sends a chunk to the sessions listening to <paramref name="solo"/>, or to the full mix when null.</summary>
+    private void BroadcastAudio(AudioChunk chunk, SoloChannel? solo)
     {
         if (_audioSessions.IsEmpty)
         {
@@ -450,57 +497,100 @@ public class WebSocketBroadcaster
             _logger.LogDebug("[WebSocket] Sending {Bytes} bytes to {Clients} clients", chunk.Pcm.Length, _audioSessions.Count);
         }
 
-        var packets = EncodeForOpusSessions(chunk);
+        var packets = EncodeForOpusSessions(chunk, solo);
 
         foreach (var session in _audioSessions.Values)
         {
-            QueueAudioChunk(session, chunk, packets);
+            lock (session.AudioLock)
+            {
+                if (session.Solo == solo) QueueAudioChunk(session, chunk, packets, solo);
+            }
         }
     }
 
     /// <summary>
-    /// Encodes a chunk for the shared live Opus stream, or returns null when no session wants it.
+    /// Encodes a chunk once for every Opus session listening to <paramref name="solo"/> (null for
+    /// the full mix), or returns null when there is none.
     /// </summary>
-    private IReadOnlyList<byte[]>? EncodeForOpusSessions(AudioChunk chunk)
+    private IReadOnlyList<byte[]>? EncodeForOpusSessions(AudioChunk chunk, SoloChannel? solo)
     {
-        bool anyOpus = false;
-        foreach (var session in _audioSessions.Values)
-        {
-            if (session.Codec == LiveAudioCodec.Opus) { anyOpus = true; break; }
-        }
-        if (!anyOpus) return null;
-
         lock (_encoderLock)
         {
+            // Checked under the lock, so an encoder can't be created just after
+            // RefreshSoloedChannels has cleaned up behind its last listener.
+            bool anyOpus = false;
+            foreach (var session in _audioSessions.Values)
+            {
+                if (session.Codec == LiveAudioCodec.Opus && session.Solo == solo) { anyOpus = true; break; }
+            }
+            if (!anyOpus) return null;
+
+            LiveStream? stream = _mixStream;
+            if (solo != null && !_soloStreams.TryGetValue(solo, out stream))
+                _soloStreams[solo] = stream = new LiveStream();
+
             try
             {
                 var now = DateTime.UtcNow;
-                bool gap = now - _lastAudioAt > EncoderGapReset;
-                _lastAudioAt = now;
+                bool gap = now - stream.LastAudioAt > EncoderGapReset;
+                stream.LastAudioAt = now;
 
-                if (_liveEncoder == null || _liveEncoder.Channels != chunk.Channels)
+                if (stream.Encoder == null || stream.Encoder.Channels != chunk.Channels)
                 {
-                    _liveEncoder?.Dispose();
-                    _liveEncoder = new OpusStreamEncoder(
+                    stream.Encoder?.Dispose();
+                    stream.Encoder = new OpusStreamEncoder(
                         chunk.Channels,
                         chunk.Channels == 1 ? OpusMonoBitrate : OpusStereoBitrate);
                 }
                 else if (gap)
                 {
-                    _liveEncoder.Reset();
+                    stream.Encoder.Reset();
                 }
 
-                return _liveEncoder.Push(chunk.Pcm);
+                return stream.Encoder.Push(chunk.Pcm);
             }
             catch (Exception ex)
             {
                 // Never let an encoder fault take down live audio; drop to PCM for everyone.
                 _logger.LogError(ex, "Opus encoding failed; disabling Opus for new connections");
-                _liveEncoder?.Dispose();
-                _liveEncoder = null;
+                stream.Encoder?.Dispose();
+                stream.Encoder = null;
                 OpusAvailable = false;
                 return null;
             }
+        }
+    }
+
+    /// <summary>Switches one audio session to a soloed channel, or back to the full mix with null.</summary>
+    private void SetSolo(SocketSession session, SoloChannel? solo)
+    {
+        // Under the same lock as queueing, so nothing from the old stream is queued after this.
+        lock (session.AudioLock)
+        {
+            if (session.Solo == solo) return;
+            session.Solo = solo;
+            session.Outbox.ClearAudio();
+        }
+        RefreshSoloedChannels();
+    }
+
+    /// <summary>
+    /// Releases the encoders of channels nobody solos any more and reports which are still soloed.
+    /// </summary>
+    private void RefreshSoloedChannels()
+    {
+        // Reported under the lock so that concurrent changes can't arrive out of order.
+        lock (_encoderLock)
+        {
+            var soloed = _audioSessions.Values.Select(s => s.Solo).OfType<SoloChannel>().ToHashSet();
+            foreach (var gone in _soloStreams.Keys.Where(c => !soloed.Contains(c)).ToList())
+            {
+                _soloStreams[gone].Encoder?.Dispose();
+                _soloStreams.Remove(gone);
+            }
+            if (soloed.SetEquals(_soloed)) return;
+            _soloed = soloed;
+            SoloedChannelsChanged?.Invoke(soloed);
         }
     }
 
@@ -509,7 +599,7 @@ public class WebSocketBroadcaster
     /// dropped as a whole.
     /// </summary>
     private static void QueueAudioChunk(
-        SocketSession session, AudioChunk chunk, IReadOnlyList<byte[]>? packets)
+        SocketSession session, AudioChunk chunk, IReadOnlyList<byte[]>? packets, SoloChannel? solo)
     {
         List<(byte[], WebSocketMessageType)> frames = new();
 
@@ -527,7 +617,7 @@ public class WebSocketBroadcaster
 
         // Queued even with no frames yet: the format announcement may still be due.
         session.Outbox.TryEnqueue(
-            new OutboundMessage(OutboundKind.Audio, frames, (chunk.Channels, chunk.SampleRate)));
+            new OutboundMessage(OutboundKind.Audio, frames, (chunk.Channels, chunk.SampleRate), solo));
     }
 
     private void BroadcastJson(object data, OutboundKind kind = OutboundKind.Reliable)

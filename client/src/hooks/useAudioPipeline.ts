@@ -46,9 +46,11 @@ function computePeaks(buffer: AudioBuffer, buckets = 400): number[] {
  * @param volume 0..1, driven by the header slider. Gain is smoothed toward it.
  * @param options.live Stream live scanner audio (default true). The map page turns this
  *   off until the user asks for it, so it only plays recorded clips.
+ * @param options.solo Receive only this channel (see `soloKey`); null for the full mix.
  */
-export function useAudioPipeline(volume: number, options: { live?: boolean } = {}) {
+export function useAudioPipeline(volume: number, options: { live?: boolean; solo?: string | null } = {}) {
   const live = options.live ?? true;
+  const solo = options.solo ?? null;
   const [isAudioInitialized, setIsAudioInitialized] = useState(false);
   const [audioAnalyser, setAudioAnalyser] = useState<AnalyserNode | undefined>(undefined);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
@@ -56,6 +58,7 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
   const [playbackRate, setPlaybackRateState] = useState(1);
 
   const wsAudio = useRef<WebSocket | null>(null);
+  const soloRef = useRef(solo);
   const audioAnalyserRef = useRef<AnalyserNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
@@ -409,6 +412,18 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
     }
   }, [isPaused, currentPosition]);
 
+  // Switch the live stream in place. Declared before the socket effect, which reads the ref on
+  // connecting; a socket still connecting catches up in its onopen.
+  useEffect(() => {
+    if (soloRef.current === solo) return;
+    soloRef.current = solo;
+    if (wsAudio.current?.readyState === WebSocket.OPEN) wsAudio.current.send(JSON.stringify({ type: 'SOLO', channel: solo }));
+    // Don't play out what is buffered from the old stream.
+    workletNodeRef.current?.port.postMessage({ type: 'reset' });
+    decoderRef.current?.reset();
+    pendingPacketsRef.current = [];
+  }, [solo]);
+
   // Live audio WebSocket. The server sends whichever codec we ask for: Opus (~24 kbps) where the
   // browser can decode it, raw Int16 PCM (768 kbps) otherwise.
   useEffect(() => {
@@ -441,7 +456,13 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
     const applyFormat = (fmt: AudioFormat) => {
       const prev = formatRef.current;
       formatRef.current = fmt;
-      if (prev && prev.codec === fmt.codec && prev.channels === fmt.channels) return;
+      if (prev && prev.codec === fmt.codec && prev.channels === fmt.channels) {
+        // The same format announced again marks the start of another stream (solo changed), which
+        // the decoder must not predict from the old one.
+        decoderRef.current?.reset();
+        pendingPacketsRef.current = [];
+        return;
+      }
 
       // Anything buffered describes the old format.
       workletNodeRef.current?.port.postMessage({ type: 'reset' });
@@ -493,7 +514,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
       const codec = forcePcmRef.current ? 'pcm' : await detectAudioCodec();
       if (closed) return;
       // The server treats a missing ?codec= as a pre-negotiation client, so always send one.
-      const ws = new WebSocket(`${wsAudioBase}?codec=${codec === 'opus' ? 'opus,pcm' : 'pcm'}`);
+      const requested = soloRef.current;
+      const ws = new WebSocket(`${wsAudioBase}?codec=${codec === 'opus' ? 'opus,pcm' : 'pcm'}${requested ? `&solo=${encodeURIComponent(requested)}` : ''}`);
       wsAudio.current = ws;
       // Receive frames as ArrayBuffer, not Blob. Blob forces a per-frame
       // `await event.data.arrayBuffer()` in the handler below, and that async
@@ -501,6 +523,9 @@ export function useAudioPipeline(volume: number, options: { live?: boolean } = {
       // reorders PCM and produces high-frequency popping. ArrayBuffer frames
       // are available synchronously, so enqueue order matches arrival order.
       ws.binaryType = 'arraybuffer';
+      ws.onopen = () => {
+        if (soloRef.current !== requested) ws.send(JSON.stringify({ type: 'SOLO', channel: soloRef.current }));
+      };
       ws.onclose = () => {
         closeDecoder();
         formatRef.current = null;

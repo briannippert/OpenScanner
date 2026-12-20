@@ -33,6 +33,9 @@ public class MockRadioSource : BackgroundService, IRadioSource
     public event Action<ScannerState>? OnStateChanged;
     public event Action<CallLog>? OnNewLog;
     public event Action<AudioChunk>? OnAudio;
+
+    /// <inheritdoc />
+    public event Action<SoloChannel, AudioChunk>? OnChannelAudio;
     public event Action<RadioEvent>? OnNewEvent;
 
     private ScannerState _state = new("IDLE", 0);
@@ -381,7 +384,12 @@ public class MockRadioSource : BackgroundService, IRadioSource
 
     private void HandleAudioChunk(byte[] chunk)
     {
-        if (_db.Mutes?.IsMuted(_state.CurrentChannel) != true) OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+        var channel = _state.CurrentChannel;
+        if (_db.Mutes?.IsMuted(channel) != true)
+        {
+            OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+            if (channel != null) OnChannelAudio?.Invoke(SoloChannel.Of(channel), AudioChunk.Mono48k(chunk));
+        }
         _recordingService.ProcessAudio(chunk);
         _toneDetector.ProcessReceiverAudio(chunk, _state.CurrentChannel?.Frequency ?? _state.CurrentFrequency);
         _mdc.ProcessAudio(chunk);

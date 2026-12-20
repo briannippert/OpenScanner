@@ -24,6 +24,12 @@ public interface IRadioSource
     event Action<AudioChunk>? OnAudio;
 
     /// <summary>
+    /// Event triggered with one channel's own audio, unpanned, for clients that solo it. A source
+    /// that mixes channels may raise it only for those soloed (<see cref="AudioMixer.SetSoloed"/>).
+    /// </summary>
+    event Action<SoloChannel, AudioChunk>? OnChannelAudio;
+
+    /// <summary>
     /// Event triggered when a signaling event (fire tone-out or MDC1200) is detected.
     /// </summary>
     event Action<RadioEvent>? OnNewEvent;

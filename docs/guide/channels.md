@@ -106,6 +106,14 @@ In **Manage Channels → Groups**, use **Mute by tag** to silence all channels w
 
 Muted channels still scan, show activity, record, transcribe and trigger alerts according to your settings. Hold and Monitor respect mutes. You can play recordings from History. Use **Avoid** to skip scanning a channel or adjust the player volume to change your own listening level.
 
+## Solo a channel
+
+Click the headphones beside a channel in either dashboard to hear only that channel. It affects only your browser tab: other listeners keep what they were hearing, and can solo channels of their own. Scanning, recording and alerts carry on for every channel.
+
+Solo another channel to switch to it. Click the headphones again, or **Solo** beside the volume control, to hear everything. Your choice survives reloading the page but not closing the tab.
+
+You hear silence while the soloed channel is idle. A channel that is [muted](#mute-live-audio) stays silent when you solo it, and the label says **MUTED**. Soloing a trunked system plays all the calls followed on it.
+
 ## Scan groups
 
 1. In **Manage Channels**, open **Groups**, enter a **New group** name, such as *County Fire*, and select **Add group**.

@@ -36,6 +36,9 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
     public event Action<AudioChunk>? OnAudio;
 
     /// <inheritdoc />
+    public event Action<SoloChannel, AudioChunk>? OnChannelAudio;
+
+    /// <inheritdoc />
     public event Action<RadioEvent>? OnNewEvent;
 
     /// <summary>Initializes a new instance of the <see cref="CombinedRadioSource"/> class.</summary>
@@ -59,6 +62,9 @@ public sealed class CombinedRadioSource : IRadioSource, IZoneReceiver
         mixer.Open(RadioQueue);
         _radio.OnAudio += chunk => mixer.Enqueue(RadioQueue, chunk.Pcm);
         _sdr.OnAudio += chunk => OnAudio?.Invoke(chunk);
+        // The radio plays one call at a time, so its own audio needs no mixing to solo.
+        _sdr.OnChannelAudio += (channel, chunk) => OnChannelAudio?.Invoke(channel, chunk);
+        _radio.OnChannelAudio += (channel, chunk) => OnChannelAudio?.Invoke(channel, chunk);
     }
 
     // ---------------------------------------------------------------- state

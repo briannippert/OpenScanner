@@ -29,6 +29,7 @@ import type { ScannerState } from '../../types';
 import type { AppView } from '../../hooks/useAppView';
 import { accent, surface, text, typography } from '../../theme/tokens';
 import StatusChip from '../common/StatusChip';
+import { SoloChip } from '../channels/Solo';
 
 type Gps = ScannerState['gps'];
 
@@ -263,6 +264,9 @@ const AppHeader: React.FC<Props> = ({
             </Box>
           </Tooltip>
         )}
+
+        {/* Phones have no room here; App shows it below the header instead. */}
+        <Box sx={{ display: { xs: 'none', sm: 'flex' }, minWidth: 0 }}><SoloChip /></Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: { xs: 90, sm: 118, md: 136 }, flexShrink: 0 }}>
           <Tooltip title={muted ? 'Unmute' : 'Mute'}>

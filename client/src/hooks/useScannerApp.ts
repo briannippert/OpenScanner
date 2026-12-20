@@ -9,6 +9,8 @@ import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
 import type { SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
+import { useSolo } from './useSolo';
+import { soloKey } from '../lib/solo';
 import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
 import { useAppView } from './useAppView';
@@ -46,8 +48,9 @@ export function useScannerApp() {
   const openUpdate = useCallback(() => openSettingsAt('update'), [openSettingsAt]);
   const openSystemDebug = useCallback(() => openSettingsAt('diagnostics'), [openSettingsAt]);
 
-  const audio = useAudioPipeline(volume);
   const scanner = useScannerSocket();
+  const soloing = useSolo(scanner.channels);
+  const audio = useAudioPipeline(volume, { solo: soloing.solo ? soloKey(soloing.solo) : null });
   // `scanner` is a new object every render, but these members are stable. Callbacks
   // below depend on them individually so that they stay stable too: the page
   // re-renders on every scanner state update, and an unstable callback would drag every
@@ -244,7 +247,7 @@ export function useScannerApp() {
     debugFreq, setDebugFreq, debugGain, setDebugGain, debugDevice, setDebugDevice,
     dialogs, dialog,
     settingsSection, setSettingsSection, openUpdate, openSystemDebug,
-    audio, scanner, scannerState, manualHold, tenCodes,
+    audio, soloing, scanner, scannerState, manualHold, tenCodes,
     mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
     updateAvailable,
     downloadSupportPackage,

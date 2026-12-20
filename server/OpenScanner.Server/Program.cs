@@ -193,6 +193,8 @@ var liveMixer = app.Services.GetRequiredService<AudioMixer>();
 mutes.Changed += liveMixer.ApplyMutes;
 liveMixer.ApplyMutes(mutes.Current);
 mutes.Changed += _ => wsBroadcaster.BroadcastMutes();
+// The mixer separates out only the channels some client is listening to on their own.
+wsBroadcaster.SoloedChannelsChanged += liveMixer.SetSoloed;
 // AI call analysis finishes after the transcript was already broadcast; re-send the log so
 // clients pick up its call type and incident location.
 app.Services.GetRequiredService<IncidentAnalysisService>().OnInsightReady += wsBroadcaster.BroadcastLog;
@@ -241,8 +243,9 @@ app.Map("/ws/audio", async (HttpContext context) =>
         // No ?codec= at all means a pre-negotiation client, which keeps getting raw PCM.
         var codecParam = context.Request.Query.TryGetValue("codec", out var v) ? v.ToString() : null;
         var codec = AudioNegotiation.Negotiate(codecParam, wsBroadcaster.OpusAvailable);
+        var solo = SoloChannel.Parse(context.Request.Query["solo"]);
         using var ws = await context.WebSockets.AcceptWebSocketAsync();
-        await wsBroadcaster.HandleAudioConnection(ws, codec);
+        await wsBroadcaster.HandleAudioConnection(ws, codec, solo);
     }
     else
     {
