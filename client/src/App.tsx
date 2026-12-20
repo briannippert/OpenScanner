@@ -1,4 +1,6 @@
 import { MuteContext } from './components/channels/MuteContext';
+import { SoloChip } from './components/channels/Solo';
+import { SoloContext } from './components/channels/SoloContext';
 import { TenCodeContext } from './components/history/TenCodeContext';
 import { lazy, memo, Suspense, useEffect } from 'react';
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
@@ -55,6 +57,7 @@ function App() {
 
   return (
     <MuteContext.Provider value={scanner}>
+    <SoloContext.Provider value={app.soloing}>
     <TenCodeContext.Provider value={app.tenCodes.meaningFor}>
       <Box sx={{
         display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw',
@@ -88,6 +91,9 @@ function App() {
           view={view}
           onOpenLiveOps={openLiveOps}
         />
+        {app.soloing.solo && (
+          <Box sx={{ display: { xs: 'flex', sm: 'none' }, justifyContent: 'center', pt: 1, px: 1 }}><SoloChip /></Box>
+        )}
         </Box>
 
         <Box sx={{ display: 'flex', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
@@ -206,6 +212,7 @@ function App() {
         </Snackbar>
       </Box>
     </TenCodeContext.Provider>
+    </SoloContext.Provider>
     </MuteContext.Provider>
   );
 }

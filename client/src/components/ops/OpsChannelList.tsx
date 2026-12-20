@@ -1,8 +1,10 @@
 import LinkQuality from '../common/LinkQuality';
 import { useScanGroups } from '../../hooks/useScanGroups';
 import { GroupMuteButton, MuteButton } from '../channels/LiveMute';
+import { SoloButton } from '../channels/Solo';
+import { SoloContext } from '../channels/SoloContext';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
-import { memo, useMemo, useState } from 'react';
+import { memo, useContext, useMemo, useState } from 'react';
 import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
@@ -77,7 +79,8 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
   const c = r.channel;
   const svc = channelService(c);
   const svcColor = SERVICE_COLOR[svc];
-  const pinnedActions = r.active || r.held || c.avoid || c.effectiveMuted || monitoring;
+  const soloed = useContext(SoloContext).solo?.id === c.id && c.id != null;
+  const pinnedActions = soloed || r.active || r.held || c.avoid || c.effectiveMuted || monitoring;
 
   return (
     <Box data-testid="ops-channel" sx={{
@@ -145,6 +148,7 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
               <PanTool sx={{ fontSize: 14, color: r.held ? status.warn : text.disabled }} />
             </IconButton>
           </Tooltip>
+          <SoloButton channel={c} />
           <MuteButton channel={c} />
           <Tooltip title={c.avoid ? 'Stop avoiding' : 'Avoid'}>
             <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.35 }} aria-pressed={c.avoid}

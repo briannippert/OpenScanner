@@ -97,7 +97,7 @@ public partial class RtlDevice
                 HandleParallelEncrypted(channel, label);
                 trunk.OnEncrypted(channel);
             };
-            _mixer.Open(call.Frequency);
+            _mixer.Open(call.Frequency, system: trunk.System.Frequency);
             pipeline.Start(token);
             return pipeline;
         }

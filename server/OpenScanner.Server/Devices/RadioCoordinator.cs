@@ -43,6 +43,9 @@ public class RadioCoordinator : BackgroundService, IRadioSource
     public event Action<AudioChunk>? OnAudio;
 
     /// <inheritdoc />
+    public event Action<SoloChannel, AudioChunk>? OnChannelAudio;
+
+    /// <inheritdoc />
     public event Action<RadioEvent>? OnNewEvent;
 
     /// <summary>Initializes a new instance of the <see cref="RadioCoordinator"/> class.</summary>
@@ -62,6 +65,7 @@ public class RadioCoordinator : BackgroundService, IRadioSource
         _logger = logger;
 
         _mixer.OnAudio += chunk => OnAudio?.Invoke(chunk);
+        _mixer.OnChannelAudio += (channel, chunk) => OnChannelAudio?.Invoke(channel, chunk);
         recordingService.OnNewLog += log => OnNewLog?.Invoke(log);
         gps.OnGpsUpdate += data =>
         {

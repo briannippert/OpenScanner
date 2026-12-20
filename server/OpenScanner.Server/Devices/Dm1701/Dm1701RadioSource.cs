@@ -78,6 +78,9 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
     public event Action<AudioChunk>? OnAudio;
 
     /// <inheritdoc />
+    public event Action<SoloChannel, AudioChunk>? OnChannelAudio;
+
+    /// <inheritdoc />
     public event Action<RadioEvent>? OnNewEvent;
 
     /// <summary>Initializes a new instance of the <see cref="Dm1701RadioSource"/> class.</summary>
@@ -737,7 +740,11 @@ public class Dm1701RadioSource : BackgroundService, IRadioSource, IZoneReceiver
 
         chunk = call.Filter?.Process(chunk, _db.NfmNoiseReduction) ?? chunk;
         var muted = _db.Mutes?.IsMuted(call.Channel) == true;
-        if (!muted) OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+        if (!muted)
+        {
+            OnAudio?.Invoke(AudioChunk.Mono48k(chunk));
+            OnChannelAudio?.Invoke(SoloChannel.Of(Channel.OnDm1701, call.Channel.Frequency), AudioChunk.Mono48k(chunk));
+        }
         _recording.ProcessAudio(call.Channel.Frequency, chunk);
 
         lock (_preRoll)

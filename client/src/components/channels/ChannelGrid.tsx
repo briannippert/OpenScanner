@@ -1,4 +1,5 @@
 import { MuteButton } from '../channels/LiveMute';
+import { SoloButton } from './Solo';
 import React, { memo } from 'react';
 import { Box, Card, Grid, Typography, Button, IconButton, Tooltip } from '@mui/material';
 import AssessmentIcon from '@mui/icons-material/Assessment';
@@ -94,6 +95,7 @@ const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, on
                       </Box>
                       {receiverOf && <Typography variant="caption" color="text.secondary" noWrap>{receiverOf(ch)}</Typography>}
                       <Box flexGrow={1} />
+                      <SoloButton channel={ch} />
                       <MuteButton channel={ch} />
                       <Button
                         variant={ch.avoid ? 'contained' : 'outlined'}

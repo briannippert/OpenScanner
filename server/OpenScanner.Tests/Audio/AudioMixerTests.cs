@@ -53,6 +53,63 @@ public class AudioMixerTests : IDisposable
     }
 
     [Fact]
+    public void OnlySoloedChannelsAreAlsoEmittedAlone_UnpannedAndWithoutChangingTheMix()
+    {
+        _mixer.SetLayout([155, 156]);
+        _mixer.Open(155);
+        _mixer.Open(156);
+        var alone = new List<(SoloChannel Channel, AudioChunk Chunk)>();
+        _mixer.OnChannelAudio += (channel, chunk) => alone.Add((channel, chunk));
+
+        // The radio's copy of 156 is not the SDR's.
+        _mixer.SetSoloed([SoloChannel.Of("SDR", 155), SoloChannel.Of("DM1701", 156)]);
+        _mixer.Enqueue(155, Mono(100));
+        _mixer.Enqueue(156, Mono(200));
+        Assert.Equal((100, 200), First(MixOnce()));
+        var (channel, chunk) = Assert.Single(alone);
+        Assert.Equal(SoloChannel.Of("SDR", 155), channel);
+        Assert.Equal(1, chunk.Channels);
+        Assert.Equal((100, 100), First(chunk));
+
+        alone.Clear();
+        _mixer.SetSoloed([]);
+        Assert.NotNull(MixOnce());
+        Assert.Empty(alone);
+    }
+
+    [Fact]
+    public void SoloingATrunkedSystem_PlaysAllItsCallsTogether()
+    {
+        // Two Phase 2 slots of one frequency, which differ by a fraction of a hertz, and another channel.
+        _mixer.Open(852.1, system: 851.5);
+        _mixer.Open(852.1 + 1e-7, system: 851.5);
+        _mixer.Open(155);
+        var alone = new List<(SoloChannel Channel, AudioChunk Chunk)>();
+        _mixer.OnChannelAudio += (channel, chunk) => alone.Add((channel, chunk));
+        _mixer.SetSoloed([SoloChannel.Of("SDR", 851.5)]);
+        _mixer.Enqueue(852.1, Mono(100));
+        _mixer.Enqueue(852.1 + 1e-7, Mono(20));
+        _mixer.Enqueue(155, Mono(3));
+        Assert.Equal((123, 123), First(MixOnce()));
+        var (channel, chunk) = Assert.Single(alone);
+        Assert.Equal(SoloChannel.Of("SDR", 851.5), channel);
+        Assert.Equal((120, 120), First(chunk));
+    }
+
+    [Fact]
+    public void SoloingAMutedChannel_StaysSilent()
+    {
+        _mixer.Open(155);
+        int alone = 0;
+        _mixer.OnChannelAudio += (_, _) => alone++;
+        _mixer.SetSoloed([SoloChannel.Of("SDR", 155)]);
+        _mixer.ApplyMutes(new([], [], [155], []));
+        _mixer.Enqueue(155, Mono(100));
+        Assert.Null(MixOnce());
+        Assert.Equal(0, alone);
+    }
+
+    [Fact]
     public void ChangingLayoutMovesQueuedAudioAndPreservesFrequencyOrder()
     {
         _mixer.SetLayout([4, 1, 2, 3, 2]);

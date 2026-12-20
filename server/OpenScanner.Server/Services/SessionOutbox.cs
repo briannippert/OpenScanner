@@ -18,12 +18,14 @@ internal enum OutboundKind
 
 /// <summary>
 /// One queued broadcast. <paramref name="Format"/> is set for live audio so the sender can announce
-/// a format change at send time, after any dropping has already happened.
+/// a format change at send time, after any dropping has already happened. <paramref name="Solo"/> is
+/// the soloed channel the audio is from, or null for the full mix.
 /// </summary>
 internal sealed record OutboundMessage(
     OutboundKind Kind,
     IReadOnlyList<(byte[] Data, WebSocketMessageType Type)> Frames,
-    (int Channels, int SampleRate)? Format = null);
+    (int Channels, int SampleRate)? Format = null,
+    SoloChannel? Solo = null);
 
 /// <summary>
 /// The bounded queue of messages waiting to be sent to one WebSocket session. Any thread may add;
@@ -87,6 +89,15 @@ internal sealed class SessionOutbox
                 }
             }
             await _signal.WaitAsync(token);
+        }
+    }
+
+    /// <summary>Discards live audio still waiting, keeping everything else.</summary>
+    public void ClearAudio()
+    {
+        lock (_queue)
+        {
+            while (_audioCount > 0) RemoveOldest(OutboundKind.Audio);
         }
     }
 

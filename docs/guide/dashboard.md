@@ -80,6 +80,7 @@ read stored reports, including locations and text. Restrict access accordingly.
 | Clock | Current time. With a GPS fix it shows GPS time and a satellite icon. |
 | GPS | With a GPS receiver: satellites, position, altitude and speed. Hidden on small screens. |
 | **RESUME** | Shown while a channel is held. Click it to go back to scanning. |
+| **Solo** | Shown while you [solo a channel](channels.md#solo-a-channel). Click it to hear all channels again. |
 | Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 

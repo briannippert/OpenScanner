@@ -241,6 +241,20 @@ public sealed class CombinedRadioSourceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChannelAudio_ComesFromBothReceivers_NamedByReceiver()
+    {
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<SoloChannel>();
+        _both.OnChannelAudio += (channel, _) => heard.Enqueue(channel);
+        _sdr.Raise(s => s.OnChannelAudio += null, SoloChannel.Of("SDR", 460.1), AudioChunk.Mono48k(new byte[1920]));
+        Assert.Equal([SoloChannel.Of("SDR", 460.1)], heard);
+
+        _radio.Receive(0);
+        _radio.SendAudio(1);
+        await Until(() => heard.Count > 1, "the radio's audio is passed on");
+        Assert.Equal(SoloChannel.Of("DM1701", _dm1701.GetState().CurrentChannel!.Frequency), heard.Last());
+    }
+
+    [Fact]
     public async Task Stop_HandsTheRadioBack()
     {
         _both.Stop();

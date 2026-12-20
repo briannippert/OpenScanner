@@ -96,6 +96,11 @@ public sealed class AudioMixer : IDisposable
     /// <summary>Raised with each mixed block of 48 kHz interleaved stereo.</summary>
     public event Action<AudioChunk>? OnAudio;
 
+    /// <summary>
+    /// Raised with each soloed channel's block of 48 kHz mono, before panning, alongside the mix.
+    /// </summary>
+    public event Action<SoloChannel, AudioChunk>? OnChannelAudio;
+
     /// <summary>Initializes a new instance of the <see cref="AudioMixer"/> class.</summary>
     public AudioMixer() : this(null, runClock: true) { }
 
@@ -155,6 +160,19 @@ public sealed class AudioMixer : IDisposable
         lock (_lock) return _pans.TryGetValue(frequency, out var g) ? g : Centre;
     }
 
+    private HashSet<long> _soloedHz = [];
+    private readonly Dictionary<double, double> _systems = new();
+
+    /// <summary>
+    /// Sets which channels <see cref="OnChannelAudio"/> is raised for: those at least one client
+    /// has soloed. The mix is the same either way.
+    /// </summary>
+    public void SetSoloed(IEnumerable<SoloChannel> channels)
+    {
+        var hz = channels.Where(c => c.Receiver == Models.Channel.OnSdr).Select(c => c.Hz).ToHashSet();
+        lock (_lock) _soloedHz = hz;
+    }
+
     private HashSet<double> _muted = [];
     private HashSet<double> _radioMuted = [];
 
@@ -173,10 +191,14 @@ public sealed class AudioMixer : IDisposable
     }
 
     /// <summary>Opens a channel's queue so its audio is mixed in.</summary>
-    public void Open(double frequency)
+    /// <param name="frequency">The frequency the audio will be queued under.</param>
+    /// <param name="system">For a followed call, the frequency of the trunked system it belongs to:
+    /// soloing that channel plays all its calls.</param>
+    public void Open(double frequency, double? system = null)
     {
         lock (_lock)
         {
+            if (system is double s) _systems[frequency] = s; else _systems.Remove(frequency);
             _queues.TryAdd(frequency, new ChannelQueue());
             if (_runClock && !_disposed && _thread == null)
             {
@@ -190,7 +212,11 @@ public sealed class AudioMixer : IDisposable
     /// <summary>Closes a channel's queue, discarding anything still buffered.</summary>
     public void Close(double frequency)
     {
-        lock (_lock) _queues.Remove(frequency);
+        lock (_lock)
+        {
+            _queues.Remove(frequency);
+            _systems.Remove(frequency);
+        }
     }
 
     /// <summary>Samples queued for a channel (0 if not open). For tests and diagnostics.</summary>
@@ -232,6 +258,8 @@ public sealed class AudioMixer : IDisposable
         var left = new int[MixBlockSamples];
         var right = new int[MixBlockSamples];
         bool anyAudio = false;
+        // Summed, because a trunked system can have several calls at once.
+        Dictionary<long, int[]>? soloed = null;
         long now = _nowMs();
 
         lock (_lock)
@@ -262,6 +290,11 @@ public sealed class AudioMixer : IDisposable
                     : 0;
                 int shedEvery = shed > 0 ? MixBlockSamples / shed : int.MaxValue;
 
+                int[]? solo = null;
+                long hz = SoloChannel.ToHz(_systems.GetValueOrDefault(freq, freq));
+                if (_soloedHz.Contains(hz) && !(soloed ??= []).TryGetValue(hz, out solo))
+                    soloed[hz] = solo = new int[MixBlockSamples];
+
                 int count = Math.Min(queue.Count, MixBlockSamples);
                 for (int i = 0; i < count; i++)
                 {
@@ -271,6 +304,7 @@ public sealed class AudioMixer : IDisposable
                     short sample = queue.Pop();
                     left[i] += (int)(sample * gains.Left);
                     right[i] += (int)(sample * gains.Right);
+                    if (solo != null) solo[i] += sample;
                 }
                 if (queue.Count == 0) queue.Playing = false;
                 anyAudio = true;
@@ -292,6 +326,18 @@ public sealed class AudioMixer : IDisposable
         }
 
         OnAudio?.Invoke(AudioChunk.Stereo48k(stereo));
+        if (soloed == null) return;
+        foreach (var (hz, samples) in soloed)
+        {
+            var mono = new byte[MixBlockSamples * 2];
+            for (int i = 0; i < MixBlockSamples; i++)
+            {
+                short s = (short)Math.Clamp(samples[i], short.MinValue, short.MaxValue);
+                mono[i * 2] = (byte)(s & 0xFF);
+                mono[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
+            }
+            OnChannelAudio?.Invoke(SoloChannel.Of(Models.Channel.OnSdr, hz / 1e6), AudioChunk.Mono48k(mono));
+        }
     }
 
     /// <summary>
