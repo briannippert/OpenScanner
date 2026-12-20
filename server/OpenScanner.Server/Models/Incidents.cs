@@ -41,8 +41,8 @@ public class TransmissionInsight
     public double? Lon { get; set; }
     /// <summary>
     /// Groups transmissions about the same incident: the transmission id of the call that
-    /// started the group. Null for routine chatter and for incidents with neither a location
-    /// nor a related call in a group.
+    /// started the group. Null for routine chatter and for a call without a location that no
+    /// other call has been matched to.
     /// </summary>
     public string? IncidentId { get; set; }
     /// <summary>
@@ -71,19 +71,34 @@ public class ChannelHistoryCall
     public string? SpeakerChain { get; set; }
     public string? CallType { get; set; }
     public string? Summary { get; set; }
+    public string? IncidentStatus { get; set; }
+    public string? Address { get; set; }
+    public string? IncidentId { get; set; }
 }
 
-/// <summary>A geolocated incident saved before incident grouping existed.</summary>
+/// <summary>An analyzed incident call that is not in an incident yet, though it has a location or a link.</summary>
 public class UngroupedIncident
 {
     /// <summary>The analyzed transmission.</summary>
     public string TransmissionId { get; set; } = string.Empty;
+    /// <summary>The earlier call it continues, if the AI server found one.</summary>
+    public string? RelatedCallId { get; set; }
+    /// <summary>Channel name.</summary>
+    public string? AlphaTag { get; set; }
+    /// <summary>Transcript.</summary>
+    public string? Transcription { get; set; }
     /// <summary>police or fire.</summary>
     public string? Service { get; set; }
-    /// <summary>Incident latitude.</summary>
-    public double Lat { get; set; }
-    /// <summary>Incident longitude.</summary>
-    public double Lon { get; set; }
+    /// <summary>Call type.</summary>
+    public string? CallType { get; set; }
+    /// <summary>Address as spoken.</summary>
+    public string? Address { get; set; }
+    /// <summary>The geocoder's matched address.</summary>
+    public string? MatchedAddress { get; set; }
+    /// <summary>Incident latitude, when geocoded.</summary>
+    public double? Lat { get; set; }
+    /// <summary>Incident longitude, when geocoded.</summary>
+    public double? Lon { get; set; }
     /// <summary>Transmission start (round-trip UTC).</summary>
     public string Timestamp { get; set; } = string.Empty;
 }
@@ -95,10 +110,22 @@ public class IncidentCandidate
     public string TransmissionId { get; set; } = string.Empty;
     /// <summary>The incident group it belongs to.</summary>
     public string IncidentId { get; set; } = string.Empty;
-    /// <summary>Incident latitude.</summary>
-    public double Lat { get; set; }
-    /// <summary>Incident longitude.</summary>
-    public double Lon { get; set; }
+    /// <summary>Channel name.</summary>
+    public string? AlphaTag { get; set; }
+    /// <summary>Transcript.</summary>
+    public string? Transcription { get; set; }
+    /// <summary>police or fire.</summary>
+    public string? Service { get; set; }
+    /// <summary>Call type.</summary>
+    public string? CallType { get; set; }
+    /// <summary>Address as spoken.</summary>
+    public string? Address { get; set; }
+    /// <summary>The geocoder's matched address.</summary>
+    public string? MatchedAddress { get; set; }
+    /// <summary>Incident latitude, when geocoded.</summary>
+    public double? Lat { get; set; }
+    /// <summary>Incident longitude, when geocoded.</summary>
+    public double? Lon { get; set; }
     /// <summary>Transmission start (round-trip UTC).</summary>
     public string Timestamp { get; set; } = string.Empty;
 }

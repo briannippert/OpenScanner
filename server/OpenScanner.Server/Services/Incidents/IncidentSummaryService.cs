@@ -16,7 +16,7 @@ namespace OpenScanner.Server.Services;
 /// </summary>
 public sealed class IncidentSummaryService : IDisposable
 {
-    /// <summary>The 20 most recent calls of an incident are sent.</summary>
+    /// <summary>At most this many calls of an incident are sent: the first two and the most recent.</summary>
     public const int MaxCalls = RemoteTranscriptionClient.MaxIncidentCalls;
 
     private readonly IDatabase _db;
@@ -97,8 +97,9 @@ public sealed class IncidentSummaryService : IDisposable
 
             var aliases = (await _db.GetAliasesAsync()).ToList();
             var calls = rows.Select(r => ToCall(r, aliases)).ToList();
-            // The newest call's service: grouping keeps police and fire apart, so they agree.
-            var service = rows.Select(r => r.Service).FirstOrDefault(s => s is "police" or "fire");
+            // When police and fire are both on it, no service: either side's call type may fit.
+            var services = rows.Select(r => r.Service).Where(s => s is "police" or "fire").Distinct().ToList();
+            var service = services.Count == 1 ? services[0] : null;
 
             var summary = await _remote.SummarizeIncidentAsync(service, calls, ct);
             if (summary == null) return null;

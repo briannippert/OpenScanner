@@ -347,13 +347,13 @@ public interface IDatabase
     Task<int> CountUnanalyzedAsync(string? sinceUtc = null);
 
     /// <summary>
-    /// Grouped incidents that may be the same incident as a new call: same
-    /// <paramref name="service"/> (null matches null), inside a box of
-    /// <paramref name="boxDegrees"/> around the point, with a transmission timestamp
+    /// Grouped calls that may be the same incident as a new call: those of any service inside a
+    /// box of <paramref name="boxDegrees"/> around the point (none when it is null), and those
+    /// with an address on the channel <paramref name="alphaTag"/>, with a transmission timestamp
     /// between <paramref name="sinceUtc"/> and <paramref name="untilUtc"/> (round-trip UTC),
     /// excluding <paramref name="excludeTransmissionId"/>.
     /// </summary>
-    Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(string? service, double lat, double lon, double boxDegrees, string sinceUtc, string untilUtc, string excludeTransmissionId);
+    Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(double? lat, double? lon, double boxDegrees, string? alphaTag, string sinceUtc, string untilUtc, string excludeTransmissionId);
 
     /// <summary>
     /// Up to <paramref name="limit"/> transcribed calls on one channel (same alpha tag, frequency
@@ -371,7 +371,7 @@ public interface IDatabase
 
     /// <summary>
     /// Up to <paramref name="limit"/> transcribed calls of one incident, newest first, with their
-    /// stored analysis.
+    /// stored analysis: its first two calls and the most recent ones.
     /// </summary>
     Task<IEnumerable<IncidentCallRow>> GetIncidentCallsAsync(string incidentId, int limit);
 
@@ -382,8 +382,8 @@ public interface IDatabase
     Task<IReadOnlyDictionary<string, IncidentSummary>> GetIncidentSummariesAsync(IEnumerable<string> incidentIds);
 
     /// <summary>
-    /// Geolocated incidents saved before incident grouping existed (null incident id),
-    /// oldest first.
+    /// Incident calls without an incident id that have a location or are linked to an earlier
+    /// incident call, oldest first.
     /// </summary>
     Task<IEnumerable<UngroupedIncident>> GetUngroupedIncidentsAsync();
 

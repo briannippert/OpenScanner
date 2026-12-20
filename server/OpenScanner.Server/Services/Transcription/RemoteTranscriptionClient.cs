@@ -37,6 +37,10 @@ public sealed record TransmissionV2Call
     /// trimmed to the server's limits these calls are kept over other traffic.
     /// </summary>
     public bool SharesUnit { get; init; }
+    /// <summary>History only: the incident the call was grouped into, and what its analysis found.</summary>
+    public string? IncidentId { get; init; }
+    public string? IncidentStatus { get; init; }
+    public string? Address { get; init; }
 }
 
 /// <summary>One radio heard in a <c>/v2/transmission</c> call. <see cref="Console"/> null means unknown.</summary>
@@ -215,6 +219,8 @@ public class RemoteTranscriptionClient
 
     /// <summary><c>/v2/incident/summary</c> limits; breaking one gets a 400, so requests are trimmed to fit.</summary>
     public const int MaxIncidentCalls = 20;
+    /// <summary>How many of an incident's first calls are kept when it has more calls than fit.</summary>
+    public const int FirstIncidentCalls = 2;
     public const int MaxIncidentTextLength = 8000;
     public const int MaxAddressLength = 200;
 
@@ -411,6 +417,9 @@ public class RemoteTranscriptionClient
             item["id"] = CleanField(h.Id, MaxShortFieldLength);
             item["callType"] = CleanField(h.CallType, MaxShortFieldLength);
             item["summary"] = CleanField(h.Summary, MaxSummaryLength);
+            item["incidentId"] = CleanField(h.IncidentId, MaxShortFieldLength);
+            item["incidentStatus"] = h.IncidentStatus is { } s && IncidentStatuses.Contains(s) ? s : null;
+            item["address"] = CleanField(h.Address, MaxAddressLength);
             items.Add((item, h.SharesUnit));
         }
 
@@ -583,10 +592,10 @@ public class RemoteTranscriptionClient
     }
 
     /// <summary>
-    /// Builds a <c>/v2/incident/summary</c> body that satisfies the server's limits: the 20 most
-    /// recent calls with unique ids (ids over 100 characters are left out rather than cut, which
-    /// could make two the same), texts trimmed to 2,000 characters and 8,000 in total (the oldest
-    /// calls are dropped first), aliases and call types to 100, summaries to 500 and addresses
+    /// Builds a <c>/v2/incident/summary</c> body that satisfies the server's limits: at most 20
+    /// calls with unique ids, the first two and the most recent (ids over 100 characters are left out rather than cut, which
+    /// could make two the same), texts trimmed to 2,000 characters and 8,000 in total (the
+    /// calls in between are dropped first), aliases and call types to 100, summaries to 500 and addresses
     /// to 200 characters, control characters removed and an unknown status sent as null. Calls
     /// are sent oldest first. Returns null when no call has text.
     /// </summary>
@@ -603,23 +612,20 @@ public class RemoteTranscriptionClient
             candidates.Add((c, id, text, ParseUtc(c.Timestamp)));
         }
 
-        // Newest first: when there is too much, the latest calls say the most about where things stand.
-        var ordered = candidates
-            .OrderByDescending(c => c.Time ?? DateTime.MinValue)
-            .Take(MaxIncidentCalls)
-            .ToList();
+        // When there is too much: the first calls say what was reported and where, the latest where
+        // things stand. The calls in between go first, oldest before newest.
+        var ordered = candidates.OrderBy(c => c.Time ?? DateTime.MinValue).ToList();
         var total = 0;
-        var kept = new List<(IncidentSummaryCall Call, string Id, string Text, DateTime? Time)>();
-        foreach (var c in ordered)
+        var kept = new HashSet<string>();
+        foreach (var c in ordered.Take(FirstIncidentCalls).Concat(ordered.Skip(FirstIncidentCalls).Reverse()))
         {
-            if (total + c.Text.Length > MaxIncidentTextLength) break;
+            if (kept.Count == MaxIncidentCalls || total + c.Text.Length > MaxIncidentTextLength) break;
             total += c.Text.Length;
-            kept.Add(c);
+            kept.Add(c.Id);
         }
         if (kept.Count == 0) return null;
-        kept.Reverse();
 
-        var items = kept.Select(c => (JsonNode?)new JsonObject
+        var items = ordered.Where(c => kept.Contains(c.Id)).Select(c => (JsonNode?)new JsonObject
         {
             ["id"] = c.Id,
             ["text"] = c.Text,

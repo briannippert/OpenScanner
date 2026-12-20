@@ -111,8 +111,8 @@ CREATE TABLE IF NOT EXISTS transmission_insights (
     matchedAddress TEXT,
     lat REAL,
     lon REAL,
-    -- Groups transmissions about the same incident (same service, same spot, close in
-    -- time); the transmission id of the call that started the group.
+    -- Groups transmissions about the same incident (linked by the AI server, or the same place
+    -- close in time); the transmission id of the call that started the group.
     incidentId TEXT,
     -- The earlier call this one continues, from /v2/transmission (one of the history ids sent).
     relatedCallId TEXT

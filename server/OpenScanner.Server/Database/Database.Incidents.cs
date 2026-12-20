@@ -87,14 +87,14 @@ public partial class Database
     }
 
     /// <inheritdoc />
-    public async Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(string? service, double lat, double lon, double boxDegrees, string sinceUtc, string untilUtc, string excludeTransmissionId)
+    public async Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(double? lat, double? lon, double boxDegrees, string? alphaTag, string sinceUtc, string untilUtc, string excludeTransmissionId)
     {
         using var conn = GetConnection();
         // Longitude degrees shrink with latitude; widen the box so it still covers the radius.
-        var lonBox = boxDegrees / Math.Max(0.01, Math.Cos(lat * Math.PI / 180.0));
+        var lonBox = boxDegrees / Math.Max(0.01, Math.Cos((lat ?? 0) * Math.PI / 180.0));
         return await conn.QueryAsync<IncidentCandidate>(SqlLoader.GetSql("Insights/FindIncidentCandidates.sql"), new
         {
-            Service = service,
+            AlphaTag = alphaTag,
             MinLat = lat - boxDegrees,
             MaxLat = lat + boxDegrees,
             MinLon = lon - lonBox,

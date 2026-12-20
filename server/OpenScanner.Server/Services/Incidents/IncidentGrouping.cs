@@ -1,24 +1,34 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Models;
 
 namespace OpenScanner.Server.Services;
 
 /// <summary>
-/// Decides which incident a geolocated call belongs to, so several transmissions about
-/// one incident (dispatch, en route, on scene) show as a single map marker. Two calls
-/// are the same incident when they are from the same service (police and fire responding
-/// to one address stay separate), within <see cref="RadiusMeters"/> of each other, and
-/// within <see cref="Window"/> of each other. Matching any call in a group lets a long
-/// incident chain along.
+/// Decides which incident a call belongs to when the AI server did not link it to an earlier
+/// call, so several transmissions about one incident (dispatch, en route, on scene) are grouped.
+/// A call joins an earlier one when they are
+/// <list type="bullet">
+/// <item>from the same service, within <see cref="RadiusMeters"/> and <see cref="Window"/>;</item>
+/// <item>from the same service, at the same address with a compatible call type, within
+/// <see cref="AddressWindow"/>;</item>
+/// <item>police and fire, within <see cref="RadiusMeters"/> and <see cref="Window"/>, and about the
+/// same event (see <see cref="IncidentEvents"/>).</item>
+/// </list>
+/// Matching any call in a group lets a long incident chain along. eval/grouping_rules.py in the AI
+/// server's repository mirrors these rules to measure them.
 /// </summary>
 public static class IncidentGrouping
 {
     /// <summary>How far apart two geocoded points can be and still be the same incident.</summary>
     public const double RadiusMeters = 100;
 
-    /// <summary>How far apart in time two calls can be and still be the same incident.</summary>
+    /// <summary>How far apart in time two nearby calls can be and still be the same incident.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
+
+    /// <summary>The same for two calls of one service at the same address.</summary>
+    public static readonly TimeSpan AddressWindow = TimeSpan.FromMinutes(60);
 
     // Half-width of the SQL pre-filter box in degrees of latitude (~111 m), just over the radius.
     private const double BoxDegrees = 0.001;
@@ -36,39 +46,84 @@ public static class IncidentGrouping
     }
 
     /// <summary>
-    /// The incident id of the candidate within <see cref="RadiusMeters"/> that is closest in
-    /// time to <paramref name="when"/>, or null when none is close enough.
+    /// "16 Shepherd Avenue, Salem, NH" and "16 SHEPHERD AVE" both as "16 shepherd ave", or null for
+    /// text without a house number and street.
     /// </summary>
-    public static string? Pick(IEnumerable<IncidentCandidate> candidates, double lat, double lon, DateTime when)
+    internal static string? AddressKey(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        var words = Regex.Matches(address.Split(',')[0].ToLowerInvariant().Replace("'", ""), "[a-z0-9]+").Select(m => m.Value).ToList();
+        if (words.Count < 2 || !words[0].All(char.IsAsciiDigit)) return null;
+        return string.Join(' ', words.Select(w => Abbreviations.GetValueOrDefault(w, w)));
+    }
+
+    private static readonly Dictionary<string, string> Abbreviations = new()
+    {
+        ["street"] = "st", ["road"] = "rd", ["avenue"] = "ave", ["drive"] = "dr", ["lane"] = "ln", ["court"] = "ct",
+        ["circle"] = "cir", ["boulevard"] = "blvd", ["place"] = "pl", ["terrace"] = "ter",
+        ["north"] = "n", ["south"] = "s", ["east"] = "e", ["west"] = "w",
+    };
+
+    /// <summary>
+    /// The incident id of the matching candidate that is closest in time to <paramref name="when"/>,
+    /// or null when none matches.
+    /// </summary>
+    public static string? Pick(IEnumerable<IncidentCandidate> candidates, GroupingCall call, DateTime when)
     {
         string? best = null;
         var bestGap = TimeSpan.MaxValue;
         foreach (var c in candidates)
         {
-            if (string.IsNullOrEmpty(c.IncidentId)) continue;
-            if (DistanceMeters(lat, lon, c.Lat, c.Lon) > RadiusMeters) continue;
-            if (!TryParseUtc(c.Timestamp, out var t)) continue;
+            if (string.IsNullOrEmpty(c.IncidentId) || !TryParseUtc(c.Timestamp, out var t)) continue;
             var gap = (t - when).Duration();
-            if (gap > Window || gap >= bestGap) continue;
+            if (gap >= bestGap || !Matches(c, call, gap)) continue;
             best = c.IncidentId;
             bestGap = gap;
         }
         return best;
     }
 
-    /// <summary>
-    /// The incident id for a geolocated call: an existing nearby incident's id, or the call's
-    /// own transmission id when it starts a new incident.
-    /// </summary>
-    public static async Task<string> ResolveAsync(IDatabase db, string transmissionId, string? service, double lat, double lon, string timestampUtc)
+    private static bool Matches(IncidentCandidate c, GroupingCall call, TimeSpan gap)
     {
-        if (!TryParseUtc(timestampUtc, out var when)) return transmissionId;
+        // Null when either call has no coordinates.
+        bool? near = call.Lat is { } lat && call.Lon is { } lon && c.Lat is { } cLat && c.Lon is { } cLon
+            ? DistanceMeters(lat, lon, cLat, cLon) <= RadiusMeters
+            : null;
+        if (c.Service == call.Service)
+        {
+            if (near == true && gap <= Window) return true;
+            // A channel can cover several towns with a Main Street, so coordinates decide when both
+            // calls have them. Without, the address only matches on the channel it was said on.
+            return gap <= AddressWindow && IncidentEvents.TypesCompatible(call.CallType, c.CallType) &&
+                (near ?? c.AlphaTag == call.AlphaTag) &&
+                (AddressKey(call.MatchedAddress) ?? AddressKey(call.Address)) is { } key &&
+                key == (AddressKey(c.MatchedAddress) ?? AddressKey(c.Address));
+        }
+        if (near != true || gap > Window) return false;
+        return (call.Service, c.Service) switch
+        {
+            ("police", "fire") => IncidentEvents.PoliceAndFireMatch(call.Transcription, call.CallType, c.Transcription, c.CallType),
+            ("fire", "police") => IncidentEvents.PoliceAndFireMatch(c.Transcription, c.CallType, call.Transcription, call.CallType),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// The incident id for a call: a matching incident's id, or the call's own transmission id
+    /// when it has a location and starts a new incident. Null for a call without a location that
+    /// matches nothing; it gets an incident when a later call continues it.
+    /// </summary>
+    public static async Task<string?> ResolveAsync(IDatabase db, GroupingCall call)
+    {
+        var start = call.Lat is not null && call.Lon is not null ? call.TransmissionId : null;
+        if (!TryParseUtc(call.Timestamp, out var when)) return start;
+        if (start is null && AddressKey(call.Address) is null) return null;
         var candidates = await db.FindIncidentCandidatesAsync(
-            service, lat, lon, BoxDegrees,
-            (when - Window).ToString("o", CultureInfo.InvariantCulture),
-            (when + Window).ToString("o", CultureInfo.InvariantCulture),
-            transmissionId);
-        return Pick(candidates, lat, lon, when) ?? transmissionId;
+            call.Lat, call.Lon, BoxDegrees, call.AlphaTag,
+            (when - AddressWindow).ToString("o", CultureInfo.InvariantCulture),
+            (when + AddressWindow).ToString("o", CultureInfo.InvariantCulture),
+            call.TransmissionId);
+        return Pick(candidates, call, when) ?? start;
     }
 
     private static bool TryParseUtc(string? value, out DateTime utc)
@@ -82,3 +137,7 @@ public static class IncidentGrouping
         return false;
     }
 }
+
+/// <summary>What <see cref="IncidentGrouping"/> needs to know about the call being grouped.</summary>
+public sealed record GroupingCall(string TransmissionId, string Timestamp, string? AlphaTag, string? Transcription,
+    string? Service, string? CallType, string? Address, string? MatchedAddress, double? Lat, double? Lon);

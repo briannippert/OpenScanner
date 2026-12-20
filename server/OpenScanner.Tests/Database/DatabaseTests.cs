@@ -618,6 +618,7 @@ public class DatabaseTests : IDisposable
         Assert.Equal(new[] { "in2", "in1" }, rows.Select(r => r.Id));
         Assert.Equal("fire", rows[1].CallType);
         Assert.Equal("s", rows[1].Summary);
+        Assert.Equal("45 Main Street", rows[1].Address);
         Assert.Null(rows[0].CallType);
 
         var limited = await _db.GetChannelHistoryAsync("FD Dispatch", 154.0, now.AddMinutes(-15).ToString("o"), now.ToString("o"), "self", 1);
@@ -674,7 +675,15 @@ public class DatabaseTests : IDisposable
         Assert.Equal("45 Main Street", rows[0].Address);
         Assert.Equal("FD Dispatch", rows[0].AlphaTag);
 
-        Assert.Equal(new[] { "c3", "c2" }, (await _db.GetIncidentCallsAsync("c1", 2)).Select(r => r.Id));
+        // Over the limit, the first two calls stay and the middle goes.
+        foreach (var n in Enumerable.Range(4, 5))
+        {
+            await _db.SaveTransmissionAsync(Tx($"c{n}", start.AddMinutes(10 + n)));
+            var insight = Incident($"c{n}", "fire", "fire");
+            insight.IncidentId = "c1";
+            await _db.SaveInsightAsync(insight);
+        }
+        Assert.Equal(new[] { "c8", "c7", "c2", "c1" }, (await _db.GetIncidentCallsAsync("c1", 4)).Select(r => r.Id));
     }
 
     [Fact]
@@ -787,15 +796,69 @@ public class DatabaseTests : IDisposable
         Assert.Null(await _db.GetChannelByFrequencyAsync(460.1));
     }
 
+    private static GroupingCall Grouping(TransmissionInsight i, DateTime when, string text = "respond", string tag = "FD Dispatch") =>
+        new(i.TransmissionId, when.ToString("o"), tag, text, i.Service, i.CallType, i.Address, i.MatchedAddress, i.Lat, i.Lon);
+
+    [Fact]
+    public async Task IncidentGrouping_PoliceJoinTheFireCallForTheSameEvent()
+    {
+        var t0 = DateTime.UtcNow.AddHours(-2);
+        await _db.SaveTransmissionAsync(Tx("fd", t0, "Rescue 4 respond, unconscious female, CPR in progress"));
+        var fd = Incident("fd", "medical", "fire");
+        fd.IncidentId = "fd";
+        await _db.SaveInsightAsync(fd);
+
+        var pd = Incident("pd", "other", "police");
+        Assert.Equal("fd", await IncidentGrouping.ResolveAsync(_db, Grouping(pd, t0.AddMinutes(2), "Respond with fire for a cardiac arrest", "PD Dispatch")));
+        Assert.Equal("pd", await IncidentGrouping.ResolveAsync(_db, Grouping(pd, t0.AddMinutes(2), "Serving paperwork at that address", "PD Dispatch")));
+        Assert.Equal("pd", await IncidentGrouping.ResolveAsync(_db, Grouping(pd, t0.AddMinutes(20), "Respond with fire for a cardiac arrest", "PD Dispatch")));
+    }
+
+    [Fact]
+    public async Task IncidentGrouping_SameAddressWithoutCoordinatesMatchesOnItsChannel()
+    {
+        var t0 = DateTime.UtcNow.AddHours(-2);
+        await _db.SaveTransmissionAsync(Tx("a", t0));
+        var a = Incident("a", "medical", "fire", null, null);
+        a.IncidentId = "a";
+        await _db.SaveInsightAsync(a);
+
+        var b = Incident("b", "other", "fire", null, null);
+        b.Address = "45 Main St";
+        Assert.Equal("a", await IncidentGrouping.ResolveAsync(_db, Grouping(b, t0.AddMinutes(40))));
+        Assert.Null(await IncidentGrouping.ResolveAsync(_db, Grouping(b, t0.AddMinutes(40), tag: "Other FD")));
+        Assert.Null(await IncidentGrouping.ResolveAsync(_db, Grouping(b, t0.AddMinutes(70))));
+        b.CallType = "traffic_collision";
+        Assert.Null(await IncidentGrouping.ResolveAsync(_db, Grouping(b, t0.AddMinutes(40))));
+        b.Address = "Main Street";
+        Assert.Null(await IncidentGrouping.ResolveAsync(_db, Grouping(b, t0.AddMinutes(1))));
+    }
+
+    [Fact]
+    public async Task UngroupedIncidents_IncludeCallsLinkedToAnIncidentCall()
+    {
+        var t0 = DateTime.UtcNow.AddHours(-1);
+        foreach (var (id, related, incident) in new[] { ("a", null, true), ("b", "a", true), ("chatter", null, false), ("c", "chatter", true) })
+        {
+            await _db.SaveTransmissionAsync(Tx(id, t0));
+            var insight = Incident(id, "fire", "fire", null, null);
+            insight.IsIncident = incident;
+            insight.RelatedCallId = related;
+            await _db.SaveInsightAsync(insight);
+        }
+        var pending = Assert.Single(await _db.GetUngroupedIncidentsAsync());
+        Assert.Equal(("b", "a"), (pending.TransmissionId, pending.RelatedCallId));
+    }
+
     [Fact]
     public async Task IncidentGrouping_SameServiceNearbyAndRecentShareAnIncident()
     {
         var t0 = DateTime.UtcNow.AddHours(-2);
-        async Task<string> Analyze(string id, DateTime when, string service, double lat = 42.78, double lon = -71.23)
+        async Task<string?> Analyze(string id, DateTime when, string service, double lat = 42.78, double lon = -71.23, string type = "fire")
         {
             await _db.SaveTransmissionAsync(Tx(id, when));
-            var insight = Incident(id, "fire", service, lat, lon);
-            insight.IncidentId = await IncidentGrouping.ResolveAsync(_db, id, service, lat, lon, when.ToString("o"));
+            var insight = Incident(id, type, service, lat, lon);
+            insight.IncidentId = await IncidentGrouping.ResolveAsync(_db, Grouping(insight, when));
             await _db.SaveInsightAsync(insight);
             return insight.IncidentId;
         }
@@ -805,9 +868,9 @@ public class DatabaseTests : IDisposable
         Assert.Equal("dispatch", await Analyze("onscene", t0.AddMinutes(5), "fire", 42.78045));
         // Chains: 18 min after dispatch but 13 min after "onscene".
         Assert.Equal("dispatch", await Analyze("cleared", t0.AddMinutes(18), "fire"));
-        // Police at the same address stays separate.
-        Assert.Equal("pd", await Analyze("pd", t0.AddMinutes(1), "police"));
-        // Same service but a different street (~1 km).
+        // Police making a traffic stop at the same address stay separate.
+        Assert.Equal("stop", await Analyze("stop", t0.AddMinutes(1), "police", type: "traffic_stop"));
+        // Same service and street address but another town (~1 km): coordinates decide.
         Assert.Equal("elsewhere", await Analyze("elsewhere", t0.AddMinutes(2), "fire", 42.79));
         // Same spot, an hour later: a new incident.
         Assert.Equal("later", await Analyze("later", t0.AddMinutes(80), "fire"));
@@ -824,10 +887,10 @@ public class DatabaseTests : IDisposable
         await _db.SaveTransmissionAsync(Tx("second", t0.AddMinutes(4)));
 
         var second = Incident("second", "fire", "fire");
-        second.IncidentId = await IncidentGrouping.ResolveAsync(_db, "second", "fire", 42.78, -71.23, t0.AddMinutes(4).ToString("o"));
+        second.IncidentId = await IncidentGrouping.ResolveAsync(_db, Grouping(second, t0.AddMinutes(4)));
         await _db.SaveInsightAsync(second);
         var first = Incident("first", "fire", "fire");
-        first.IncidentId = await IncidentGrouping.ResolveAsync(_db, "first", "fire", 42.78, -71.23, t0.ToString("o"));
+        first.IncidentId = await IncidentGrouping.ResolveAsync(_db, Grouping(first, t0));
 
         Assert.Equal("second", first.IncidentId);
     }

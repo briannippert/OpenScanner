@@ -174,19 +174,9 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         await _groupLock.WaitAsync(ct);
         try
         {
-            // A call the server linked to an earlier one joins that call's incident directly,
-            // even when it has no coordinates of its own (e.g. "Engine 1 on scene").
-            var relatedIncident = insight.RelatedCallId is { } related
-                ? (await _db.GetInsightAsync(related))?.IncidentId
-                : null;
-            if (relatedIncident != null)
-            {
-                insight.IncidentId = relatedIncident;
-            }
-            else if (insight.IsIncident && insight.Lat is { } lat && insight.Lon is { } lon)
-            {
-                insight.IncidentId = await IncidentGrouping.ResolveAsync(_db, log.Id, insight.Service, lat, lon, log.Timestamp);
-            }
+            insight.IncidentId = await ResolveIncidentAsync(insight.IsIncident, insight.RelatedCallId, new GroupingCall(
+                log.Id, log.Timestamp, log.AlphaTag, log.Transcription, insight.Service, insight.CallType,
+                insight.Address, insight.MatchedAddress, insight.Lat, insight.Lon));
             await _db.SaveInsightAsync(insight);
         }
         finally
@@ -205,6 +195,27 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             OnInsightReady?.Invoke(log);
         }
         return insight;
+    }
+
+    /// <summary>
+    /// The incident a call belongs to. A call the server linked to an earlier one joins that
+    /// call's incident directly, even when neither has coordinates (e.g. "Engine 1 on scene"
+    /// after a dispatch that could not be located): the earlier call then starts the incident.
+    /// Otherwise <see cref="IncidentGrouping"/> decides. Call with <see cref="_groupLock"/> held.
+    /// </summary>
+    private async Task<string?> ResolveIncidentAsync(bool isIncident, string? relatedCallId, GroupingCall call)
+    {
+        if (!isIncident) return null;
+        if (relatedCallId is not null && await _db.GetInsightAsync(relatedCallId) is { } related)
+        {
+            if (related.IncidentId is { } joined) return joined;
+            if (related.IsIncident)
+            {
+                await _db.SetIncidentIdAsync(relatedCallId, relatedCallId);
+                return relatedCallId;
+            }
+        }
+        return await IncidentGrouping.ResolveAsync(_db, call);
     }
 
     /// <summary>
@@ -241,7 +252,13 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         var history = UnitRadios.SelectHistory(units, rows, radios, Alias, when, IncidentGrouping.Window,
                 RemoteTranscriptionClient.MaxHistoryItems)
             .Select(h => ToV2Call(h.Row.Id, h.Row.Transcription, h.Row.Timestamp, h.Row.SourceID, h.Row.TargetID,
-                h.Row.SpeakerChain, h.Row.CallType, h.Row.Summary, aliases, radios) with { SharesUnit = h.SharesUnit })
+                h.Row.SpeakerChain, h.Row.CallType, h.Row.Summary, aliases, radios) with
+            {
+                SharesUnit = h.SharesUnit,
+                IncidentId = h.Row.IncidentId,
+                IncidentStatus = h.Row.IncidentStatus,
+                Address = h.Row.Address,
+            })
             .ToList();
         return (current, history);
     }
@@ -305,9 +322,10 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             : null;
 
     /// <summary>
-    /// Assigns incident groups to geolocated incidents analyzed before grouping existed,
-    /// oldest first, so earlier duplicates collapse on the map too. Returns how many were
-    /// grouped.
+    /// Assigns incident groups to stored calls that should have one, oldest first: located calls
+    /// analyzed before grouping existed, and calls linked to one without a location, which older
+    /// versions left out. Uses only what is stored; nothing is analyzed or summarized again.
+    /// Returns how many were grouped.
     /// </summary>
     internal async Task<int> GroupUngroupedAsync(CancellationToken ct)
     {
@@ -320,15 +338,17 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             await _groupLock.WaitAsync(ct);
             try
             {
-                var id = await IncidentGrouping.ResolveAsync(_db, item.TransmissionId, item.Service, item.Lat, item.Lon, item.Timestamp);
-                await _db.SetIncidentIdAsync(item.TransmissionId, id);
+                var id = await ResolveIncidentAsync(true, item.RelatedCallId, new GroupingCall(
+                    item.TransmissionId, item.Timestamp, item.AlphaTag, item.Transcription, item.Service, item.CallType,
+                    item.Address, item.MatchedAddress, item.Lat, item.Lon));
+                if (id is not null) await _db.SetIncidentIdAsync(item.TransmissionId, id);
             }
             finally
             {
                 _groupLock.Release();
             }
         }
-        _logger.LogInformation("Grouped {Count} earlier map call(s) into incidents.", pending.Count);
+        _logger.LogInformation("Grouped {Count} earlier call(s) into incidents.", pending.Count);
         return pending.Count;
     }
 
