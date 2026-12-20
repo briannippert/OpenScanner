@@ -26,14 +26,23 @@ export type LogFeedEntry = IncidentGroup | SingleLogEntry;
  * Groups transmissions that share an AI `incidentId` (with 2+ calls) into unified
  * incident cards positioned at the newest call's slot. Single-call entries and
  * non-incident chatter remain individual rows in chronological order.
+ *
+ * A call that another call's incident is named after belongs to that incident too. When a
+ * follow-up links to a call that had no incident of its own (a dispatch with no location),
+ * the server starts the incident with that call's id, but the page still has the call as it
+ * was first sent, with no incidentId.
  */
 export function groupCallLogs(
   logs: CallLog[],
   summaries?: ReadonlyMap<string, IncidentSummary>,
 ): LogFeedEntry[] {
+  const named = new Set(logs.map(l => l.insight?.incidentId).filter((id): id is string => !!id));
+  const incidentOf = (log: CallLog) =>
+    log.insight?.incidentId || (log.insight?.isIncident && named.has(log.id) ? log.id : undefined);
+
   const byIncident = new Map<string, CallLog[]>();
   for (const log of logs) {
-    const id = log.insight?.incidentId;
+    const id = incidentOf(log);
     if (!id) continue;
     const bucket = byIncident.get(id);
     if (bucket) bucket.push(log);
@@ -44,7 +53,7 @@ export function groupCallLogs(
   const result: LogFeedEntry[] = [];
 
   for (const log of logs) {
-    const incId = log.insight?.incidentId;
+    const incId = incidentOf(log);
     const bucket = incId ? byIncident.get(incId) : undefined;
 
     if (!incId || !bucket || bucket.length < 2) {
