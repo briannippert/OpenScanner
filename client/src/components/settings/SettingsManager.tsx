@@ -32,6 +32,7 @@ import { apiBase, apiFetch, apiJson } from '../common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../../types';
 import type { SettingsSection } from './settingsSections';
 import { isDesktopApp } from '../../lib/desktop';
+import NumberField from './NumberField';
 import RadiosSection from './RadiosSection';
 import GainControl from './GainControl';
 import { useRadios } from '../../hooks/useRadios';
@@ -184,17 +185,21 @@ const TRANSCRIPTION_MODELS: { value: string; label: string }[] = [
     { value: 'tiny.en', label: 'Tiny (English) — fastest' },
 ];
 
-// Format the raw TranscriptionModelStatus setting (e.g. "downloading:small.en",
-// "ready:small.en", "error: ...") into { text, downloading }.
-const parseModelStatus = (raw?: string): { text: string; downloading: boolean } => {
-    if (!raw) return { text: '', downloading: false };
+// Format the raw TranscriptionModelStatus setting: "ready:small.en", "downloading:small.en",
+// "fallback:small.en: message" (another model is in use) or "error:small.en: message"
+// (nothing is transcribed). A problem is shown as an alert rather than in the status text.
+const parseModelStatus = (raw?: string): { text: string; problem?: { severity: 'warning' | 'error'; message: string } } => {
+    if (!raw) return { text: '' };
     if (raw.startsWith('downloading')) {
         const m = raw.split(':')[1];
-        return { text: `Downloading${m ? ` ${m}` : ''}…`, downloading: true };
+        return { text: `Downloading${m ? ` ${m}` : ''}…` };
     }
-    if (raw.startsWith('ready')) return { text: 'Ready', downloading: false };
-    if (raw.startsWith('error')) return { text: raw, downloading: false };
-    return { text: raw, downloading: false };
+    if (raw.startsWith('ready')) return { text: 'Ready' };
+    const problem = /^(fallback|error):(?:[\w.-]+:)?\s*(.*)$/s.exec(raw);
+    if (problem) {
+        return { text: 'Download failed', problem: { severity: problem[1] === 'error' ? 'error' : 'warning', message: problem[2] } };
+    }
+    return { text: raw };
 };
 
 // A titled, bordered settings section (card).
@@ -317,13 +322,17 @@ const SettingsManager: React.FC<Props> = ({
         }
     }, [open, fetchSettings]);
 
-    // While a model download is in progress, poll settings so the status updates.
-    const modelDownloading = parseModelStatus(settings['TranscriptionModelStatus']).downloading;
+    // Until the selected model is ready, poll settings so its status updates: quickly while it
+    // downloads, slowly after a failure, which the server retries by itself.
+    const modelStatus = settings['TranscriptionModelStatus'];
+    const selectedModel = settings['TranscriptionModel'];
+    const modelPending = backend === 'local' && !!selectedModel && modelStatus !== `ready:${selectedModel}`;
+    const modelFailed = modelPending && /^(fallback|error):/.test(modelStatus ?? '') && modelStatus.split(':')[1] === selectedModel;
     useEffect(() => {
-        if (!open || !modelDownloading) return;
-        const id = setInterval(fetchSettings, 3000);
+        if (!open || !modelPending) return;
+        const id = setInterval(fetchSettings, modelFailed ? 15000 : 3000);
         return () => clearInterval(id);
-    }, [open, modelDownloading, fetchSettings]);
+    }, [open, modelPending, modelFailed, fetchSettings]);
 
     // When the remote backend is selected, query the server for the models it has
     // installed to populate the dropdown. Debounced so typing the URL doesn't spam it.
@@ -649,10 +658,15 @@ const SettingsManager: React.FC<Props> = ({
                                 />
                                 {backend === 'local' ? (
                                     <>
+                                        {modelFailed && (
+                                            <Alert severity={parseModelStatus(modelStatus).problem?.severity} sx={{ my: 1 }}>
+                                                {parseModelStatus(modelStatus).problem?.message}
+                                            </Alert>
+                                        )}
                                         <Row
                                             label="Model"
                                             description={(() => {
-                                                const s = parseModelStatus(settings['TranscriptionModelStatus']);
+                                                const s = parseModelStatus(modelStatus);
                                                 return s.text
                                                     ? `Larger models are more accurate but slower on a Pi. Status: ${s.text}`
                                                     : 'Larger models are more accurate but slower on a Pi. Downloaded automatically when changed.';
@@ -683,6 +697,22 @@ const SettingsManager: React.FC<Props> = ({
                                                     value={settings['TranscriptionThreads'] || ''}
                                                     inputProps={{ min: 1, max: 32 }}
                                                     onChange={(e) => handleValueChange('TranscriptionThreads', e.target.value, true)}
+                                                />
+                                            }
+                                        />
+                                        <Row
+                                            label="Transcription Timeout"
+                                            description="Give up on a call that takes longer than this to transcribe. Raise it if long calls on a slow device get no transcript. 30 to 3600, default 600."
+                                            control={
+                                                <NumberField
+                                                    key={settings['TranscriptionTimeoutSeconds']}
+                                                    label="Seconds"
+                                                    ariaLabel="Transcription timeout in seconds"
+                                                    value={Number(settings['TranscriptionTimeoutSeconds']) || 600}
+                                                    min={30}
+                                                    max={3600}
+                                                    step={30}
+                                                    onCommit={v => handleValueChange('TranscriptionTimeoutSeconds', String(Math.round(v)))}
                                                 />
                                             }
                                         />
@@ -741,6 +771,22 @@ const SettingsManager: React.FC<Props> = ({
                                                         <MenuItem key={m.id} value={m.id}>{m.label}</MenuItem>
                                                     ))}
                                                 </Select>
+                                            }
+                                        />
+                                        <Row
+                                            label="Transcription Timeout"
+                                            description="Give up on a call when the remote server takes longer than this to answer. 30 to 3600, default 120."
+                                            control={
+                                                <NumberField
+                                                    key={settings['RemoteTranscriptionTimeoutSeconds']}
+                                                    label="Seconds"
+                                                    ariaLabel="Transcription timeout in seconds"
+                                                    value={Number(settings['RemoteTranscriptionTimeoutSeconds']) || 120}
+                                                    min={30}
+                                                    max={3600}
+                                                    step={30}
+                                                    onCommit={v => handleValueChange('RemoteTranscriptionTimeoutSeconds', String(Math.round(v)))}
+                                                />
                                             }
                                         />
                                         {aiSupported && (

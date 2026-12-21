@@ -8,6 +8,7 @@ interface Props {
     value: number;
     min: number;
     max: number;
+    step?: number;
     onCommit: (v: number) => void;
 }
 
@@ -16,7 +17,7 @@ interface Props {
  * SDR). Seeded from the saved value: key it by that value, so a save (or a change from
  * elsewhere) remounts it with the new one.
  */
-export default function NumberField({ label, ariaLabel = label, value, min, max, onCommit }: Props) {
+export default function NumberField({ label, ariaLabel = label, value, min, max, step = 0.1, onCommit }: Props) {
     const [draft, setDraft] = useState(String(value));
     const commit = () => {
         const v = parseFloat(draft);
@@ -29,7 +30,7 @@ export default function NumberField({ label, ariaLabel = label, value, min, max,
             type="number"
             size="small"
             value={draft}
-            inputProps={{ min, max, step: 0.1, 'aria-label': ariaLabel }}
+            inputProps={{ min, max, step, 'aria-label': ariaLabel }}
             onChange={e => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}

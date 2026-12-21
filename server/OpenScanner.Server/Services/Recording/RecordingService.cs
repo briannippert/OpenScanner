@@ -131,7 +131,8 @@ public class RecordingService : IRecordingService
 
         _transcriptionService.OnTranscriptionCompleted += (log) =>
         {
-            _logger.LogInformation("Transcription completed for log {Id} ({Length} characters)", log.Id, log.Transcription?.Length ?? 0);
+            if (string.IsNullOrEmpty(log.Transcription)) _logger.LogInformation("No transcript for log {Id}", log.Id);
+            else _logger.LogInformation("Transcription completed for log {Id} ({Length} characters)", log.Id, log.Transcription.Length);
             OnNewLog?.Invoke(log);
         };
     }

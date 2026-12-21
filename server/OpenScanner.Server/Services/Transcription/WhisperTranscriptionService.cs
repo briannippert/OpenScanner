@@ -19,6 +19,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     private readonly IConfiguration _config;
     private readonly RemoteTranscriptionClient _remoteClient;
     private readonly ChannelPromptBuilder _channelPrompts;
+    private readonly WhisperModels _models;
 
     private readonly System.Threading.Channels.Channel<(CallLog Log, string AudioPath)> _queueChannel = System.Threading.Channels.Channel.CreateUnbounded<(CallLog Log, string AudioPath)>();
     private readonly List<TranscriptionWorker> _workers = new();
@@ -58,6 +59,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         _config = config;
         _remoteClient = remoteClient;
         _channelPrompts = new ChannelPromptBuilder(db, logger);
+        _models = new WhisperModels(db, logger);
 
         DeleteStrayTempFiles();
 
@@ -102,19 +104,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
 
     public void PrepareModel(string modelName)
     {
-        if (!IsValidModelName(modelName)) return;
-        Task.Run(() =>
-        {
-            try
-            {
-                if (File.Exists(AppPaths.WhisperModelPath(modelName))) { SetModelStatus($"ready:{modelName}"); return; }
-                EnsureModelAvailable(modelName);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "PrepareModel failed for '{Model}'", SafeForLog(modelName));
-            }
-        });
+        if (IsValidModelName(modelName)) _models.Prepare(modelName);
     }
 
     private int GetTargetThreadCount()
@@ -322,10 +312,6 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         return args;
     }
 
-    // Serializes model downloads so concurrent workers don't fetch the same
-    // (or different) models at once.
-    private static readonly SemaphoreSlim _modelDownloadLock = new(1, 1);
-
     // ggml model names are simple tokens (e.g. "large-v3-turbo-q5_0", "small.en").
     // Validate before using in a path or passing to the download script.
     internal static bool IsValidModelName(string name) =>
@@ -337,133 +323,6 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
     // web-app settings, so they are treated as untrusted at log sites.
     private static string SafeForLog(string? value) =>
         (value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
-
-    private void SetModelStatus(string status)
-    {
-        try { _db.SetSettingAsync("TranscriptionModelStatus", status).GetAwaiter().GetResult(); }
-        catch (Exception ex) { _logger.LogWarning(ex, "Failed to write TranscriptionModelStatus"); }
-    }
-
-    // Ensure the ggml model file for `modelName` exists in the models directory,
-    // downloading it via whisper.cpp's download-ggml-model.sh if missing. Returns
-    // true when the model is present. Surfaces progress via the
-    // TranscriptionModelStatus setting so the web UI can show it.
-    private bool EnsureModelAvailable(string modelName)
-    {
-        var modelsDir = AppPaths.WhisperModelsDir;
-        var modelPath = AppPaths.WhisperModelPath(modelName);
-        if (File.Exists(modelPath)) return true;
-
-        _modelDownloadLock.Wait();
-        try
-        {
-            // Re-check now that we hold the lock (another worker may have fetched it).
-            if (File.Exists(modelPath)) return true;
-
-            if (AppPaths.IsDesktop) return DownloadModel(modelName, modelPath);
-
-            var script = AppPaths.WhisperDownloadScript;
-            if (!File.Exists(script))
-            {
-                _logger.LogError("Model download script not found at {Script}", script);
-                SetModelStatus($"error: download script missing");
-                return false;
-            }
-
-            _logger.LogInformation("Downloading Whisper model '{Model}'...", SafeForLog(modelName));
-            SetModelStatus($"downloading:{modelName}");
-
-            Directory.CreateDirectory(modelsDir);
-            var psi = new ProcessStartInfo("bash")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = modelsDir
-            };
-            psi.ArgumentList.Add(script);
-            psi.ArgumentList.Add(modelName);
-            // Explicit target: the script's default is its own directory, which in a
-            // release install is inside the app dir that updates replace.
-            psi.ArgumentList.Add(modelsDir);
-
-            try
-            {
-                using var proc = Process.Start(psi);
-                if (proc == null)
-                {
-                    SetModelStatus("error: failed to start download");
-                    return false;
-                }
-                var stderr = proc.StandardError.ReadToEndAsync();
-                _ = proc.StandardOutput.ReadToEndAsync(); // drain stdout so the pipe can't fill
-                // Large models over a slow link can take a while; cap at 30 min.
-                if (!proc.WaitForExit(30 * 60 * 1000))
-                {
-                    proc.Kill(true);
-                    _logger.LogError("Model download for '{Model}' timed out.", SafeForLog(modelName));
-                    SetModelStatus("error: download timed out");
-                    return false;
-                }
-
-                if (proc.ExitCode != 0 || !File.Exists(modelPath))
-                {
-                    _logger.LogError("Model download for '{Model}' failed (exit {Code}).\n{Err}", SafeForLog(modelName), proc.ExitCode, stderr.Result);
-                    SetModelStatus($"error: download failed");
-                    return false;
-                }
-
-                _logger.LogInformation("Whisper model '{Model}' downloaded.", SafeForLog(modelName));
-                SetModelStatus($"ready:{modelName}");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error downloading Whisper model '{Model}'", SafeForLog(modelName));
-                SetModelStatus($"error: {ex.Message}");
-                return false;
-            }
-        }
-        finally
-        {
-            _modelDownloadLock.Release();
-        }
-    }
-
-    // The desktop app's download: the same file as download-ggml-model.sh, without needing bash and curl or wget.
-    private bool DownloadModel(string modelName, string modelPath)
-    {
-        _logger.LogInformation("Downloading Whisper model '{Model}'...", SafeForLog(modelName));
-        SetModelStatus($"downloading:{modelName}");
-        var partial = modelPath + ".part";
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(modelPath)!);
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-            using (var response = http.Send(
-                new HttpRequestMessage(HttpMethod.Get, $"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{modelName}.bin"),
-                HttpCompletionOption.ResponseHeadersRead))
-            {
-                response.EnsureSuccessStatusCode();
-                using var body = response.Content.ReadAsStream();
-                using var file = File.Create(partial);
-                body.CopyTo(file);
-                if (response.Content.Headers.ContentLength is { } expected && file.Length != expected)
-                    throw new IOException("the download was cut short");
-            }
-            File.Move(partial, modelPath, overwrite: true);
-            SetModelStatus($"ready:{modelName}");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error downloading Whisper model '{Model}'", SafeForLog(modelName));
-            SetModelStatus($"error: {ex.Message}");
-            try { File.Delete(partial); } catch (IOException) { /* retried next time */ }
-            return false;
-        }
-    }
 
     // Resample an input recording (raw 48k s16le or an encoded file) to 16 kHz mono
     // WAV with the radio voice-filter chain. Shared by the local and remote backends.
@@ -560,7 +419,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         catch (OperationCanceledException)
         {
             if (_cts.IsCancellationRequested) _logger.LogInformation("Stopping whisper: the server is shutting down");
-            else _logger.LogError("Whisper timed out");
+            else _logger.LogError("Whisper timed out after {Seconds} s", timeoutMs / 1000);
             return false;
         }
     }
@@ -626,9 +485,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         // ---- Local backend (whisper-cli on this machine) ----
         // Model is managed from the web-app settings (DB), falling back to
         // appsettings then a safe default.
-        var modelName = _db.GetSettingAsync("TranscriptionModel").GetAwaiter().GetResult();
-        if (string.IsNullOrWhiteSpace(modelName)) modelName = _config["Transcription:Model"];
-        if (string.IsNullOrWhiteSpace(modelName)) modelName = "small.en";
+        var modelName = GetConfiguredModel();
         if (!IsValidModelName(modelName))
         {
             _logger.LogError("Invalid transcription model name '{Model}'; refusing to use it.", SafeForLog(modelName));
@@ -636,7 +493,6 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         }
 
         var whisperBin = AppPaths.WhisperCli;
-        var modelPath = AppPaths.WhisperModelPath(modelName);
 
         if (!File.Exists(whisperBin))
         {
@@ -644,14 +500,15 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
             return null;
         }
 
-        // Download the selected model on demand if it isn't present yet. Blocks
-        // this worker until ready (every queued clip needs the same model, so
-        // there is nothing else to do meanwhile).
-        if (!EnsureModelAvailable(modelName))
+        // Another installed model stands in while the selected one downloads. With none installed
+        // this waits for the download: every queued clip needs it, so there is nothing else to do.
+        var usedModel = _models.Acquire(modelName);
+        if (usedModel == null)
         {
-            _logger.LogError("Transcription model '{Model}' is not available and could not be downloaded.", SafeForLog(modelName));
+            _logger.LogError("Call not transcribed: model '{Model}' is not available and no other model is installed.", SafeForLog(modelName));
             return null;
         }
+        var modelPath = _models.PathOf(usedModel);
 
         if (!ConvertTo16kWav(audioPath, tempWavPath)) return null;
 
@@ -685,7 +542,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
                 // A large accuracy-first model on a Pi can be well below real time;
                 // allow generous headroom (measured from when whisper starts, not
                 // from when the clip was queued). Configurable.
-                var timeoutMs = (int.TryParse(_config["Transcription:TimeoutSeconds"], out var ts) && ts > 0 ? ts : 600) * 1000;
+                var timeoutMs = (int)TranscriptionTimeout.LocalAsync(_db, _config).GetAwaiter().GetResult().TotalMilliseconds;
                 if (!WaitForWhisper(proc, timeoutMs))
                 {
                     proc.Kill(entireProcessTree: true);
@@ -705,6 +562,10 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
                         if (!File.Exists(tempWavPath + ".txt"))
                         {
                             _logger.LogError($"Whisper finished but no output file.\nStderr: {stderr}");
+                        }
+                        else
+                        {
+                            _models.MarkWorking(usedModel);
                         }
                     }
                 }

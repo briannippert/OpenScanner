@@ -807,7 +807,7 @@ public class SupportService : ISupportService
             foreach (var key in new[]
             {
                 "EnableTranscription", "TranscriptionBackend", "TranscriptionModel", "TranscriptionModelStatus",
-                "RemoteTranscriptionModel", "TranscriptionThreads", "AiFeaturesEnabled",
+                "RemoteTranscriptionModel", "TranscriptionThreads", "TranscriptionTimeoutSeconds", "RemoteTranscriptionTimeoutSeconds", "AiFeaturesEnabled",
             })
             {
                 settings[key] = await _db.GetSettingAsync(key) is { } value ? scrubber.Scrub(value) : null;
