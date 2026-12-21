@@ -307,6 +307,30 @@ public partial class IncidentAnalysisServiceTests
         await service.StopAsync(CancellationToken.None);
     }
 
+    [Theory]
+    // The stored timestamp, local or UTC, goes as UTC; without one the server uses its own clock.
+    [InlineData("2026-12-21T15:29:22.0650000Z", "2026-12-21T15:29:22Z")]
+    [InlineData("2026-12-21T10:29:22-05:00", "2026-12-21T15:29:22Z")]
+    [InlineData("2026-12-21T15:29:22", "2026-12-21T15:29:22Z")]
+    [InlineData("not a time", null)]
+    public async Task Transcribe_SendsWhenTheCallWasHeard(string timestamp, string? expected)
+    {
+        CreateService(out var remote);
+        _handler.Responses["/transcribe"] = (HttpStatusCode.OK, """{"text":"Your timeout is 10:30."}""");
+        var wav = Path.GetTempFileName();
+        try
+        {
+            var log = new CallLog("tx1", timestamp, 154.43, "Salem FD", "Fire dispatch", null, null, "tx1.raw", 4, null);
+            var text = await remote.TranscribeAsync(wav, "turbo", "", WhisperTranscriptionService.RecordedAt(log));
+
+            Assert.Equal("Your timeout is 10:30.", text);
+            var body = _handler.Bodies["/transcribe"];
+            if (expected is null) Assert.DoesNotContain("recordedAt", body);
+            else Assert.Matches($"name=\"?recordedAt\"?\\s+{expected}", body);
+        }
+        finally { File.Delete(wav); }
+    }
+
     private class FakeHandler : HttpMessageHandler
     {
         public Dictionary<string, (HttpStatusCode Status, string Body)> Responses { get; } = new();

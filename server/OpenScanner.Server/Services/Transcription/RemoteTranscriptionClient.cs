@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text;
@@ -115,8 +116,11 @@ public class RemoteTranscriptionClient
     /// <summary>
     /// Send a (16 kHz mono) WAV to the configured remote server and return the transcript.
     /// Returns null on any failure or empty/blank result so the caller can fall through.
+    /// <paramref name="recordedAt"/> is when the call was heard: the server writes a spoken time
+    /// ("your timeout is 1030") as a clock time only when it is close to it, and otherwise
+    /// compares it with the time it receives the audio, which is wrong when transcription is behind.
     /// </summary>
-    public async Task<string?> TranscribeAsync(string wavPath, string model, string prompt, CancellationToken ct = default)
+    public async Task<string?> TranscribeAsync(string wavPath, string model, string prompt, DateTimeOffset? recordedAt = null, CancellationToken ct = default)
     {
         var baseUrl = await GetConfiguredUrlAsync();
         if (baseUrl == null)
@@ -134,6 +138,8 @@ public class RemoteTranscriptionClient
             content.Add(fileContent, "file", Path.GetFileName(wavPath));
             if (!string.IsNullOrWhiteSpace(model)) content.Add(new StringContent(model), "model");
             if (!string.IsNullOrEmpty(prompt)) content.Add(new StringContent(prompt), "prompt");
+            if (recordedAt is { } heard)
+                content.Add(new StringContent(heard.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)), "recordedAt");
 
             var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);

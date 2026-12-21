@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.IO;
 using System.Diagnostics;
@@ -583,6 +584,11 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         }
     }
 
+    /// <summary>When <paramref name="log"/> was heard, from its timestamp (UTC when it has no offset).</summary>
+    internal static DateTimeOffset? RecordedAt(CallLog? log) =>
+        DateTimeOffset.TryParse(log?.Timestamp, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var heard) ? heard : null;
+
     /// <summary>
     /// Transcribes one recording. <paramref name="log"/> is the call it belongs to, when known,
     /// so the remote backend can use that channel's prompt.
@@ -609,7 +615,7 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
                 if (!ConvertTo16kWav(audioPath, tempWavPath)) return null;
                 var remoteModel = _db.GetSettingAsync("RemoteTranscriptionModel").GetAwaiter().GetResult() ?? string.Empty;
                 var remotePrompt = ResolveRemotePrompt(log);
-                return _remoteClient.TranscribeAsync(tempWavPath, remoteModel, remotePrompt).GetAwaiter().GetResult();
+                return _remoteClient.TranscribeAsync(tempWavPath, remoteModel, remotePrompt, RecordedAt(log)).GetAwaiter().GetResult();
             }
             finally
             {
