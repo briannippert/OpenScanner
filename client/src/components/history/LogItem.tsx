@@ -262,8 +262,9 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 <Typography sx={{ ...monoFont, fontSize: '0.72rem', color: 'text.secondary', whiteSpace: 'nowrap' }}>
                     {formatLogTime(log.timestamp)}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }} title={[`${log.frequency.toFixed(4)} MHz`, location].filter(Boolean).join(' · ')}>
-                    <Box sx={{ width: 6, height: 6, borderRadius: '2px', bgcolor: channelColor(log.alphaTag), flexShrink: 0 }} />
+                {/* Shares the channel's grid cell, so it can span the row while the name stays on the first line. */}
+                <Box data-channel-line aria-hidden sx={{ gridColumn: 2, gridRow: 1, alignSelf: 'stretch', width: 3, borderRadius: 1, bgcolor: channelColor(log.alphaTag) }} />
+                <Box sx={{ gridColumn: 2, gridRow: 1, pl: 1.25, minWidth: 0 }} title={[`${log.frequency.toFixed(4)} MHz`, location].filter(Boolean).join(' · ')}>
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'text.primary' }} noWrap>
                         {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
                     </Typography>
