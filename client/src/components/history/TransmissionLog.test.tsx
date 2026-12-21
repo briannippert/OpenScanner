@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import TransmissionLog from './TransmissionLog';
 import type { CallLog } from '../../types';
+import { channelColor } from '../ops/opsData';
+import { formatLogTime } from './logShared';
 
 // Mock fetch
 const fetchMock = vi.fn();
@@ -368,6 +370,15 @@ describe('TransmissionLog dense (Ops layout)', () => {
         expect(within(rows[0]).getByText('4.2s')).toBeInTheDocument();
         expect(within(rows[1]).getByText('Station 3')).toBeInTheDocument();
         expect(within(rows[1]).getByText(/structure fire/)).toBeInTheDocument();
+    });
+
+    it('shows the date and a channel color line on a past recording', async () => {
+        render(<TransmissionLog dense liveLogs={logs} playingId={null} onPlay={vi.fn()} onDelete={vi.fn()} />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history/years'));
+
+        const row = screen.getAllByRole('listitem')[0];
+        expect(within(row).getByText(formatLogTime(logs[0].timestamp))).toHaveTextContent(/\d+\D\d+ \d+:\d+/);
+        expect(row.querySelector('[data-channel-line]')).toHaveStyle({ backgroundColor: channelColor('County PD') });
     });
 
     it('shows the AI summary and keeps the message folded until asked for', async () => {
