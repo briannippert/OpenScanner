@@ -88,8 +88,7 @@ public class RemoteTranscriptionClient
         _logger = logger;
     }
 
-    private int TimeoutSeconds =>
-        int.TryParse(_config["Transcription:RemoteTimeoutSeconds"], out var t) && t > 0 ? t : 120;
+    private Task<TimeSpan> GetTimeoutAsync() => TranscriptionTimeout.RemoteAsync(_db, _config);
 
     private static string Normalize(string url) => url.TrimEnd('/');
 
@@ -142,7 +141,7 @@ public class RemoteTranscriptionClient
                 content.Add(new StringContent(heard.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)), "recordedAt");
 
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            client.Timeout = await GetTimeoutAsync();
 
             using var resp = await client.PostAsync($"{baseUrl}/transcribe", content, ct);
             if (!resp.IsSuccessStatusCode)
@@ -361,7 +360,7 @@ public class RemoteTranscriptionClient
         try
         {
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            client.Timeout = await GetTimeoutAsync();
             // Optional locality that grounds geocoding (the server falls back to its own
             // configured default area). A city/state spoken in the call still wins.
             var body = JsonSerializer.Serialize(new { text = trimmed, service, defaultCity = Blank(defaultCity), defaultState = Blank(defaultState) });
@@ -406,7 +405,7 @@ public class RemoteTranscriptionClient
         try
         {
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            client.Timeout = await GetTimeoutAsync();
             using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
             using var resp = await client.PostAsync($"{baseUrl}/v2/transmission", content, ct);
             if (!resp.IsSuccessStatusCode)
@@ -611,7 +610,7 @@ public class RemoteTranscriptionClient
         try
         {
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+            client.Timeout = await GetTimeoutAsync();
             using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
             using var resp = await client.PostAsync($"{baseUrl}/v2/incident/summary", content, ct);
             if (!resp.IsSuccessStatusCode)

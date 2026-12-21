@@ -81,7 +81,8 @@ If the type and ID match but the voice is garbled, the key itself is probably wr
 ## No transcripts
 
 - Open **Settings → Diagnostics** and look at **Transcription Queue** and the service statuses.
-- The first transcription after an install, or after changing the model, waits for the model to download. Check the model status in **Settings → Transcription**.
+- The first transcription after an install waits for the model to download. Check **Settings → Transcription**, which shows a warning if the download failed.
+- If the warning mentions a certificate, repair the device's CA certificates with `sudo apt install --reinstall ca-certificates`. If that doesn't help, a router, web filter or antivirus on your network may be intercepting HTTPS.
 - On slower hardware a large model can fall behind. Try a smaller [model](guide/transcription.md#model), or move transcription to an [AI server](guide/ai-server.md).
 - With the **Remote server** backend, click **Test** in Settings → Transcription. See [AI server troubleshooting](guide/ai-server.md#troubleshooting).
 - To transcribe recordings that were missed, use [Transcription Backfill](guide/transcription.md#catching-up-on-missed-transcripts).

@@ -165,6 +165,52 @@ describe('SettingsManager diagnostics', () => {
   });
 });
 
+describe('SettingsManager transcription model', () => {
+  const show = (status: string) => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve({
+      ok: true,
+      json: async () => (url.endsWith('/api/settings')
+        ? { EnableTranscription: 'true', TranscriptionBackend: 'local', TranscriptionModel: 'base.en', TranscriptionModelStatus: status }
+        : {}),
+    }));
+    render(<SettingsManager open onClose={() => {}} />);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('warns that calls are not being transcribed, and why', async () => {
+    show('error:base.en: Could not download base.en: curl: (6) no host. Calls are not being transcribed.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not download base.en: curl: (6) no host. Calls are not being transcribed.');
+    expect(alert).toHaveClass('MuiAlert-colorError');
+  });
+
+  it('says which model stands in for one that failed to download', async () => {
+    show('fallback:base.en: Could not download base.en: no route. Using tiny.en until it downloads.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Using tiny.en until it downloads.');
+    expect(alert).toHaveClass('MuiAlert-colorWarning');
+  });
+
+  it('saves the transcription timeout', async () => {
+    show('ready:base.en');
+    const field = await screen.findByRole('spinbutton', { name: 'Transcription timeout in seconds' });
+    expect(field).toHaveValue(600);
+    fireEvent.change(field, { target: { value: '900' } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/settings/TranscriptionTimeoutSeconds'),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify('900') })));
+  });
+
+  it('shows no warning when the model is ready', async () => {
+    show('ready:base.en');
+    expect(await screen.findByText(/Status: Ready/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
 describe('SettingsManager AI call analysis', () => {
   const remoteSettings = {
     EnableTranscription: 'true',
