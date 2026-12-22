@@ -21,7 +21,7 @@ curl -fsSL https://github.com/briannippert/OpenScanner/releases/latest/download/
 The installer:
 
 1. Installs the system packages OpenScanner needs (RTL-SDR tools, ffmpeg, gpsd and others).
-2. Builds the digital voice decoders, **mbelib** and **DSD-FME**, from source. This is a one-time step that takes a few minutes.
+2. Builds the digital voice decoders, **mbelib** and **DSD-FME**, from source. This is a one-time step that takes a few minutes. mbelib also gets a small patch that stops digital voice from crackling.
 3. Downloads the release for your CPU and verifies its SHA-256 checksum.
 4. Generates a self-signed HTTPS certificate.
 5. Registers and starts the `openscanner` systemd service.

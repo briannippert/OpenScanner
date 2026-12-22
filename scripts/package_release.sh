@@ -60,9 +60,10 @@ else
 fi
 
 mkdir -p "$APP/scripts"
-for s in install.sh apply_update.sh uninstall.sh build_whisper.sh; do
+for s in install.sh apply_update.sh uninstall.sh build_whisper.sh patch_mbelib.sh; do
     install -m 755 "$ROOT/scripts/$s" "$APP/scripts/$s"
 done
+cp -r "$ROOT/scripts/patches" "$APP/scripts/patches"
 cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/"
 
 TARBALL="$OUT/openscanner-$RID.tar.gz"

@@ -48,8 +48,22 @@ start_and_verify() {
     systemctl is-active --quiet "$UNIT"
 }
 
+# Patch the digital voice library. It lives outside app/, so the swap doesn't bring it.
+# Compiled before the service stops and installed while it is down. It must never stop an
+# update: on any failure the old library stays, and the next update tries again.
+MBELIB_READY=false
+patch_mbelib() { timeout 300 bash "$NEW/scripts/patch_mbelib.sh" "$1" "$HOME_DIR/build_deps"; }
+if [ -f "$NEW/scripts/patch_mbelib.sh" ]; then
+    if patch_mbelib build; then MBELIB_READY=true
+    else log "WARN: could not build the patched mbelib; keeping the current one"; fi
+fi
+
 log "Stopping $UNIT"
 systemctl stop "$UNIT" 2>/dev/null || true
+
+if [ "$MBELIB_READY" = true ]; then
+    patch_mbelib install || log "WARN: could not install the patched mbelib"
+fi
 
 rm -rf "$PREV"
 HAD_PREVIOUS=false

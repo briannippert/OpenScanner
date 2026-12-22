@@ -187,7 +187,14 @@ else
     log_success "Radio decoders found."
 fi
 
+# apply_update.sh patches mbelib from the release (step 8). With --deps-only there is no
+# release, so use the script beside this one, if this is a checkout.
 if [ "$DEPS_ONLY" = true ]; then
+    PATCH_SCRIPT="$(dirname "${BASH_SOURCE[0]:-}")/patch_mbelib.sh"
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "$PATCH_SCRIPT" ]; then
+        { bash "$PATCH_SCRIPT" build "$HOME_DIR/build_deps" && bash "$PATCH_SCRIPT" install "$HOME_DIR/build_deps"; } \
+            || log_warn "Could not patch mbelib; digital voice may crackle."
+    fi
     log_success "Dependencies installed. Skipping the application (--deps-only)."
     exit 0
 fi
