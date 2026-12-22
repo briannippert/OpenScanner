@@ -73,15 +73,20 @@ test('a narrow window with a mouse keeps transcripts readable', async ({ page })
   expect((await transcript.boundingBox())!.width).toBeGreaterThan(180);
 });
 
-test('a laptop shows channel names in full', async ({ page }) => {
+test('a laptop shows channel names in full, also in a wide font', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await load(page);
   await page.getByRole('button', { name: 'Expand Law enforcement' }).click();
   await page.getByRole('button', { name: 'Expand Fire and EMS' }).click();
-  const clipped = await page.locator('[data-testid=ops-channel] p[title], [data-testid=now-receiving] p').evaluateAll(
-    names => names.filter(n => getComputedStyle(n).whiteSpace === 'nowrap' && n.scrollWidth > n.clientWidth).map(n => n.textContent));
-  expect(clipped).toEqual([]);
   await expect(page.getByRole('button', { name: 'Clear events' })).toBeInViewport({ ratio: 1 });
+  const names = page.locator('[data-channel-name]');
+  await expect(names).toHaveCount(9); // eight channels and the live strip
+  const clipped = () => names.evaluateAll(all => all
+    .filter(n => n.scrollWidth > n.clientWidth || n.scrollHeight > n.clientHeight + 1).map(n => n.textContent));
+  expect(await clipped()).toEqual([]);
+  // Fonts differ between devices; the widest common ones take about this much more room.
+  await page.addStyleTag({ content: '[data-channel-name] { letter-spacing: 1.5px !important; }' });
+  expect(await clipped()).toEqual([]);
 });
 
 test('no text on the dashboard is smaller than 11px', async ({ page }) => {

@@ -117,7 +117,11 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
 
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: r.held ? status.warn : text.primary, minWidth: 0 }} noWrap title={c.description || c.alphaTag}>
+          {/* Wraps rather than clips: names are long in some fonts, and fonts differ between devices. */}
+          <Typography data-channel-name title={c.description || c.alphaTag} sx={{
+            fontSize: '0.8rem', fontWeight: 600, lineHeight: 1.35, color: r.held ? status.warn : text.primary, minWidth: 0,
+            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere',
+          }}>
             {c.alphaTag}
           </Typography>
           <ModeChip mode={c.mode} />

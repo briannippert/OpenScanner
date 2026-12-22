@@ -203,7 +203,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
             {tone && tone !== 'EMRG' && tone !== 'ANALOG' && <Badge label={tone} color={status.info} />}
             {state.lastDetectedTone && <Badge label={`ALERT · ${state.lastDetectedTone}`} color={status.warn} />}
           </Box>
-          <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
+          <Typography data-channel-name sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
             {ch?.alphaTag || (ch ? `${ch.frequency.toFixed(4)} MHz` : state.status === 'IDLE' ? 'Idle' : 'Scanning…')}<MutedLabel channel={ch} />
           </Typography>
           {!card && meta}
