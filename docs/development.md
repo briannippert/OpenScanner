@@ -85,6 +85,10 @@ npm test -- --run
 npm run test:e2e     # Playwright
 ```
 
+The Playwright tests build the page themselves, so no server or dev server is needed. They include
+performance budgets (`e2e/performance.spec.ts`) on how much code runs for each scanner update and how much
+is downloaded to show the page. To run only those: `npx playwright test --project=performance`.
+
 To see what the tests miss:
 
 ```bash
