@@ -54,20 +54,21 @@ export const HideIncompleteRadioIdsContext = createContext(false);
 export type RequestDelete = (log: CallLog, proceed: () => void) => void;
 export const DeleteContext = createContext<RequestDelete | null>(null);
 /**
- * Ops layout rows: 'line' is one dense line with the buttons on hover; 'touch' (no hover, e.g. a
- * phone) is two lines with the buttons always shown; false is the classic row.
+ * Ops layout rows: 'line' is one dense line with Play shown and the other buttons on hover; 'touch' (no hover or a
+ * narrow window, e.g. a phone) is two lines with the buttons always shown; false is the classic row.
  */
 export type DenseMode = false | 'line' | 'touch';
 export const DenseContext = createContext<DenseMode>(false);
 
 /**
  * Dense row columns: time · channel · transcript (with inline SRC→TG) · duration.
+ * The last column fits Play and the three buttons that replace the duration on hover.
  * The time column fits the longest label, a past date such as "12/20 02:03 PM".
  */
 const DENSE_COLS = {
-    xs: '104px minmax(0, 110px) minmax(0, 1fr) 44px',
-    md: '104px minmax(0, 148px) minmax(0, 1fr) 72px',
-    xl: '104px minmax(0, 168px) minmax(0, 1fr) 78px',
+    sm: '104px minmax(0, 110px) minmax(0, 1fr) 96px',
+    md: '104px minmax(0, 148px) minmax(0, 1fr) 96px',
+    xl: '104px minmax(0, 168px) minmax(0, 1fr) 96px',
 };
 // Baseline alignment: a long transcript wraps onto more lines, and the time, channel and
 // duration stay level with its first line.

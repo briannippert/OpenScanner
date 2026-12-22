@@ -56,8 +56,9 @@ const TransmissionLog: React.FC<Props> = ({
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
     // reports hover, but a tap there could hit the hidden row buttons).
     const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
+    const narrow = useMediaQuery('(max-width: 599.95px)');
     const [hideIncompleteRadioIds] = useHideIncompleteRadioIds();
-    const denseMode: DenseMode = dense ? (noHover ? 'touch' : 'line') : false;
+    const denseMode: DenseMode = dense ? (noHover || narrow ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
     const [years, setYears] = useState<string[]>([]);

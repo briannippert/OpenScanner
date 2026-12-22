@@ -42,6 +42,23 @@ describe('scan groups on the dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse Dispatch' }));
     expect(screen.queryByText('Fire')).not.toBeInTheDocument();
   });
+
+  it('names live channels on a collapsed group and remembers which groups are open', async () => {
+    localStorage.removeItem('opsExpandedGroups');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [{ id: 3, name: 'Dispatch', avoid: false }] })));
+    const list = (active: boolean) => <OpsChannelList rows={[{ channel, active, signal: 0, held: false, count: 0 }]}
+      loaded onHold={() => {}} onToggleAvoid={() => {}} onEdit={() => {}} />;
+    const { rerender, unmount } = render(list(false));
+    const expand = await screen.findByRole('button', { name: 'Expand Dispatch' });
+    expect(screen.queryByText(/1 live:/)).not.toBeInTheDocument();
+    rerender(list(true));
+    expect(expand).toHaveAccessibleDescription('1 live: Fire');
+    fireEvent.click(expand);
+    unmount();
+    render(list(true));
+    expect(await screen.findByRole('button', { name: 'Collapse Dispatch' })).toBeInTheDocument();
+    localStorage.removeItem('opsExpandedGroups');
+  });
 });
 
 it('shows recent successful P25 link checks on the channel row', async () => {

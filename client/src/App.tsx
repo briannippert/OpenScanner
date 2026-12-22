@@ -92,7 +92,7 @@ function App() {
           onOpenLiveOps={openLiveOps}
         />
         {app.soloing.solo && (
-          <Box sx={{ display: { xs: 'flex', sm: 'none' }, justifyContent: 'center', pt: 1, px: 1 }}><SoloChip /></Box>
+          <Box sx={{ display: { xs: 'flex', md: 'none' }, justifyContent: 'center', pt: 1, px: 1 }}><SoloChip /></Box>
         )}
         </Box>
 

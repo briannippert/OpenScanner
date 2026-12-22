@@ -37,6 +37,15 @@ interface Props {
 }
 
 const MONO = typography.mono;
+const EXPANDED_KEY = 'opsExpandedGroups';
+
+function savedExpanded(): Set<number> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]');
+    return new Set(Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : []);
+  } catch { return new Set(); }
+}
+
 type ServiceFilter = 'all' | ChannelService;
 
 const SERVICE_FILTERS: { id: ServiceFilter; label: string }[] = [
@@ -177,7 +186,13 @@ const ChannelRow = memo(ChannelRowInner, (a, b) =>
 
 function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, monitoring, onMonitor }: Props) {
   const { groups, groupError, changeGroup } = useScanGroups();
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [expanded, setExpanded] = useState(savedExpanded);
+  const toggleGroup = (id: number) => {
+    const next = new Set(expanded);
+    if (!next.delete(id)) next.add(id);
+    setExpanded(next);
+    try { localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
+  };
   const [svcFilter, setSvcFilter] = useState<ServiceFilter>('all');
   const live = rows.filter(r => r.active).length;
   const receiverOf = receiverLabeler(rows.map(r => r.channel));
@@ -245,13 +260,24 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
             const members = visibleRows.filter(r => r.channel.groupId === g.id);
             if (!members.length) return null;
             const open = expanded.has(g.id);
+            const onAir = members.filter(r => r.active);
+            const liveId = `ops-group-live-${g.id}`;
             return <Box key={g.id} sx={{ border: `1px solid ${surface.border}`, borderRadius: '8px', overflow: 'hidden', mb: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: surface.raised }}>
-                <ButtonBase onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(g.id)) next.delete(g.id); else next.add(g.id); return next; })}
-                  aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${g.name}`} sx={{ flex: 1, justifyContent: 'flex-start', gap: 0.5, px: 1, py: 1, minWidth: 0 }}>
+                <ButtonBase onClick={() => toggleGroup(g.id)}
+                  aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${g.name}`} aria-describedby={onAir.length ? liveId : undefined} sx={{ flex: 1, justifyContent: 'flex-start', gap: 0.5, px: 1, py: 1, minWidth: 0 }}>
                   {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                  <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
-                  <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
+                  <Box sx={{ minWidth: 0, textAlign: 'left' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}>
+                      <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
+                      <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
+                    </Box>
+                    {onAir.length > 0 && (
+                      <Typography id={liveId} noWrap sx={{ fontSize: '0.7rem', fontWeight: 600, color: accent.main }}>
+                        {onAir.length} live{!open && `: ${onAir.map(r => r.channel.alphaTag).join(', ')}`}
+                      </Typography>
+                    )}
+                  </Box>
                 </ButtonBase>
                 <GroupMuteButton group={g} />
                 <Tooltip title={g.avoid ? 'Stop avoiding group' : 'Avoid group'}><IconButton size="small" aria-label={`${g.avoid ? 'Stop avoiding' : 'Avoid'} group ${g.name}`} aria-pressed={g.avoid} onClick={() => void changeGroup('PUT', { ...g, avoid: !g.avoid })}><Block sx={{ fontSize: 17, color: g.avoid ? status.error : text.secondary }} /></IconButton></Tooltip>
