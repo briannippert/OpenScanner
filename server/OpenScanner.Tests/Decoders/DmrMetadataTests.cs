@@ -165,4 +165,52 @@ public class DmrMetadataTests
         dmr.ParseLine("16:05:18 Sync: +DMR MS/DM MODE/MONO | Color Code=09 | VC* ");
         Assert.Equal(2, hits.Count);
     }
+
+    private const string UnknownCc = "16:05:18 Sync: +DMR MS/DM MODE/MONO | Color Code=XX | VC* ";
+    private const string Cc9 = "16:05:18 Sync: +DMR MS/DM MODE/MONO | Color Code=09 | VC* ";
+    private const string SimplexLc = "\u001b[32m SLOT 1 TGT=763901 SRC=12345678 Group Call  ";
+
+    /// <summary>
+    /// A call LC printed before the color code is known is held back, but its IDs belong to the
+    /// voice burst that then starts the recording.
+    /// </summary>
+    [Fact]
+    public void Ids_Held_Back_For_The_Color_Code_Come_With_The_First_Voice_Burst()
+    {
+        var (dmr, hits) = Make(slot: 1, cc: 9, tg: 763901);
+        dmr.ParseLine(UnknownCc);
+        dmr.ParseLine(SimplexLc);
+        Assert.Empty(hits);
+
+        dmr.ParseLine(Cc9);
+        Assert.Equal((12345678, 763901, (string?)null), Assert.Single(hits));
+        dmr.ParseLine(Cc9);
+        Assert.Equal((null, null, null), hits[1]); // delivered once
+    }
+
+    [Theory]
+    [InlineData("16:05:18 Sync: +DMR MS/DM MODE/MONO | Color Code=XX | TLC ", 0)] // that call ended
+    [InlineData(null, 3)] // too long ago to be the same call
+    public void Held_Back_Ids_Do_Not_Reach_A_Later_Call(string? between, int seconds)
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var (dmr, hits) = Make(slot: 1, cc: 9);
+        dmr.Time = time;
+        dmr.ParseLine(UnknownCc);
+        dmr.ParseLine(SimplexLc);
+        if (between != null) dmr.ParseLine(between);
+        time.Advance(TimeSpan.FromSeconds(seconds));
+        dmr.ParseLine(Cc9);
+        Assert.Equal((null, null, null), Assert.Single(hits));
+    }
+
+    [Fact]
+    public void Ids_From_Another_Color_Code_Are_Dropped()
+    {
+        var (dmr, hits) = Make(slot: 1, cc: 9);
+        dmr.ParseLine("16:05:18 Sync: +DMR MS/DM MODE/MONO | Color Code=03 | VC* ");
+        dmr.ParseLine(SimplexLc);
+        dmr.ParseLine(Cc9);
+        Assert.Equal((null, null, null), Assert.Single(hits));
+    }
 }

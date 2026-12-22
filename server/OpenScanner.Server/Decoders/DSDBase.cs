@@ -39,6 +39,9 @@ public abstract class DSDBase : IDecoder
     /// <summary>Mute outlives the last encrypted line by this long, then lifts by itself.</summary>
     private static readonly TimeSpan MuteHold = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long to keep reading what a decoder wrote before it exited.</summary>
+    private static readonly TimeSpan DrainLimit = TimeSpan.FromSeconds(2);
+
     public string? InputSource { get; set; }
 
     /// <inheritdoc />
@@ -139,14 +142,19 @@ public abstract class DSDBase : IDecoder
 
         // The streams are captured from the local process, not the field: Stop() may clear the
         // field before these tasks get going.
-        _ = Task.Run(async () => await ProcessAudioStream(process.StandardOutput.BaseStream, innerToken), innerToken);
-        _ = Task.Run(async () => await ProcessMetadataStream(process.StandardError, innerToken), innerToken);
+        var readers = Task.WhenAll(
+            Task.Run(async () => await ProcessAudioStream(process.StandardOutput.BaseStream, innerToken), innerToken),
+            Task.Run(async () => await ProcessMetadataStream(process.StandardError, innerToken), innerToken));
 
         await OnStarted(innerToken);
 
         try
         {
             await process.WaitForExitAsync(innerToken);
+            // Its last output can still be in the pipes: a call's IDs, or the end of its audio.
+            // Bounded, because something the pipeline started could hold a pipe open.
+            await Task.WhenAny(readers, Task.Delay(DrainLimit, innerToken));
+            innerToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
