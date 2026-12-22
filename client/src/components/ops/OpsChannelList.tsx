@@ -276,7 +276,9 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
           </Box>
         )}
       </Box>
-      <Box sx={{ overflowY: 'auto', flex: 1, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.35 }}>
+      {/* The group boxes clip their corners, which lets a flex column shrink them: without flexShrink 0 a long list
+          squashed every group to fit and never scrolled. */}
+      <Box data-channel-scroll sx={{ overflowY: 'auto', flex: 1, p: 0.75, display: 'flex', flexDirection: 'column', gap: 0.35, '& > *': { flexShrink: 0 } }}>
         {groupError && <Typography role="alert" color="error" variant="caption">{groupError}</Typography>}
         {!loaded ? (
           <PanelSkeleton rows={6} rowHeight={40} />

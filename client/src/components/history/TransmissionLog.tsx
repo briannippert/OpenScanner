@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import {
     Box, List, Typography, IconButton, TextField, CircularProgress,
     InputAdornment, Button, useMediaQuery, Chip,
@@ -10,6 +10,7 @@ import {
 } from '@mui/icons-material';
 import type { CallLog, IncidentSummary, MapCall } from '../../types';
 import { type NameFor } from '../../lib/aliasLabels';
+import { useNarrow } from '../../hooks/useNarrow';
 import { useHideIncompleteRadioIds } from '../../hooks/useRadioIdVisibility';
 import { apiJson } from '../common/apiBase';
 import EmptyState from '../common/EmptyState';
@@ -60,7 +61,9 @@ const TransmissionLog: React.FC<Props> = ({
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
     // reports hover, but a tap there could hit the hidden row buttons).
     const noHover = useMediaQuery('(hover: none), (any-pointer: coarse)');
-    const narrow = useMediaQuery('(max-width: 599.95px)');
+    // By the room the list has, not the window: an open sidebar can leave little of a wide one.
+    const panel = useRef<HTMLDivElement>(null);
+    const narrow = useNarrow(panel, 600);
     const [hideIncompleteRadioIds] = useHideIncompleteRadioIds();
     const denseMode: DenseMode = dense ? (noHover || narrow ? 'touch' : 'line') : false;
     const [searchQuery, setSearchQuery] = useState('');
@@ -233,10 +236,10 @@ const TransmissionLog: React.FC<Props> = ({
         <DeleteContext.Provider value={requestDelete}>
         <PlayFromContext.Provider value={!searchResults && tab === 'browse' ? null : onPlayFrom ?? null}>
         <DenseContext.Provider value={denseMode}>
-        <Box data-testid="transmission-log" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <Box ref={panel} data-testid="transmission-log" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{
                 p: dense ? 1 : 1.5, borderBottom: '1px solid', borderColor: 'surface.border', display: 'flex', gap: dense ? 1 : 1.25,
-                ...(dense ? { flexDirection: { xs: 'column', lg: 'row' }, alignItems: { lg: 'center' } } : { flexDirection: 'column' }),
+                ...(dense ? { flexDirection: { xs: 'column', lg: narrow ? 'column' : 'row' }, alignItems: { lg: narrow ? 'stretch' : 'center' } } : { flexDirection: 'column' }),
             }}>
                 <TextField
                     fullWidth={!dense}
@@ -264,7 +267,7 @@ const TransmissionLog: React.FC<Props> = ({
                         },
                     }}
                     sx={{
-                        ...(dense ? { width: { xs: '100%', lg: 260 }, flexShrink: 0 } : {}),
+                        ...(dense ? { width: { xs: '100%', lg: narrow ? '100%' : 260 }, flexShrink: 0 } : {}),
                         '& .MuiOutlinedInput-root': {
                             bgcolor: 'surface.base',
                             '&.Mui-focused fieldset': { borderColor: 'primary.main' },
