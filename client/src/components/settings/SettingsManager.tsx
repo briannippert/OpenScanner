@@ -91,7 +91,6 @@ const SettingsManager: React.FC<Props> = ({
 
     const { merge: mergeSettings } = saver;
     const fetchSettings = useCallback(async () => {
-        setLoading(true);
         try {
             const res = await apiFetch('/api/settings');
             if (res.ok) {
@@ -101,12 +100,14 @@ const SettingsManager: React.FC<Props> = ({
         } catch (error) {
             console.error("Failed to fetch settings", error);
         } finally {
-            setLoading(false);
+            setLoaded(true);
         }
     }, [mergeSettings]);
 
     const [systemInfo, setSystemInfo] = useState<Record<string, string>>({});
-    const [loading, setLoading] = useState(false);
+    // Only the first load shows a spinner. Later ones, such as the polls during a model download, must not
+    // take the page away from under someone using it.
+    const [loaded, setLoaded] = useState(false);
     const storage = useStorage(onRecordingsDeleted);
     const power = usePower();
     const { fetchStorage } = storage;
@@ -286,7 +287,7 @@ const SettingsManager: React.FC<Props> = ({
 
                 <Box sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
                     <Typography variant="h6" component="h2" sx={{ fontWeight: 700, mb: 2 }}>{current.label}</Typography>
-                    {loading ? (
+                    {!loaded ? (
                         <Box display="flex" justifyContent="center" p={4}>
                             <CircularProgress />
                         </Box>
