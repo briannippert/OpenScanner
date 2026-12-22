@@ -63,7 +63,7 @@ public class SessionTimeoutTests
     private int DecoderStops => _decoder.Invocations.Count(i => i.Method.Name == nameof(IDecoder.Stop));
 
     /// <summary>
-    /// A tone-out holds the recording for 6 s of silence, longer than the 5 s session hang
+    /// A tone-out can hold the recording for 10 s of silence, longer than the 5 s session hang
     /// time. The session timer used to find the recording still open, return, and never
     /// re-arm, so the SDR stayed parked on the channel after the call.
     /// </summary>

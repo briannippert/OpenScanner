@@ -477,7 +477,7 @@ public class RecordingService : IRecordingService
         // Wall-clock elapsed is used only as a coarse liveness gate. The stored
         // duration is derived from the audio actually written (below) so it
         // matches the playable clip, since wall-clock over-counts the silent
-        // finalize hang time (2s, or up to 6s after a tone-out) and under-counts
+        // finalize hang time (2s, or up to 10s after a tone-out) and under-counts
         // the pre-roll buffer prepended at the start.
         var elapsed = (stoppedAt - startTime) / 1000.0;
         _logger.LogInformation($"Recording elapsed: {elapsed:F1}s. Raw file exists: {File.Exists(recordingPath)}");

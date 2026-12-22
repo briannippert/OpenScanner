@@ -45,11 +45,12 @@ public partial class RtlDevice : ISdrWorker
     
     private string? _lastDetectedTone;
     // Normally 2s of silence ends a transmission. After a fire tone-out we use a
-    // longer inactivity timeout so the pause between the tone ending and the
-    // dispatch voice keying up doesn't split it into a separate transmission —
+    // longer inactivity timeout until the dispatch voice has been heard, so the
+    // pause before it keys up doesn't split it into a separate transmission —
     // the tone and the voice that follows stay one recording.
     private const int ActivityTimeoutMs = 2000;
-    private const int ToneHoldMs = 6000;
+    private const int ToneHoldMs = 10000;
+    private const int EmergencyHoldMs = 6000;
 
     /// <summary>
     /// Default squelch, in dB of SNR above the measured noise floor. Squelch used to be an
@@ -68,6 +69,7 @@ public partial class RtlDevice : ISdrWorker
     private IDecoder? _currentDecoder;
     // Gives up on a locked channel that goes quiet and resumes the scan.
     private readonly ActivityTimer _sessionTimeout;
+    private readonly TimeProvider? _time;
     private readonly ActivityTimer _activityTimeout;
     private DateTime _lastActivityReset = DateTime.MinValue;
 
@@ -145,6 +147,7 @@ public partial class RtlDevice : ISdrWorker
         string deviceId = SdrManager.DefaultDeviceId,
         TimeProvider? time = null)
     {
+        _time = time;
         _sessionTimeout = new ActivityTimer(time);
         _activityTimeout = new ActivityTimer(time);
         _db = db;
@@ -684,12 +687,15 @@ public partial class RtlDevice : ISdrWorker
     {
         e.Id = Guid.NewGuid().ToString();
         e.Timestamp = DateTime.UtcNow.ToString("o");
+        // Link the event to the recording it coincides with (if any) so the UI can
+        // jump to it in the transmission history. A known channel only ever links to its own
+        // recording: other channels may be recording at the same time.
+        e.TransmissionId ??= channel != null
+            ? _recordingService.RecordingIdFor(channel.Frequency)
+            : _recordingService.CurrentRecordingId;
         channel = channel?.Configured;
         e.Frequency = channel?.Frequency ?? _state.CurrentChannel?.Frequency ?? _state.CurrentFrequency ?? 0;
         e.AlphaTag = channel?.AlphaTag ?? _state.CurrentChannel?.AlphaTag;
-        // Link the event to the recording it coincides with (if any) so the UI can
-        // jump to it in the transmission history.
-        e.TransmissionId ??= _recordingService.CurrentRecordingId;
 
         _db.AddRadioEventAsync(e).ContinueWith(
             t => _logger.LogError(t.Exception, "Failed to persist radio event"),

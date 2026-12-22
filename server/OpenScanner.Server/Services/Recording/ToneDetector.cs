@@ -61,6 +61,11 @@ public partial class ToneDetector
     /// </summary>
     internal static readonly TimeSpan StreamIdleReset = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How much audio other than tones has to follow a page before its dispatch counts as heard.
+    /// </summary>
+    internal const double DispatchVoiceSeconds = 3.0;
+
     private static readonly double[] Window = BuildHann(BlockSamples);
     private static readonly double WindowSum = Window.Sum();
     private static readonly double WindowSumSquares = Window.Sum(w => w * w);
@@ -106,6 +111,10 @@ public partial class ToneDetector
         public long NextRunId = 1;
         public readonly Dictionary<double, ToneRun> Runs = new();
         public readonly Dictionary<FireToneSet, PageState> Pages = new();
+        // Whether a page is still waiting for its dispatch, and the samples of other audio heard
+        // since. Kept through Reset, because the pause before the dispatch is idle time.
+        public volatile bool AwaitingDispatch;
+        public long VoiceSamples;
 
         public void Reset()
         {
@@ -214,8 +223,23 @@ public partial class ToneDetector
     /// </summary>
     public void ResetStream(double streamKey) => _streams.TryRemove(streamKey, out _);
 
-    private void Fire(FireToneSet toneSet, double? streamKey)
+    /// <summary>
+    /// Whether this stream carried a page and less than <see cref="DispatchVoiceSeconds"/> of
+    /// voice since, so the dispatch is probably still to come.
+    /// </summary>
+    public bool IsAwaitingDispatch(double streamKey) =>
+        _streams.TryGetValue(streamKey, out var st) && st.AwaitingDispatch;
+
+    /// <summary>Stops waiting for a dispatch on this stream: the recording it belonged to has ended.</summary>
+    public void ClearAwaitingDispatch(double streamKey)
     {
+        if (_streams.TryGetValue(streamKey, out var st)) st.AwaitingDispatch = false;
+    }
+
+    private void Fire(FireToneSet toneSet, StreamState st, double? streamKey)
+    {
+        st.VoiceSamples = 0;
+        st.AwaitingDispatch = true;
         if (streamKey.HasValue) OnStreamToneDetected?.Invoke(toneSet, streamKey.Value);
         else OnToneDetected?.Invoke(toneSet);
     }
@@ -285,10 +309,12 @@ public partial class ToneDetector
             (st.Tracker ??= new Discovery()).Analyze(this, st, block, meanPower);
         bool loudEnough = meanPower >= MinRms * MinRms;
 
+        bool tonePresent = false;
         foreach (var freq in frequencies)
         {
             if (!loudEnough || Purity(block, freq, meanPower) < MinPurity) continue;
 
+            tonePresent = true;
             // Present: extend the current run, or start a new one after a real gap.
             if (st.Runs.TryGetValue(freq, out var run) && blockStart - run.End <= tolerance)
             {
@@ -298,6 +324,12 @@ public partial class ToneDetector
             {
                 st.Runs[freq] = new ToneRun { Id = st.NextRunId++, Start = blockStart, End = blockEnd };
             }
+        }
+
+        if (st.AwaitingDispatch && loudEnough && !tonePresent)
+        {
+            st.VoiceSamples += HopSamples;
+            if (st.VoiceSamples >= DispatchVoiceSeconds * SampleRate) st.AwaitingDispatch = false;
         }
 
         foreach (var set in toneSets)
@@ -319,7 +351,7 @@ public partial class ToneDetector
 
         page.FiredRunId = run.Id;
         _logger.LogInformation("ToneDetector: DETECTED single-tone {Name} ({Freq} Hz)", set.Name, set.FrequencyA);
-        Fire(set, streamKey);
+        Fire(set, st, streamKey);
     }
 
     private void CheckTwoTone(FireToneSet set, StreamState st, PageState page, long blockEnd, double? streamKey)
@@ -349,7 +381,7 @@ public partial class ToneDetector
         page.FiredRunId = b.Id;
         page.ToneARunId = 0;
         _logger.LogInformation("ToneDetector: DETECTED {Name} (A: {A}, B: {B})", set.Name, set.FrequencyA, set.FrequencyB);
-        Fire(set, streamKey);
+        Fire(set, st, streamKey);
     }
 
     /// <summary>
