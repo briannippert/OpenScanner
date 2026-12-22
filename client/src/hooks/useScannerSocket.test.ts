@@ -91,6 +91,21 @@ describe('live messages', () => {
     expect(s().scannerState).toBe(first);
   });
 
+  it('keeps what did not change, so a new signal level does not redraw the whole page', async () => {
+    const { s, ws } = await start();
+    const update = (signalStrength: number, status = 'SCANNING') =>
+      act(() => ws().message('STATE_UPDATE', { status: 'SCANNING', signalStrength, devices: [{ id: 'sn:1', status }] }));
+    update(1);
+    const { scannerState, channels, changeMute } = s();
+    update(2);
+    expect(s().scannerState.signalStrength).toBe(2);
+    expect(s().scannerState.devices).toBe(scannerState.devices);
+    expect(s().channels).toBe(channels);
+    expect(s().changeMute).toBe(changeMute);
+    update(3, 'IDLE');
+    expect(s().scannerState.devices![0].status).toBe('IDLE');
+  });
+
   it('puts a new call first and updates one already listed in place', async () => {
     const { s, ws } = await start();
     act(() => ws().message('NEW_LOG', log('new')));

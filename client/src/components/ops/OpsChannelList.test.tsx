@@ -28,6 +28,26 @@ describe('scan groups on the dashboard', () => {
     expect(changeMute).toHaveBeenCalledTimes(2);
   });
 
+  it('redraws only when a row changes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [] })));
+    const drawn = vi.fn();
+    // Drawing the list looks up each channel's service, which reads its tag.
+    const watched = { ...channel, get tag() { drawn(); return ''; } };
+    const onHold = () => {}, onToggleAvoid = () => {}, onEdit = () => {};
+    const view = (signal: number, active = false) => (
+      <OpsChannelList rows={[{ channel: watched, active, signal, held: false, count: 0 }]} loaded onHold={onHold} onToggleAvoid={onToggleAvoid} onEdit={onEdit} />
+    );
+    const { rerender } = render(view(0));
+    await screen.findByText('Fire');
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    drawn.mockClear();
+    rerender(view(0.2));
+    expect(drawn).not.toHaveBeenCalled();
+    rerender(view(40, true));
+    expect(drawn).toHaveBeenCalled();
+    expect(screen.getByText('LIVE')).toBeInTheDocument();
+  });
+
   it('starts collapsed, expands channels, and toggles group avoidance', async () => {
     const group = { id: 3, name: 'Dispatch', avoid: false };
     const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => ({ ok: true, json: async () => options?.method === 'PUT' ? {} : [group] }));

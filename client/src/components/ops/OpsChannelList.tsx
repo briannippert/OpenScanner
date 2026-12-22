@@ -197,16 +197,21 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
   );
 }
 
+/** Whether two versions of a channel's row look the same. */
+const sameRow = (a: ChannelActivity, b: ChannelActivity) =>
+  a.channel === b.channel && a.active === b.active && a.held === b.held &&
+  Math.round(a.signal) === Math.round(b.signal) && a.lastHeard === b.lastHeard && a.count === b.count &&
+  a.live?.quality?.checks === b.live?.quality?.checks && a.live?.quality?.errors === b.live?.quality?.errors &&
+  a.live?.quality?.ldu2Checks === b.live?.quality?.ldu2Checks && a.live?.quality?.ldu2Errors === b.live?.quality?.ldu2Errors &&
+  a.live?.sourceID === b.live?.sourceID && a.live?.targetID === b.live?.targetID;
+
 /**
  * The list gets new rows on every scanner update (up to 10 a second). A row re-renders
- * only when something it shows changed, so idle channels stay put.
+ * only when something it shows changed, so idle channels stay put, and the list itself
+ * only when some row did.
  */
 const ChannelRow = memo(ChannelRowInner, (a, b) =>
-  a.r.channel === b.r.channel && a.receiver === b.receiver && a.r.active === b.r.active && a.r.held === b.r.held &&
-  Math.round(a.r.signal) === Math.round(b.r.signal) && a.r.lastHeard === b.r.lastHeard && a.r.count === b.r.count &&
-  a.r.live?.quality?.checks === b.r.live?.quality?.checks && a.r.live?.quality?.errors === b.r.live?.quality?.errors &&
-  a.r.live?.quality?.ldu2Checks === b.r.live?.quality?.ldu2Checks && a.r.live?.quality?.ldu2Errors === b.r.live?.quality?.ldu2Errors &&
-  a.r.live?.sourceID === b.r.live?.sourceID && a.r.live?.targetID === b.r.live?.targetID &&
+  sameRow(a.r, b.r) && a.receiver === b.receiver &&
   a.nameFor === b.nameFor && a.onHold === b.onHold && a.onToggleAvoid === b.onToggleAvoid &&
   a.monitoring === b.monitoring && a.onMonitor === b.onMonitor);
 
@@ -322,4 +327,6 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
   );
 }
 
-export default memo(OpsChannelList);
+export default memo(OpsChannelList, ({ rows: a, ...before }, { rows: b, ...after }) =>
+  (Object.keys(after) as (keyof typeof after)[]).every(k => before[k] === after[k]) &&
+  a.length === b.length && a.every((r, i) => sameRow(r, b[i])));
