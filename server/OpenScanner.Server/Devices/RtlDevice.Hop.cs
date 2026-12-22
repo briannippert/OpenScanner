@@ -169,7 +169,8 @@ public partial class RtlDevice
     /// <summary>Segments averaged per buffer. See <see cref="SpectrumEstimator.Estimate"/>.</summary>
     private const int DetectionSegments = 16;
 
-    private void ProcessSamples(byte[] buffer, int length, double centerFreq, int sampleRate)
+    // Internal so tests can feed it samples without a dongle.
+    internal void ProcessSamples(byte[] buffer, int length, double centerFreq, int sampleRate)
     {
         var spectrum = SpectrumEstimator.Estimate(
             buffer, length, sampleRate, DetectionFftSize, DetectionSegments);

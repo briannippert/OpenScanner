@@ -82,7 +82,7 @@ export default defineConfig({
     testTimeout: 15_000,
     coverage: {
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.d.ts', 'src/main.tsx', 'src/setupTests.ts'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.d.ts', 'src/main.tsx', 'src/setupTests.ts', 'src/test/**'],
       reporter: ['text-summary', 'html'],
     },
     exclude: ['**/e2e/**', '**/screenshots/**', '**/node_modules/**', '**/dist/**']
