@@ -118,4 +118,16 @@ test.describe('classic layout on a phone', () => {
     await row.getByRole('button', { name: 'More actions for this recording' }).click();
     await expect(page.getByRole('menuitem', { name: 'Play all from here' })).toBeVisible();
   });
+  test('channel buttons stay on their card', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('dashboardLayout', 'classic'));
+    await load(page, 1);
+    const all = page.locator('button').filter({ hasText: /^(mon|hold|avoid)$/i });
+    await expect(all.first()).toBeVisible();
+    const cut = await all.evaluateAll(buttons => buttons.filter(b => {
+      const row = b.parentElement!.getBoundingClientRect();
+      return b.getBoundingClientRect().right > row.right + 1;
+    }).length);
+    expect(await all.count()).toBeGreaterThan(10);
+    expect(cut).toBe(0);
+  });
 });

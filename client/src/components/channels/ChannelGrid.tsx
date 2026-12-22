@@ -82,7 +82,7 @@ const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, on
                         {ch.frequency}
                       </Typography>
                     </Box>
-                    <Box mt={1.25} display="flex" alignItems="center" gap={1}>
+                    <Box mt={1.25} display="flex" flexWrap="wrap" justifyContent="flex-end" alignItems="center" gap={1}>
                       <Box
                         component="span"
                         sx={{
