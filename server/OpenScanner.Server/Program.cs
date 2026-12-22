@@ -168,7 +168,8 @@ if (Directory.Exists(clientDistPath))
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new PhysicalFileProvider(clientDistPath),
-        RequestPath = ""
+        RequestPath = "",
+        OnPrepareResponse = ClientCaching.Apply
     });
 }
 
