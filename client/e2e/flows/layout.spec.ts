@@ -122,3 +122,31 @@ for (const width of [320, 390, 1180]) {
     });
   });
 }
+
+test('expanded groups keep their height and the channel list scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 }); // short, so a few channels already overflow
+  await load(page);
+  await page.getByRole('button', { name: 'Expand Law enforcement' }).click();
+  await page.getByRole('button', { name: 'Expand Fire and EMS' }).click();
+  const list = page.locator('[data-channel-scroll]');
+  const sizes = await list.evaluate(l => ({
+    scrolls: l.scrollHeight > l.clientHeight,
+    squashed: [...l.children].filter(c => c.scrollHeight > c.clientHeight + 1).length,
+  }));
+  expect(sizes).toEqual({ scrolls: true, squashed: 0 });
+  await page.getByRole('button', { name: 'Hold Schools Bus' }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Hold Schools Bus' })).toBeInViewport({ ratio: 1 });
+});
+
+test('an open sidebar leaves transcripts readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await load(page);
+  await page.getByRole('button', { name: 'Expand menu' }).click();
+  const log = page.getByTestId('transmission-log');
+  await expect(log.getByRole('button', { name: 'More actions for this recording' }).first()).toBeVisible();
+  expect((await log.getByText('Engine 31 on scene').boundingBox())!.width).toBeGreaterThan(250);
+  await expect(log.getByText('Browse', { exact: true })).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('button', { name: 'Collapse menu' }).click();
+  await expect(log.getByText('TRANSCRIPT', { exact: true })).toBeVisible(); // back to one line per call
+});
