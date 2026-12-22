@@ -132,6 +132,28 @@ describe('live messages', () => {
     expect(fetches()).toBe(after);
   });
 
+  it('holds the newest state while the page is hidden, but still takes calls', async () => {
+    const { s, ws } = await start();
+    const show = (state: 'hidden' | 'visible') => act(() => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    act(() => ws().message('STATE_UPDATE', { status: 'SCANNING', signalStrength: 1 }));
+    show('hidden');
+    act(() => {
+      ws().message('STATE_UPDATE', { status: 'RECEIVING', signalStrength: 2 });
+      ws().message('STATE_UPDATE', { status: 'MONITORING', signalStrength: 3 });
+      ws().message('NEW_LOG', log('while hidden'));
+    });
+    expect(s().scannerState.signalStrength).toBe(1);
+    expect(s().callLog[0].id).toBe('while hidden');
+    show('visible');
+    expect(s().scannerState).toMatchObject({ status: 'MONITORING', signalStrength: 3 });
+    act(() => ws().message('STATE_UPDATE', { status: 'SCANNING', signalStrength: 4 }));
+    show('visible');
+    expect(s().scannerState.signalStrength).toBe(4);
+  });
+
   it('puts a new call first and updates one already listed in place', async () => {
     const { s, ws } = await start();
     act(() => ws().message('NEW_LOG', log('new')));

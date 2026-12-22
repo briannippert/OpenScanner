@@ -261,6 +261,25 @@ export function useScannerSocket() {
     fetch('/api/aliases').then(r => r.json()).then(setAliases)
       .catch(err => console.error('Failed to fetch aliases:', err));
 
+    const applyState = (raw: string) => {
+      // The server re-sends scanner state on a timer, often unchanged. Every applied
+      // update re-renders the app, so skip the ones that are byte-for-byte repeats.
+      if (raw === lastStateRaw.current) return;
+      lastStateRaw.current = raw;
+      const newState = JSON.parse(raw).payload as CompactScannerState;
+      // Every update brings a new copy of the radio list. Keep the old one while it says the same.
+      setCompactState(old => JSON.stringify(old.devices) === JSON.stringify(newState.devices)
+        ? { ...newState, devices: old.devices } : newState);
+    };
+    // Nobody sees a hidden page, so it only keeps the newest state, for when it is shown again.
+    let heldState: string | null = null;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' || heldState === null) return;
+      applyState(heldState);
+      heldState = null;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const connectControlWs = () => {
       if (closed) return;
       wsControl.current = new WebSocket(wsControlUrl);
@@ -274,21 +293,15 @@ export function useScannerSocket() {
       };
       wsControl.current.onmessage = (event) => {
         try {
-          // The server re-sends scanner state on a timer, often unchanged. Every applied
-          // update re-renders the app, so skip the ones that are byte-for-byte repeats.
           if (typeof event.data === 'string' && event.data.startsWith('{"type":"STATE_UPDATE"')) {
-            if (event.data === lastStateRaw.current) return;
-            lastStateRaw.current = event.data;
+            if (document.visibilityState === 'hidden') heldState = event.data;
+            else applyState(event.data);
+            return;
           }
           const message = JSON.parse(event.data);
           if (message.type === 'MUTES_CHANGED') {
             clearTimeout(pendingRefresh);
             pendingRefresh = setTimeout(refreshChannels, 50);
-          } else if (message.type === 'STATE_UPDATE') {
-            const newState = message.payload as CompactScannerState;
-            // Every update brings a new copy of the radio list. Keep the old one while it says the same.
-            setCompactState(old => JSON.stringify(old.devices) === JSON.stringify(newState.devices)
-              ? { ...newState, devices: old.devices } : newState);
           } else if (message.type === 'NEW_LOG') {
             const newEntry = message.payload as CallLog;
             setCallLog(log => {
@@ -330,6 +343,7 @@ export function useScannerSocket() {
       clearTimeout(pendingRefresh);
       clearTimeout(reconnectTimer);
       closed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       wsControl.current?.close();
     };
   }, [refreshChannels]);

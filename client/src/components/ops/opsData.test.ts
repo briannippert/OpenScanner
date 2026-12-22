@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { renderHook } from '@testing-library/react';
-import { ago, channelColor, dbToPercent, last24Hours, modeLabel, useChannelActivity } from './opsData';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { ago, channelColor, dbToPercent, last24Hours, modeLabel, useChannelActivity, useInsights } from './opsData';
 import type { CallLog, Channel, ParallelChannelState, ScannerState } from '../../types';
 import type { TransmissionStats } from '../../lib/stats';
 
@@ -118,5 +118,33 @@ describe('useChannelActivity', () => {
     expect(f).toMatchObject({ active: true, signal: 50 });
     expect(f.live).toBe(parallel[0]);
     expect(p).toMatchObject({ active: false, signal: 0 });
+  });
+});
+
+describe('useInsights', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('stops asking while the page is hidden and catches up when it is shown', async () => {
+    vi.useFakeTimers();
+    const get = vi.fn(async () => new Response('null', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', get);
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const show = (state: 'hidden' | 'visible') => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const { unmount } = renderHook(() => useInsights());
+    await wait(30_000);
+    expect(get).toHaveBeenCalledTimes(6); // three requests each time
+    show('hidden');
+    await wait(300_000);
+    expect(get).toHaveBeenCalledTimes(6);
+    show('visible');
+    await wait(0);
+    expect(get).toHaveBeenCalledTimes(9);
+    show('visible');
+    await wait(0);
+    expect(get).toHaveBeenCalledTimes(9);
+    unmount();
   });
 });
