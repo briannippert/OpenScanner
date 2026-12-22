@@ -65,6 +65,8 @@ public sealed class WhisperModelsTests : IDisposable
         Assert.Equal("tiny.en", models.Acquire("base.en"));
         // Remembered across a restart.
         Assert.Equal("tiny.en", Create().Acquire("base.en"));
+        // That one downloads in the background too. Let it finish before the folder is deleted.
+        await Until(() => _downloads == 2 && !Directory.Exists(Path.Combine(_dir, ".download")));
     }
 
     [Fact]
