@@ -7,7 +7,7 @@ import { preloadDialogs } from '../lazyDialogs';
 import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
-import type { SettingsSection } from '../components/settings/settingsSections';
+import type { SettingsFocus, SettingsSection } from '../components/settings/settingsSections';
 import { useMonitor } from './useMonitor';
 import { useSolo } from './useSolo';
 import { soloKey } from '../lib/solo';
@@ -16,6 +16,10 @@ import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
 import { useAppView } from './useAppView';
 import { useWakeLock } from './useWakeLock';
+import { useCallQueue } from './useCallQueue';
+import { useShortcuts } from './useShortcuts';
+
+const PRE_MUTE_KEY = 'scannerVolumeBeforeMute';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -44,10 +48,22 @@ export function useScannerApp() {
 
   // Which page of Settings is showing. Kept here so it survives closing Settings, and so
   // the UPDATE chip and the command palette can open Settings on a given page.
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('transcription');
+  const [settingsSection, setSection] = useState<SettingsSection>('transcription');
+  // The setting to point out there, when Settings was opened from a search for it.
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus | null>(null);
+  const setSettingsSection = useCallback((section: SettingsSection) => {
+    setSection(section);
+    setSettingsFocus(null);
+  }, []);
   const openSettings = dialog.settings.open;
-  const openSettingsAt = useCallback((section: SettingsSection) => {
-    setSettingsSection(section);
+  const closeSettingsDialog = dialog.settings.close;
+  const closeSettings = useCallback(() => {
+    setSettingsFocus(null);
+    closeSettingsDialog();
+  }, [closeSettingsDialog]);
+  const openSettingsAt = useCallback((section: SettingsSection, setting?: string) => {
+    setSection(section);
+    setSettingsFocus(setting ? { setting } : null);
     openSettings();
   }, [openSettings]);
   const openUpdate = useCallback(() => openSettingsAt('update'), [openSettingsAt]);
@@ -55,7 +71,12 @@ export function useScannerApp() {
 
   const scanner = useScannerSocket();
   const soloing = useSolo(scanner.channels);
-  const audio = useAudioPipeline(volume, { solo: soloing.solo ? soloKey(soloing.solo) : null });
+  // The queue needs the player and the player tells the queue when a recording ends.
+  const endedRef = useRef<((ok: boolean) => boolean) | null>(null);
+  const onEnded = useCallback((ok: boolean) => endedRef.current?.(ok) ?? false, []);
+  const audio = useAudioPipeline(volume, { solo: soloing.solo ? soloKey(soloing.solo) : null, onEnded });
+  const queue = useCallQueue(audio.playRawAudio, audio.stop, audio.playingId);
+  useEffect(() => { endedRef.current = queue.onEnded; }, [queue.onEnded]);
   // `scanner` is a new object every render, but these members are stable. Callbacks
   // below depend on them individually so that they stay stable too: the page
   // re-renders on every scanner state update, and an unstable callback would drag every
@@ -190,20 +211,46 @@ export function useScannerApp() {
     }
   }, [manualHold, sendCommand, handleSaveChannel]);
 
-  // Skip reads the tuned frequency through a ref: it changes constantly while scanning,
-  // and the callback goes to the (memoized) command palette.
-  const currentFrequencyRef = useRef(scannerState.currentFrequency);
-  useEffect(() => { currentFrequencyRef.current = scannerState.currentFrequency; }, [scannerState.currentFrequency]);
-  const skipCurrent = useCallback(() => handleSkip(currentFrequencyRef.current), [handleSkip]);
+  // Skip and hold act on the channel the dashboard shows as receiving. They read it through a ref: it changes
+  // constantly while scanning, and the callbacks go to the (memoized) command palette. A wideband scan has no
+  // current frequency of its own, only its active channels.
+  const onAir = scannerState.parallelChannels?.find(p => p.isActive)?.channel;
+  const onAirRef = useRef({ channel: onAir, frequency: scannerState.currentFrequency });
+  useEffect(() => { onAirRef.current = { channel: onAir, frequency: onAir?.frequency ?? scannerState.currentFrequency }; });
+  const skipCurrent = useCallback(() => handleSkip(onAirRef.current.frequency), [handleSkip]);
 
   // Hold whatever is tuned right now, or resume scanning if something is already held.
   const holdCurrent = useCallback(() => {
     if (manualHold !== undefined && manualHold !== null) {
       sendCommand('scan');
-    } else if (currentFrequencyRef.current) {
-      sendCommand('hold', currentFrequencyRef.current);
+    } else if (onAirRef.current.channel) {
+      void handleHold(onAirRef.current.channel);
+    } else if (onAirRef.current.frequency) {
+      sendCommand('hold', onAirRef.current.frequency);
     }
-  }, [manualHold, sendCommand]);
+  }, [manualHold, sendCommand, handleHold]);
+
+  // Mute remembers the level to come back to, across reloads too (volume itself is persisted).
+  const toggleMute = useCallback(() => {
+    if (volume > 0) {
+      try { localStorage.setItem(PRE_MUTE_KEY, String(volume)); } catch { /* storage unavailable */ }
+      setVolume(0);
+      return;
+    }
+    let previous = NaN;
+    try { previous = parseFloat(localStorage.getItem(PRE_MUTE_KEY) ?? ''); } catch { /* storage unavailable */ }
+    setVolume(previous > 0 && previous <= 1 ? previous : 1);
+  }, [volume]);
+
+  // The other pages have players and controls of their own.
+  const live = view === 'live';
+  useShortcuts({
+    help: dialog.shortcuts.open,
+    ...(live && {
+      hold: holdCurrent, skip: skipCurrent, mute: toggleMute,
+      pause: audio.togglePause, next: queue.playNext, previous: queue.playPrevious,
+    }),
+  });
 
   const handleEventClick = useCallback((e: RadioEvent) => {
     const id = e.transmissionId;
@@ -246,15 +293,15 @@ export function useScannerApp() {
   }, [scanner.callLog]);
 
   return {
-    volume, setVolume,
+    volume, setVolume, toggleMute,
     isFullscreen, toggleFullscreen,
     // Held back until the channels are in: on a phone they can sit above the log, and their
     // arrival would push a call opened from a link back out of view.
     highlightLog: scanner.channelsLoaded ? highlightLog : null,
     debugFreq, setDebugFreq, debugGain, setDebugGain, debugDevice, setDebugDevice,
     dialogs, dialog,
-    settingsSection, setSettingsSection, openUpdate, openSystemDebug,
-    audio, soloing, scanner, scannerState, manualHold, tenCodes,
+    settingsSection, setSettingsSection, settingsFocus, openSettingsAt, closeSettings, openUpdate, openSystemDebug,
+    audio, queue, soloing, scanner, scannerState, manualHold, tenCodes,
     mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
     updateAvailable,
     downloadSupportPackage,

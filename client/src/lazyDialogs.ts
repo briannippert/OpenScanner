@@ -34,6 +34,7 @@ const importers = {
   AliasManager: () => import('./components/settings/AliasManager'),
   TenCodeManager: () => import('./components/settings/TenCodeManager'),
   CommandPalette: () => import('./components/app/CommandPalette'),
+  ShortcutsDialog: () => import('./components/app/ShortcutsDialog'),
   RfDebugDialog: () => import('./components/debug/RfDebugDialog'),
   // Pages of Settings, split out of its chunk because they are large and seldom shown.
   UpdatePanel: () => import('./components/settings/UpdatePanel'),
@@ -46,6 +47,7 @@ export const SettingsManager = lazy(() => load(importers.SettingsManager));
 export const AliasManager = lazy(() => load(importers.AliasManager));
 export const TenCodeManager = lazy(() => load(importers.TenCodeManager));
 export const CommandPalette = lazy(() => load(importers.CommandPalette));
+export const ShortcutsDialog = lazy(() => load(importers.ShortcutsDialog));
 export const RfDebugDialog = lazy(() => load(importers.RfDebugDialog));
 export const UpdatePanel = lazy(() => load(importers.UpdatePanel));
 export const SystemDebugPanel = lazy(() => load(importers.SystemDebugPanel));

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import {
   ChannelManager, FireToneManager, SettingsManager, AliasManager, RfDebugDialog,
-  CommandPalette, TenCodeManager,
+  CommandPalette, ShortcutsDialog, TenCodeManager,
 } from '../../lazyDialogs';
 import { LiveStateContext } from '../common/LiveStateContext';
 import { PlayerContext } from '../channels/PlayerContext';
@@ -43,7 +43,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
       {dialogs.wasOpened('settings') && (
         <SettingsManager
           open={dialogs.isOpen('settings')}
-          onClose={dialog.settings.close}
+          onClose={app.closeSettings}
           onRecordingsDeleted={app.clearCallLog}
           // Only needed while open; withholding it lets the closed dialog skip state updates.
           scannerState={dialogs.isOpen('settings') ? scannerState : undefined}
@@ -53,6 +53,7 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           hasSdr={app.receiver.hasSdr}
           section={app.settingsSection}
           onSectionChange={app.setSettingsSection}
+          focus={app.settingsFocus}
           updateAvailable={app.updateAvailable}
           updateLog={scanner.updateLog}
           updateState={scanner.updateState}
@@ -93,6 +94,9 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onResume={app.resumeScan}
           onSkip={app.skipCurrent}
           onOpenSettings={dialog.settings.open}
+          onOpenSettingsAt={app.openSettingsAt}
+          hasSdr={app.receiver.hasSdr}
+          onOpenShortcuts={dialog.shortcuts.open}
           onOpenFireTones={dialog.fireTones.open}
           onOpenChannels={dialog.channels.open}
           onOpenAliases={dialog.aliases.open}
@@ -106,6 +110,9 @@ export default function AppDialogs({ app }: { app: ScannerApp }) {
           onOpenMap={app.mapAvailable ? app.openMap : undefined}
           onOpenReport={app.mapAvailable ? app.openReport : undefined}
         />
+      )}
+      {dialogs.wasOpened('shortcuts') && (
+        <ShortcutsDialog open={dialogs.isOpen('shortcuts')} onClose={dialog.shortcuts.close} />
       )}
       {dialogs.wasOpened('rfDebug') && (
         <RfDebugDialog

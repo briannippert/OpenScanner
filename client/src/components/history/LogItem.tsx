@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useContext, memo } from 'react';
 import { Box, ListItem, ListItemIcon, ListItemText, Menu, MenuItem, Typography, IconButton, Divider, Tooltip, ButtonBase, Chip } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
-    ExpandLess, ExpandMore, MoreVert, PlayCircleOutline, StopCircle, Delete, Download,
+    ExpandLess, ExpandMore, MoreVert, PlayCircleOutline, PlaylistPlay, StopCircle, Delete, Download,
     Star, StarBorder,
 } from '@mui/icons-material';
 import type { CallLog } from '../../types';
@@ -12,7 +12,7 @@ import { accent, status, surface, text } from '../../theme/tokens';
 import { channelColor } from '../ops/opsData';
 import TenCodeText from './TenCodeText';
 import {
-    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext,
+    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext, PlayFromContext,
     type LogNodeProps, denseGrid, formatLogTime, indent, monoFont,
 } from './logShared';
 
@@ -35,12 +35,16 @@ function centerInScrollers(el: HTMLElement) {
     }
 }
 
+/** Where the classic layout has no room for five buttons in a row: Play and a menu replace them. */
+const COMPACT = '@media (pointer: coarse), (max-width: 599.95px)';
+
 const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle }: LogItemProps) => {
     const [isFavorite, setIsFavorite] = useState(log.isFavorite ?? false);
     const highlight = useContext(HighlightContext);
     const nameFor = useContext(AliasContext);
     const hideIncompleteRadioIds = useContext(HideIncompleteRadioIdsContext);
     const requestDelete = useContext(DeleteContext);
+    const playFrom = useContext(PlayFromContext);
     const dense = useContext(DenseContext);
     const itemRef = useRef<HTMLLIElement>(null);
     // A call with an AI summary shows the summary; its message is opened on request.
@@ -114,6 +118,11 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             }
         </IconButton>
     );
+    const playFromButton = playFrom && log.audio_path && (
+        <IconButton size="small" onClick={() => playFrom(log)} aria-label="Play all from here" title="Play all from here">
+            <PlaylistPlay sx={{ color: 'primary.main', fontSize: 20, opacity: 0.7 }} />
+        </IconButton>
+    );
     const deleteLog = () => (requestDelete ? requestDelete(log, () => onDelete(log.id)) : onDelete(log.id));
     const downloadLink = { href: `/audio/${log.audio_path}`, download: log.audio_path?.split('/').pop() || 'recording.wav' };
     const fileButtons = (
@@ -139,7 +148,6 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             </IconButton>
         </>
     );
-    const actions = <>{favoriteButton}{playButton}{fileButtons}</>;
     const closeMenu = () => setMenuAnchor(null);
     const moreMenu = (
         <>
@@ -149,6 +157,12 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             </IconButton>
             {menuAnchor && (
                 <Menu anchorEl={menuAnchor} open onClose={closeMenu}>
+                    {playFrom && log.audio_path && (
+                        <MenuItem onClick={() => { closeMenu(); playFrom(log); }}>
+                            <ListItemIcon><PlaylistPlay fontSize="small" /></ListItemIcon>
+                            Play all from here
+                        </MenuItem>
+                    )}
                     <MenuItem onClick={() => { closeMenu(); toggleFavorite(); }}>
                         <ListItemIcon>{isFavorite ? <Star fontSize="small" sx={{ color: GOLD }} /> : <StarBorder fontSize="small" />}</ListItemIcon>
                         {isFavorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -330,7 +344,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         {log.duration ? `${log.duration.toFixed(1)}s` : ''}
                     </Typography>
                     <Box className="row-actions" sx={{ position: 'absolute', right: 0, display: 'flex', opacity: 0, transition: 'opacity 120ms' }}>
-                        {favoriteButton}{fileButtons}
+                        {playFromButton}{favoriteButton}{fileButtons}
                     </Box>
                 </Box>
             </ListItem>
@@ -353,12 +367,15 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 }}
                 secondaryAction={
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        {actions}
+                        <Box sx={{ display: 'flex', gap: 0.5, [COMPACT]: { display: 'none' } }}>{favoriteButton}</Box>
+                        {playButton}
+                        <Box sx={{ display: 'flex', gap: 0.5, [COMPACT]: { display: 'none' } }}>{playFromButton}{fileButtons}</Box>
+                        <Box sx={{ display: 'none', [COMPACT]: { display: 'flex' } }}>{moreMenu}</Box>
                     </Box>
                 }
             >
                 <ListItemText
-                    sx={{ pr: 14 }}
+                    sx={{ pr: 18, [COMPACT]: { pr: 11.5 } }}
                     primary={
                         <Box display="flex" alignItems="center" justifyContent="space-between" gap={1}>
                             <Typography sx={{ color: 'text.primary', fontWeight: 'bold', fontSize: '0.85rem', lineHeight: 1.2 }}>

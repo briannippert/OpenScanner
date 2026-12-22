@@ -46,9 +46,11 @@ function computePeaks(buffer: AudioBuffer, buckets = 400): number[] {
  * @param volume 0..1, driven by the header slider. Gain is smoothed toward it.
  * @param options.live Stream live scanner audio (default true). The map page turns this
  *   off until the user asks for it, so it only plays recorded clips.
+ * @param options.onEnded Called when a recording finishes (true) or can't be loaded (false). Returns whether it started
+ *   another, in which case the player stays on screen.
  * @param options.solo Receive only this channel (see `soloKey`); null for the full mix.
  */
-export function useAudioPipeline(volume: number, options: { live?: boolean; solo?: string | null } = {}) {
+export function useAudioPipeline(volume: number, options: { live?: boolean; solo?: string | null; onEnded?: (ok: boolean) => boolean } = {}) {
   const live = options.live ?? true;
   const solo = options.solo ?? null;
   const [isAudioInitialized, setIsAudioInitialized] = useState(false);
@@ -72,6 +74,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
   const nextStartTime = useRef<number>(0); // fallback scheduler cursor
   const isPageHiddenRef = useRef(false);
   const volumeRef = useRef(volume);
+  const onEndedRef = useRef(options.onEnded);
+  useEffect(() => { onEndedRef.current = options.onEnded; });
 
   // Live-stream format, from the server's AUDIO_FORMAT frame on the audio socket itself. This
   // used to be inferred from parallelChannels on the *control* socket, which had no ordering
@@ -90,7 +94,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
   const rateRef = useRef(1);
   const nowPlayingRef = useRef<NowPlaying | null>(null);
   // The clip being fetched and decoded, before it starts playing.
-  const loadingRef = useRef<{ id: string; abort: AbortController } | null>(null);
+  // `paused`: pause was pressed meanwhile, so it waits instead of starting.
+  const loadingRef = useRef<{ id: string; abort: AbortController; paused: boolean } | null>(null);
   const durationRef = useRef(0);
 
   useEffect(() => {
@@ -306,7 +311,7 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
       bufferRef.current = null;
       offsetRef.current = 0;
       setIsPaused(false);
-      setNowPlaying(null);
+      if (!onEndedRef.current?.(true)) setNowPlaying(null);
     };
     source.start(0, Math.max(0, offsetSec));
     sourceRef.current = source;
@@ -315,18 +320,27 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
     setIsPaused(false);
   }, [stopSource]);
 
-  /** Play (or toggle off) a recorded clip. */
-  const playRawAudio = useCallback(async (id: string, filename: string, duration?: number, label?: string) => {
+  /** Play (or toggle off) a recorded clip. `continuing` moves on to this clip: it never
+   *  toggles off, and the player stays on screen while it loads. */
+  const playRawAudio = useCallback(async (id: string, filename: string, duration?: number, label?: string, continuing = false) => {
     // Toggle: clicking the clip that is playing, or still loading, stops it.
-    if (nowPlayingRef.current?.id === id || loadingRef.current?.id === id) {
+    if (!continuing && (nowPlayingRef.current?.id === id || loadingRef.current?.id === id)) {
       stop();
       return;
     }
-    stop();
+    if (continuing) {
+      loadingRef.current?.abort.abort();
+      stopSource();
+      bufferRef.current = null;
+      offsetRef.current = 0;
+      setIsPaused(false);
+    } else {
+      stop();
+    }
 
     // A newer click (or stop) supersedes this load: it aborts the fetch, and every step
     // below checks it is still the current load, so a slow clip can't replace a newer one.
-    const load = { id, abort: new AbortController() };
+    const load = { id, abort: new AbortController(), paused: false };
     loadingRef.current = load;
     const current = () => loadingRef.current === load;
 
@@ -338,7 +352,8 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
       if (!current()) return;
       if (!response.ok) {
         console.error(`Failed to load audio: ${response.status} ${response.statusText}`);
-        loadingRef.current = null;
+        stop();
+        onEndedRef.current?.(false);
         return;
       }
       const arrayBuffer = await response.arrayBuffer();
@@ -366,15 +381,22 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
       durationRef.current = buffer.duration;
       rateRef.current = playbackRate;
       setNowPlaying({ id, filename, label, duration: buffer.duration, peaks: computePeaks(buffer) });
-      startFrom(0);
+      if (!load.paused) startFrom(0);
     } catch (e) {
       if (!current()) return; // aborted by a newer click
       console.error('Playback failed:', e);
       stop();
+      onEndedRef.current?.(false);
     }
-  }, [ensureCtx, stop, startFrom, playbackRate]);
+  }, [ensureCtx, stop, stopSource, startFrom, playbackRate]);
 
   const togglePause = useCallback(() => {
+    const load = loadingRef.current;
+    if (load) {
+      load.paused = !load.paused;
+      setIsPaused(load.paused);
+      return;
+    }
     const ctx = window.audioCtx;
     if (!ctx || !bufferRef.current) return;
     if (isPaused) {

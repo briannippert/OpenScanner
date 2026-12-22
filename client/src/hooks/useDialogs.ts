@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 const DIALOG_IDS = [
-  'channels', 'fireTones', 'settings', 'rfDebug', 'aliases', 'tenCodes', 'palette',
+  'channels', 'fireTones', 'settings', 'rfDebug', 'aliases', 'tenCodes', 'palette', 'shortcuts',
 ] as const;
 export type DialogId = typeof DIALOG_IDS[number];
 

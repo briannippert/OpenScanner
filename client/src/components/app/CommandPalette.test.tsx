@@ -12,7 +12,7 @@ const actions = {
   onOpenSettings: vi.fn(), onOpenFireTones: vi.fn(), onOpenChannels: vi.fn(),
   onOpenAliases: vi.fn(), onOpenStats: vi.fn(), onOpenSystemDebug: vi.fn(),
   onOpenUpdate: vi.fn(), onToggleFullscreen: vi.fn(), onOpenLiveOps: vi.fn(),
-  onOpenTransmission: vi.fn(),
+  onOpenTransmission: vi.fn(), onOpenSettingsAt: vi.fn(), onOpenShortcuts: vi.fn(),
 };
 
 describe('CommandPalette transcript search', () => {
@@ -25,11 +25,31 @@ describe('CommandPalette transcript search', () => {
     }] }) });
     render(<ThemeProvider theme={theme}><CommandPalette open channels={[]} {...actions} /></ThemeProvider>);
 
-    fireEvent.change(screen.getByPlaceholderText('Search transcripts, channels, or commands…'), { target: { value: 'Main Street' } });
+    fireEvent.change(screen.getByPlaceholderText('Search calls, channels, settings…'), { target: { value: 'Main Street' } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/transmissions?q=Main%20Street&limit=8', expect.anything()));
     fireEvent.click(await screen.findByText(/Engine four responding to Main Street/));
 
     expect(actions.onOpenTransmission).toHaveBeenCalledWith('recording-1');
     expect(actions.onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('CommandPalette settings search', () => {
+  beforeEach(() => { vi.clearAllMocks(); fetchMock.mockResolvedValue({ ok: true, json: async () => ({ items: [] }) }); });
+  const type = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+
+  it('opens Settings on the setting that was searched for', () => {
+    render(<ThemeProvider theme={theme}><CommandPalette open channels={[]} {...actions} /></ThemeProvider>);
+    expect(screen.queryByText('Topic')).not.toBeInTheDocument(); // not listed until something is typed
+    type('ntfy topic');
+    fireEvent.click(screen.getByText('Topic'));
+    expect(actions.onOpenSettingsAt).toHaveBeenCalledWith('notifications', 'Topic');
+    expect(actions.onClose).toHaveBeenCalledOnce();
+  });
+
+  it('leaves out the tuner settings when there is no SDR', () => {
+    render(<ThemeProvider theme={theme}><CommandPalette open channels={[]} hasSdr={false} {...actions} /></ThemeProvider>);
+    type('gain');
+    expect(screen.queryByText('Tuner Gain')).not.toBeInTheDocument();
   });
 });

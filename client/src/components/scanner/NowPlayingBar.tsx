@@ -3,6 +3,8 @@ import { Box, Typography, IconButton, Tooltip, Button } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
+import SkipNextIcon from '@mui/icons-material/SkipNext';
+import SkipPreviousIcon from '@mui/icons-material/SkipPrevious';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import GraphicEqIcon from '@mui/icons-material/GraphicEq';
@@ -18,6 +20,12 @@ interface Props {
   onSeek: (sec: number) => void;
   onSetRate: (rate: number) => void;
   onStop: () => void;
+  /** Shown only where there is a list to move through. */
+  onNext?: () => void;
+  onPrevious?: () => void;
+  /** Later calls play by themselves after this one; `remaining` says how many. */
+  playingAll?: boolean;
+  remaining?: number;
 }
 
 const RATES = [1, 1.25, 1.5, 2, 0.5, 0.75];
@@ -109,7 +117,7 @@ const Waveform: React.FC<{ peaks: number[]; progress: number; duration: number; 
   );
 };
 
-const NowPlayingBar: React.FC<Props> = ({ nowPlaying, isPaused, getPosition, playbackRate, onTogglePause, onSeek, onSetRate, onStop }) => {
+const NowPlayingBar: React.FC<Props> = ({ nowPlaying, isPaused, getPosition, playbackRate, onTogglePause, onSeek, onSetRate, onStop, onNext, onPrevious, playingAll = false, remaining = 0 }) => {
   const theme = useTheme();
   const accent = theme.palette.primary.main;
 
@@ -139,6 +147,8 @@ const NowPlayingBar: React.FC<Props> = ({ nowPlaying, isPaused, getPosition, pla
         flexShrink: 0,
         display: 'flex',
         alignItems: 'center',
+        // On a phone the seek bar gets a line of its own.
+        flexWrap: { xs: 'wrap', sm: 'nowrap' },
         gap: { xs: 1, sm: 2 },
         px: { xs: 1, sm: 2 },
         py: 1,
@@ -149,20 +159,30 @@ const NowPlayingBar: React.FC<Props> = ({ nowPlaying, isPaused, getPosition, pla
       }}
     >
       <GraphicEqIcon sx={{ color: 'primary.main', flexShrink: 0, display: { xs: 'none', sm: 'block' } }} />
-      <Box sx={{ minWidth: { xs: 90, sm: 140 }, maxWidth: 200, flexShrink: 0 }}>
+      <Box sx={{ minWidth: { xs: 90, sm: 140 }, maxWidth: 200, flexGrow: { xs: 1, sm: 0 }, flexShrink: 0 }}>
         <Typography variant="body2" fontWeight={700} noWrap>{nowPlaying.label || 'Recording'}</Typography>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ fontFamily: (t) => t.typography.mono.fontFamily }}>
-          {fmt(positionSec)} / {fmt(nowPlaying.duration)}
+          {fmt(positionSec)} / {fmt(nowPlaying.duration)}{playingAll && ` · ${remaining} left`}
         </Typography>
       </Box>
 
-      <Tooltip title={isPaused ? 'Play' : 'Pause'}>
+      {onPrevious && <Tooltip title="Previous call (P)">
+        <IconButton onClick={onPrevious} sx={{ color: 'text.secondary', flexShrink: 0, display: { xs: 'none', sm: 'inline-flex' } }} aria-label="Previous call">
+          <SkipPreviousIcon />
+        </IconButton>
+      </Tooltip>}
+      <Tooltip title={`${isPaused ? 'Play' : 'Pause'}${onNext ? ' (K)' : ''}`}>
         <IconButton onClick={onTogglePause} sx={{ color: 'primary.main', flexShrink: 0 }} aria-label={isPaused ? 'Play' : 'Pause'}>
           {isPaused ? <PlayArrowIcon /> : <PauseIcon />}
         </IconButton>
       </Tooltip>
+      {onNext && <Tooltip title="Next call (N)">
+        <IconButton onClick={onNext} sx={{ color: 'text.secondary', flexShrink: 0 }} aria-label="Next call">
+          <SkipNextIcon />
+        </IconButton>
+      </Tooltip>}
 
-      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+      <Box sx={{ flexGrow: 1, minWidth: 0, flexBasis: { xs: '100%', sm: 0 }, order: { xs: -1, sm: 0 } }}>
         <Waveform peaks={nowPlaying.peaks} progress={progress} duration={duration} color={accent} onSeek={seekFraction} />
       </Box>
 

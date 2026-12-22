@@ -48,7 +48,7 @@ function App() {
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
-  const stopAudio = audio.stop;
+  const stopAudio = app.queue.stop;
 
   useEffect(() => {
     stopAudio();
@@ -75,6 +75,7 @@ function App() {
           gps={scannerState.gps}
           volume={volume}
           onVolumeChange={setVolume}
+          onToggleMute={app.toggleMute}
           manualHold={manualHold}
           onResume={resumeScan}
           isFullscreen={isFullscreen}
@@ -163,7 +164,9 @@ function App() {
                     <TransmissionLog
                       liveLogs={scanner.callLog}
                       playingId={audio.playingId}
-                      onPlay={audio.playRawAudio}
+                      onPlay={app.queue.playOne}
+                      onPlayFrom={app.queue.playFrom}
+                      onCallsShown={app.queue.setCalls}
                       onDelete={scanner.deleteEntry}
                       highlight={highlightLog}
                       loaded={scanner.logLoaded}
@@ -189,7 +192,11 @@ function App() {
             onTogglePause={audio.togglePause}
             onSeek={audio.seek}
             onSetRate={audio.setRate}
-            onStop={audio.stop}
+            onStop={app.queue.stop}
+            onNext={app.queue.playNext}
+            onPrevious={app.queue.playPrevious}
+            playingAll={app.queue.playingAll}
+            remaining={app.queue.remaining}
           />
         )}
 
