@@ -443,6 +443,9 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         }
     }
 
+    /// <summary>Whether the recording carried a page. An emergency is flagged in the same field.</summary>
+    private static bool IsToneOut(CallLog? log) => log?.DetectedTone is { Length: > 0 } tone && tone != "EMRG";
+
     /// <summary>When <paramref name="log"/> was heard, from its timestamp (UTC when it has no offset).</summary>
     internal static DateTimeOffset? RecordedAt(CallLog? log) =>
         DateTimeOffset.TryParse(log?.Timestamp, CultureInfo.InvariantCulture,
@@ -473,8 +476,15 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
             {
                 if (!ConvertTo16kWav(audioPath, tempWavPath)) return null;
                 var remoteModel = _db.GetSettingAsync("RemoteTranscriptionModel").GetAwaiter().GetResult() ?? string.Empty;
-                var remotePrompt = ResolveRemotePrompt(log);
-                return _remoteClient.TranscribeAsync(tempWavPath, remoteModel, remotePrompt, RecordedAt(log)).GetAwaiter().GetResult();
+                var text = _remoteClient.TranscribeAsync(tempWavPath, remoteModel, ResolveRemotePrompt(log), RecordedAt(log)).GetAwaiter().GetResult();
+                if (text == null || !IsToneOut(log)) return text;
+                var heardDispatch = DispatchText.IsDispatch(text);
+                if (heardDispatch && !DispatchText.EchoesPrompt(text)) return text;
+
+                // After paging tones Whisper can echo the prompt ("Fire radio.") and skip some
+                // or all of the dispatch that follows. Without a prompt it usually hears it.
+                var unprompted = _remoteClient.TranscribeAsync(tempWavPath, remoteModel, string.Empty, RecordedAt(log)).GetAwaiter().GetResult();
+                return DispatchText.IsDispatch(unprompted) && (!heardDispatch || unprompted!.Length > text.Length) ? unprompted : text;
             }
             finally
             {
