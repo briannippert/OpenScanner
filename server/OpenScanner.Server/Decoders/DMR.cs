@@ -95,6 +95,7 @@ public class DMR : DSDBase
         Array.Clear(_slotVoice);
         Array.Clear(_slotEnding);
         Array.Clear(_slotBlockedEmergency);
+        Array.Clear(_slotHeldIds);
     }
 
     // " Slot 1 DMR PI H- ALG ID: 21; KEY ID: 01; MI(32): ..." (privacy header), "PI C-" (its
@@ -119,6 +120,11 @@ public class DMR : DSDBase
     // other kind of line said. Index 0 = no slot marker, 1 and 2 = TDMA slots.
     private readonly int?[] _slotColorCode = new int?[3];
     private readonly int?[] _slotTalkgroup = new int?[3];
+
+    // IDs from a call LC that arrived before the slot's color code was known, for the voice burst
+    // that settles it. Without them the recording started unnamed until the LC was repeated.
+    private readonly (int? Src, int? Tgt, long At)?[] _slotHeldIds = new (int?, int?, long)?[3];
+    private static readonly TimeSpan HeldIdsLifetime = TimeSpan.FromSeconds(2);
 
     protected override void ParseMetadata(string line)
     {
@@ -146,6 +152,7 @@ public class DMR : DSDBase
         // An idle slot has no call, so forget its talkgroup — otherwise a late-entry voice
         // burst of the next call would inherit the previous call's talkgroup.
         if (line.Contains("IDLE")) _slotTalkgroup[slot] = null;
+        if (line.Contains("IDLE") || line.Contains("| TLC")) _slotHeldIds[slot] = null;
 
         // Only voice counts as activity. Idle bursts, CSBKs, data headers and sync errors are
         // sent by a repeater in hang time or beaconing; treating them as activity kept the
@@ -186,7 +193,12 @@ public class DMR : DSDBase
         // With a color code configured, wait until the slot's is known: the first call LC of a
         // simplex call is printed while dsd-fme still shows "Color Code=XX", and letting it
         // through would start a recording for a co-channel user on a different color code.
-        if (_channel?.DmrColorCode is int wantCc && _slotColorCode[slot] != wantCc) return;
+        if (_channel?.DmrColorCode is int wantCc && _slotColorCode[slot] != wantCc)
+        {
+            bool hold = isCallLc && _slotColorCode[slot] == null && !_slotEnding[slot];
+            _slotHeldIds[slot] = hold ? (src, tgt, Time.GetTimestamp()) : null;
+            return;
+        }
 
         // Talkgroup filter: voice bursts inherit the slot's last call LC talkgroup, and until a
         // call LC has said which talkgroup this is, nothing counts. Joining a call late (as the
@@ -210,6 +222,10 @@ public class DMR : DSDBase
             return;
         }
         _slotBlockedEmergency[slot] = false;
+
+        if (!isCallLc && _slotHeldIds[slot] is { } held && Time.GetElapsedTime(held.At) < HeldIdsLifetime)
+            (src, tgt) = (held.Src, held.Tgt);
+        _slotHeldIds[slot] = null;
 
         string? tone = isCallLc && EmergencyRegex.IsMatch(line) ? "EMRG" : null;
         RaiseActivity(src, tgt, tone);

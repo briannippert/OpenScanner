@@ -36,6 +36,34 @@ public class DecoderLifecycleTests
         Assert.Equal(new[] { "one", "two" }, lines);
     }
 
+    /// <summary>
+    /// What a decoder printed just before it exited still counts. The readers used to be cancelled
+    /// at exit, which dropped most of it, call IDs included.
+    /// </summary>
+    [Fact]
+    public async Task OutputWrittenJustBeforeExit_IsAllRead()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var decoder = new ShellDecoder("for i in $(seq 400); do echo line$i >&2; done; head -c 200000 /dev/zero", "/dev/null");
+        int lines = 0;
+        long bytes = 0;
+        decoder.OnMetadata += _ => { lines++; Thread.SpinWait(2000); };
+        decoder.OnAudio += chunk => bytes += chunk.Length;
+
+        await decoder.StartAsync(Channel, CancellationToken.None);
+
+        Assert.Equal((400, 200000L), (lines, bytes));
+    }
+
+    /// <summary>A leftover process holding the pipes open must not keep an exited decoder from restarting.</summary>
+    [Fact]
+    public async Task PipeHeldOpenAfterExit_DoesNotBlock()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var decoder = new ShellDecoder("sleep 20 & exit 0", "/dev/null");
+        await decoder.StartAsync(Channel, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     /// <summary>A decoder stopped before its process started must not start one that nothing will kill.</summary>
     [Fact]
     public async Task CancelledBeforeStart_LeavesNoProcess()
