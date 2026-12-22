@@ -130,14 +130,16 @@ export interface SystemStats {
 
 const REFRESH_MS = 30_000;
 
-/** The last 24h of stats and hourly activity, and a host snapshot; refreshed every 30s. */
+/** The last 24h of stats and hourly activity, and a host snapshot; refreshed every 30s while the page is visible. */
 export function useInsights() {
   const [stats, setStats] = useState<TransmissionStats | null>(null);
   const [activity, setActivity] = useState<ActivityBucket[]>([]);
   const [sys, setSys] = useState<SystemStats | null>(null);
   useEffect(() => {
     let alive = true;
+    let loadedAt = 0;
     const load = async () => {
+      loadedAt = Date.now();
       const [s, a, y] = await Promise.all([
         apiJson<TransmissionStats>('/api/history/stats?days=1&top=500'),
         apiJson<ActivityBucket[]>('/api/history/activity?days=1'),
@@ -149,8 +151,12 @@ export function useInsights() {
       if (y) setSys(y);
     };
     load();
-    const t = setInterval(load, REFRESH_MS);
-    return () => { alive = false; clearInterval(t); };
+    const refresh = () => {
+      if (document.visibilityState !== 'hidden' && Date.now() - loadedAt >= REFRESH_MS) void load();
+    };
+    const t = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', refresh); };
   }, []);
   return { stats, activity, sys };
 }

@@ -17,7 +17,7 @@ export function useLiveLogs(onLog: (log: CallLog) => void, onSummary?: (summary:
 
   useEffect(() => {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${wsProtocol}//${window.location.host}/ws/control`;
+    const url = `${wsProtocol}//${window.location.host}/ws/control?state=none`;
     let closed = false;
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;

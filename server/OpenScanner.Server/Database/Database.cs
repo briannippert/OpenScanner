@@ -98,10 +98,10 @@ public partial class Database : IDatabase
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN dmrColorCode INTEGER");
         AddColumn(conn, "ALTER TABLE channels ADD COLUMN dmrTalkgroup INTEGER");
         AddColumn(conn, "ALTER TABLE transmissions ADD COLUMN isFavorite INTEGER DEFAULT 0");
-        // Every history, activity and statistics query filters or sorts on timestamp.
-        try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_timestamp ON transmissions(timestamp);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions timestamp index"); }
-        // Keyset paging for GET /api/transmissions orders by (timestamp, id).
-        try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_ts_id ON transmissions(timestamp, id);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions paging index"); }
+        // Every history, activity and statistics query filters or sorts on timestamp, and paging for
+        // GET /api/transmissions orders by (timestamp, id). An index on timestamp alone, which earlier versions
+        // also had, only made saving a call slower.
+        try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_ts_id ON transmissions(timestamp, id); DROP INDEX IF EXISTS idx_transmissions_timestamp;"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions paging index"); }
         // Per-channel history (browse by day, channel filter).
         try { conn.Execute("CREATE INDEX IF NOT EXISTS idx_transmissions_channel_ts ON transmissions(alphaTag, timestamp);"); } catch (Exception ex) { _logger.LogWarning(ex, "Could not create the transmissions channel index"); }
         // Starred rows are few; a partial index keeps the favorites list from scanning the table.

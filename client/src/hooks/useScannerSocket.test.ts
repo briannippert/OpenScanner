@@ -106,6 +106,54 @@ describe('live messages', () => {
     expect(s().scannerState.devices![0].status).toBe('IDLE');
   });
 
+  it('fills in scanned channels from its own list, and fetches the list again once for one it lacks', async () => {
+    replies['GET /api/channels'] = { body: [channel()] };
+    const { s, ws } = await start();
+    const update = (signalStrength: number, ...ids: number[]) => act(() => ws().message('STATE_UPDATE', {
+      status: 'SCANNING', signalStrength, parallelChannels: ids.map(channelId => ({ channelId, isActive: true, signalStrength: -20, isRecording: false })),
+    }));
+    const names = () => s().scannerState.parallelChannels!.map(p => p.channel.alphaTag);
+    const fetches = () => gets.filter(u => u === '/api/channels').length;
+    expect(ws().url).toContain('?state=compact');
+    update(1, 1);
+    expect(names()).toEqual(['PD']);
+
+    replies['GET /api/channels'] = { body: [channel(), channel({ id: 2, frequency: 156, alphaTag: 'Fire' })] };
+    const before = fetches();
+    update(2, 1, 2, 3);
+    await settle();
+    expect(names()).toEqual(['PD', 'Fire']);
+    update(3, 1, 2, 3);
+    await settle();
+    const after = fetches();
+    update(4, 1, 2, 3);
+    await settle();
+    expect(after).toBeGreaterThan(before);
+    expect(fetches()).toBe(after);
+  });
+
+  it('holds the newest state while the page is hidden, but still takes calls', async () => {
+    const { s, ws } = await start();
+    const show = (state: 'hidden' | 'visible') => act(() => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    act(() => ws().message('STATE_UPDATE', { status: 'SCANNING', signalStrength: 1 }));
+    show('hidden');
+    act(() => {
+      ws().message('STATE_UPDATE', { status: 'RECEIVING', signalStrength: 2 });
+      ws().message('STATE_UPDATE', { status: 'MONITORING', signalStrength: 3 });
+      ws().message('NEW_LOG', log('while hidden'));
+    });
+    expect(s().scannerState.signalStrength).toBe(1);
+    expect(s().callLog[0].id).toBe('while hidden');
+    show('visible');
+    expect(s().scannerState).toMatchObject({ status: 'MONITORING', signalStrength: 3 });
+    act(() => ws().message('STATE_UPDATE', { status: 'SCANNING', signalStrength: 4 }));
+    show('visible');
+    expect(s().scannerState.signalStrength).toBe(4);
+  });
+
   it('puts a new call first and updates one already listed in place', async () => {
     const { s, ws } = await start();
     act(() => ws().message('NEW_LOG', log('new')));

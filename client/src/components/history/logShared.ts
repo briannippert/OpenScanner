@@ -87,3 +87,12 @@ export const formatLogTime = (timestamp: string): string => {
         ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
         : `${d.toLocaleDateString([], { month: '2-digit', day: '2-digit' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 };
+
+/** Set on the scrolling list to have every row laid out, in view or not. */
+export const LAY_OUT_ALL = 'data-lay-out-all';
+
+/** For the scrolling list: the browser skips styling, laying out and painting rows that are out of view. */
+export const logRowSkipping = {
+    '& [data-log-row]': { contentVisibility: 'auto', containIntrinsicSize: 'auto 44px' },
+    [`&[${LAY_OUT_ALL}] [data-log-row]`]: { contentVisibility: 'visible' },
+} as const;

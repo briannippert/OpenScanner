@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using OpenScanner.Server.Models;
@@ -119,46 +120,70 @@ public partial class Database
     }
 
     /// <inheritdoc />
-    public async Task<IEnumerable<string>> GetTransmissionYearsAsync()
-    {
-        using var conn = GetConnection();
-        return await conn.QueryAsync<string>(SqlLoader.GetSql("Transmissions/GetYears.sql"));
-    }
+    public Task<IEnumerable<string>> GetTransmissionYearsAsync() =>
+        PeriodsWithCallsAsync(null, null, day => new DateOnly(day.Year, 1, 1), "yyyy");
 
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetTransmissionMonthsAsync(string year)
     {
-        using var conn = GetConnection();
-        return await conn.QueryAsync<string>(SqlLoader.GetSql("Transmissions/GetMonths.sql"), new { Year = year });
+        if (LocalDate(year, "1", "1") is not { } start || start.Year == 9999) return [];
+        return await PeriodsWithCallsAsync(start, start.AddYears(1), day => new DateOnly(day.Year, day.Month, 1), "MM");
     }
 
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetTransmissionDaysAsync(string year, string month)
     {
-        using var conn = GetConnection();
-        return await conn.QueryAsync<string>(SqlLoader.GetSql("Transmissions/GetDays.sql"), new { Year = year, Month = month });
+        if (LocalDate(year, month, "1") is not { } start || start.Year == 9999) return [];
+        return await PeriodsWithCallsAsync(start, start.AddMonths(1), day => day, "dd");
     }
+
+    /// <summary>
+    /// The local years, months or days in [<paramref name="from"/>, <paramref name="until"/>) that have calls,
+    /// newest first. Finds the newest call, then the newest one before that call's period, and so on: one index
+    /// lookup per period listed, where grouping the calls themselves reads every one of them.
+    /// </summary>
+    /// <param name="startOf">The first day of the period a day is in.</param>
+    /// <param name="format">How to name a period, given its first day.</param>
+    private async Task<IEnumerable<string>> PeriodsWithCallsAsync(DateOnly? from, DateOnly? until, Func<DateOnly, DateOnly> startOf, string format)
+    {
+        var start = from is { } f ? LocalDays.StartUtc(f) : null;
+        var end = until is { } u ? LocalDays.StartUtc(u) : null;
+        var periods = new List<string>();
+        using var conn = GetConnection();
+        while (await conn.ExecuteScalarAsync<string?>(SqlLoader.GetSql("Transmissions/GetNewestBetween.sql"), new { Start = start, End = end }) is { } newest)
+        {
+            end = newest;
+            if (LocalDays.Of(newest) is not { } day) continue; // not a time: skip it
+            var first = startOf(day);
+            var name = first.ToString(format, CultureInfo.InvariantCulture);
+            if (periods.Count == 0 || periods[^1] != name) periods.Add(name);
+            // Always further back than the call just found, or this would never finish.
+            if (LocalDays.StartUtc(first) is var periodStart && string.CompareOrdinal(periodStart, newest) < 0) end = periodStart;
+        }
+        return periods;
+    }
+
+    private static DateOnly? LocalDate(string year, string month, string day) =>
+        int.TryParse(year, out var y) && int.TryParse(month, out var m) && int.TryParse(day, out var d)
+        && y is >= 1 and <= 9999 && m is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m)
+            ? new DateOnly(y, m, d) : null;
 
     /// <inheritdoc />
     public async Task<IEnumerable<dynamic>> GetTransmissionChannelsAsync(string year, string month, string day)
     {
+        if (LocalDate(year, month, day) is not { } date || date == DateOnly.MaxValue) return [];
         using var conn = GetConnection();
-        return await conn.QueryAsync(SqlLoader.GetSql("Transmissions/GetChannels.sql"), new { Year = year, Month = month, Day = day });
+        return await conn.QueryAsync(SqlLoader.GetSql("Transmissions/GetChannels.sql"),
+            new { Start = LocalDays.StartUtc(date), End = LocalDays.StartUtc(date.AddDays(1)) });
     }
 
     /// <inheritdoc />
     public async Task<IEnumerable<CallLog>> GetTransmissionsAsync(string year, string month, string day, string alphaTag, double frequency)
     {
-        if (!int.TryParse(year, out var y) || !int.TryParse(month, out var m) || !int.TryParse(day, out var d)
-            || y < 1 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(y, m))
-        {
-            return Enumerable.Empty<CallLog>();
-        }
-        // The browse tree groups days by server local time (strftime 'localtime'),
-        // so the day's bounds are local midnights converted to UTC.
-        var startLocal = new DateTime(y, m, d, 0, 0, 0, DateTimeKind.Local);
-        var start = startLocal.ToUniversalTime().ToString("o");
-        var end = startLocal.AddDays(1).ToUniversalTime().ToString("o");
+        if (LocalDate(year, month, day) is not { } date || date == DateOnly.MaxValue) return [];
+        // The browse tree groups calls by the server's local days.
+        var start = LocalDays.StartUtc(date);
+        var end = LocalDays.StartUtc(date.AddDays(1));
 
         using var conn = GetConnection();
         return await WithInsightsAsync(conn, await conn.QueryAsync<CallLog>(SqlLoader.GetSql("Transmissions/GetFiltered.sql"),

@@ -168,7 +168,8 @@ if (Directory.Exists(clientDistPath))
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new PhysicalFileProvider(clientDistPath),
-        RequestPath = ""
+        RequestPath = "",
+        OnPrepareResponse = ClientCaching.Apply
     });
 }
 
@@ -230,7 +231,7 @@ app.Map("/ws/control", async (HttpContext context) =>
     if (context.WebSockets.IsWebSocketRequest)
     {
         using var ws = await context.WebSockets.AcceptWebSocketAsync();
-        await wsBroadcaster.HandleControlConnection(ws);
+        await wsBroadcaster.HandleControlConnection(ws, CompactState.Parse(context.Request.Query["state"]));
     }
     else
     {

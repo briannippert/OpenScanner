@@ -1,1 +1,5 @@
-SELECT DISTINCT alphaTag, frequency FROM transmissions WHERE strftime('%Y', timestamp, 'localtime') = @Year AND strftime('%m', timestamp, 'localtime') = @Month AND strftime('%d', timestamp, 'localtime') = @Day ORDER BY alphaTag, frequency
+-- Channels heard on one local day. @Start/@End are the day's bounds in round-trip UTC, as in GetFiltered.sql.
+SELECT DISTINCT alphaTag, frequency
+FROM transmissions
+WHERE timestamp >= @Start AND timestamp < @End
+ORDER BY alphaTag, frequency

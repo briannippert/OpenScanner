@@ -19,6 +19,7 @@ public class WebSocketBroadcaster
     private readonly ConcurrentDictionary<string, SocketSession> _controlSessions = new();
     private readonly ConcurrentDictionary<string, SocketSession> _audioSessions = new();
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private readonly JsonSerializerOptions _compactOptions;
 
     /// <summary>Number of connected control (state/log) WebSocket clients.</summary>
     public int ControlClientCount => _controlSessions.Count;
@@ -37,6 +38,9 @@ public class WebSocketBroadcaster
         /// may still try to cancel it after the session has finished.
         /// </summary>
         public CancellationTokenSource Closed { get; } = new();
+
+        /// <summary>The state updates a control session asked for.</summary>
+        public StateUpdates Updates { get; init; }
 
         /// <summary>What this session negotiated. Control sessions are always <see cref="LiveAudioCodec.LegacyPcm"/>.</summary>
         public LiveAudioCodec Codec { get; }
@@ -117,6 +121,7 @@ public class WebSocketBroadcaster
     {
         _radio = radio;
         _logger = logger;
+        _compactOptions = CompactState.Options(_jsonOptions);
         _radio.OnStateChanged += BroadcastState;
         _radio.OnNewLog += BroadcastLog;
         _radio.OnNewEvent += BroadcastEvent;
@@ -128,13 +133,14 @@ public class WebSocketBroadcaster
     /// Handles a new WebSocket connection for control messages (state updates, logs).
     /// </summary>
     /// <param name="socket">The WebSocket connection.</param>
-    public async Task HandleControlConnection(WebSocket socket)
+    /// <param name="updates">Which state updates to send.</param>
+    public async Task HandleControlConnection(WebSocket socket, StateUpdates updates = StateUpdates.Full)
     {
-        var session = new SocketSession(socket);
+        var session = new SocketSession(socket) { Updates = updates };
 
         // Queued before registering, so the initial state is the first thing the client receives.
-        var initialState = new { type = "STATE_UPDATE", payload = ForClients(_radio.GetState()) };
-        session.Outbox.TryEnqueue(TextMessage(OutboundKind.State, initialState));
+        if (updates != StateUpdates.None)
+            session.Outbox.TryEnqueue(StateMessage(_radio.GetState(), updates));
 
         _controlSessions.TryAdd(session.Id, session);
         _logger.LogInformation($"New Control WebSocket connection: {session.Id}");
@@ -360,9 +366,13 @@ public class WebSocketBroadcaster
         session.Socket.Abort();
     }
 
-    private OutboundMessage TextMessage(OutboundKind kind, object data)
+    private OutboundMessage StateMessage(ScannerState state, StateUpdates updates) =>
+        TextMessage(OutboundKind.State, new { type = "STATE_UPDATE", payload = ForClients(state) },
+            updates == StateUpdates.Compact ? _compactOptions : _jsonOptions);
+
+    private OutboundMessage TextMessage(OutboundKind kind, object data, JsonSerializerOptions? options = null)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(data, _jsonOptions);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(data, options ?? _jsonOptions);
         return new OutboundMessage(kind, new[] { (bytes, WebSocketMessageType.Text) });
     }
 
@@ -431,7 +441,18 @@ public class WebSocketBroadcaster
         {
             ScannerState? latest;
             lock (_stateLock) latest = _lastSentState;
-            if (latest != null) BroadcastJson(new { type = "STATE_UPDATE", payload = ForClients(latest) }, OutboundKind.State);
+            if (latest == null) return;
+
+            // Written at most once in each form, and only in the forms someone is listening for.
+            OutboundMessage? full = null, compact = null;
+            foreach (var session in _controlSessions.Values)
+            {
+                if (session.Updates == StateUpdates.None) continue;
+                var message = session.Updates == StateUpdates.Compact
+                    ? compact ??= StateMessage(latest, StateUpdates.Compact)
+                    : full ??= StateMessage(latest, StateUpdates.Full);
+                if (!session.Outbox.TryEnqueue(message)) DropSession(session, _controlSessions);
+            }
         }
     }
 
@@ -627,11 +648,11 @@ public class WebSocketBroadcaster
             new OutboundMessage(OutboundKind.Audio, frames, (chunk.Channels, chunk.SampleRate), solo));
     }
 
-    private void BroadcastJson(object data, OutboundKind kind = OutboundKind.Reliable)
+    private void BroadcastJson(object data)
     {
         if (_controlSessions.IsEmpty) return;
 
-        var message = TextMessage(kind, data);
+        var message = TextMessage(OutboundKind.Reliable, data);
         foreach (var session in _controlSessions.Values)
         {
             if (!session.Outbox.TryEnqueue(message)) DropSession(session, _controlSessions);

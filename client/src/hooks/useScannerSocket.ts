@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScannerState, Channel, CallLog, FireToneSet, RadioEvent, RadioAlias, AliasCandidate, UpdateProgress, UpdateState, IncidentSummary } from '../types';
 import type { NameFor } from '../lib/aliasLabels';
 import { mergeById } from '../lib/mergeById';
+import { resolveChannels, unknownChannels, type CompactScannerState } from '../lib/compactState';
 
 // Channel-scoped alias key; toFixed(4) neutralizes REAL float equality on both sides.
 const aliasKey = (kind: string, value: number, alphaTag: string, frequency: number) =>
@@ -15,8 +16,11 @@ const aliasKey = (kind: string, value: number, alphaTag: string, frequency: numb
  * thin composition root over this hook and useAudioPipeline.
  */
 export function useScannerSocket() {
-  const [scannerState, setScannerState] = useState<ScannerState>({ status: 'IDLE', signalStrength: 0 });
+  // As received: scanned channels are named by ID, and get their settings from `channels`.
+  const [compactState, setCompactState] = useState<CompactScannerState>({ status: 'IDLE', signalStrength: 0 });
   const [channels, setChannels] = useState<Channel[]>([]);
+  const channelsById = useMemo(() => new Map(channels.map(c => [c.id, c])), [channels]);
+  const scannerState = useMemo<ScannerState>(() => resolveChannels(compactState, channelsById), [compactState, channelsById]);
   const [fireTones, setFireTones] = useState<FireToneSet[]>([]);
   const [callLog, setCallLog] = useState<CallLog[]>([]);
   const [radioEvents, setRadioEvents] = useState<RadioEvent[]>([]);
@@ -120,6 +124,15 @@ export function useScannerSocket() {
     window.addEventListener(groupsChanged, refreshChannels);
     return () => window.removeEventListener(groupsChanged, refreshChannels);
   }, [refreshChannels]);
+
+  // A channel this page hasn't heard of was added elsewhere. Asked for once: the scanner can still be on one that is gone.
+  const askedFor = useRef('');
+  const unknown = channelsLoaded ? unknownChannels(compactState, channelsById) : '';
+  useEffect(() => {
+    if (!unknown || unknown === askedFor.current) return;
+    askedFor.current = unknown;
+    refreshChannels();
+  }, [unknown, refreshChannels]);
 
   const changeMute = useCallback(async (target?: Channel | string | number) => {
     if (typeof target === 'number') {
@@ -226,7 +239,7 @@ export function useScannerSocket() {
   // Initial data load + control WebSocket with auto-reconnect.
   useEffect(() => {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsControlUrl = `${wsProtocol}//${window.location.host}/ws/control`;
+    const wsControlUrl = `${wsProtocol}//${window.location.host}/ws/control?state=compact`;
     let closed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -248,6 +261,25 @@ export function useScannerSocket() {
     fetch('/api/aliases').then(r => r.json()).then(setAliases)
       .catch(err => console.error('Failed to fetch aliases:', err));
 
+    const applyState = (raw: string) => {
+      // The server re-sends scanner state on a timer, often unchanged. Every applied
+      // update re-renders the app, so skip the ones that are byte-for-byte repeats.
+      if (raw === lastStateRaw.current) return;
+      lastStateRaw.current = raw;
+      const newState = JSON.parse(raw).payload as CompactScannerState;
+      // Every update brings a new copy of the radio list. Keep the old one while it says the same.
+      setCompactState(old => JSON.stringify(old.devices) === JSON.stringify(newState.devices)
+        ? { ...newState, devices: old.devices } : newState);
+    };
+    // Nobody sees a hidden page, so it only keeps the newest state, for when it is shown again.
+    let heldState: string | null = null;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' || heldState === null) return;
+      applyState(heldState);
+      heldState = null;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const connectControlWs = () => {
       if (closed) return;
       wsControl.current = new WebSocket(wsControlUrl);
@@ -261,21 +293,15 @@ export function useScannerSocket() {
       };
       wsControl.current.onmessage = (event) => {
         try {
-          // The server re-sends scanner state on a timer, often unchanged. Every applied
-          // update re-renders the app, so skip the ones that are byte-for-byte repeats.
           if (typeof event.data === 'string' && event.data.startsWith('{"type":"STATE_UPDATE"')) {
-            if (event.data === lastStateRaw.current) return;
-            lastStateRaw.current = event.data;
+            if (document.visibilityState === 'hidden') heldState = event.data;
+            else applyState(event.data);
+            return;
           }
           const message = JSON.parse(event.data);
           if (message.type === 'MUTES_CHANGED') {
             clearTimeout(pendingRefresh);
             pendingRefresh = setTimeout(refreshChannels, 50);
-          } else if (message.type === 'STATE_UPDATE') {
-            const newState = message.payload as ScannerState;
-            // Every update brings a new copy of the radio list. Keep the old one while it says the same.
-            setScannerState(old => JSON.stringify(old.devices) === JSON.stringify(newState.devices)
-              ? { ...newState, devices: old.devices } : newState);
           } else if (message.type === 'NEW_LOG') {
             const newEntry = message.payload as CallLog;
             setCallLog(log => {
@@ -317,6 +343,7 @@ export function useScannerSocket() {
       clearTimeout(pendingRefresh);
       clearTimeout(reconnectTimer);
       closed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       wsControl.current?.close();
     };
   }, [refreshChannels]);

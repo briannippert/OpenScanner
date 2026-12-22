@@ -511,6 +511,70 @@ public class DatabaseTests : IDisposable
         Assert.Equal(2, logs.Count);
     }
 
+    /// <summary>The lookups by index must list exactly what grouping every call by SQLite's own local time does.</summary>
+    [Fact]
+    public async Task HierarchicalNavigation_MatchesGroupingEveryCallByLocalTime()
+    {
+        var random = new Random(1);
+        var times = Enumerable.Range(0, 400).Select(_ => new DateTime(2021, 12, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(random.Next(60 * 24 * 1500))).ToList();
+        // Around local midnight, at the turn of a month and of a year.
+        foreach (var midnight in new[] { new DateTime(2023, 1, 1), new DateTime(2023, 3, 1), new DateTime(2024, 3, 1) })
+            times.AddRange(new[] { -1, 0, 1 }.Select(s => midnight.AddSeconds(s).ToUniversalTime()));
+        for (int i = 0; i < times.Count; i++)
+            await _db.SaveTransmissionAsync(new CallLog($"n{i}", times[i].ToString("o"), 155 + i % 3, $"Chan{i % 3}", "", null, null, null, 1));
+        await _db.SaveTransmissionAsync(new CallLog("bad", "not a time", 155, "Bad", "", null, null, null, 1));
+
+        using var conn = _db.GetConnection();
+        List<string> Grouped(string format, string within) => conn.Query<string>(
+            $"SELECT DISTINCT strftime('{format}', timestamp, 'localtime') AS p FROM transmissions WHERE strftime('%Y-%m-%d', timestamp, 'localtime') LIKE @within ORDER BY p DESC",
+            new { within }).ToList();
+
+        var years = (await _db.GetTransmissionYearsAsync()).ToList();
+        Assert.Equal(Grouped("%Y", "%"), years);
+        foreach (var year in years)
+        {
+            var months = (await _db.GetTransmissionMonthsAsync(year)).ToList();
+            Assert.Equal(Grouped("%m", $"{year}-%"), months);
+            foreach (var month in months)
+            {
+                var days = (await _db.GetTransmissionDaysAsync(year, month)).ToList();
+                Assert.Equal(Grouped("%d", $"{year}-{month}-%"), days);
+                foreach (var day in days)
+                {
+                    var channels = (await _db.GetTransmissionChannelsAsync(year, month, day)).Select(c => (string)c.alphaTag);
+                    Assert.Equal(conn.Query<string>("SELECT DISTINCT alphaTag FROM transmissions WHERE strftime('%Y-%m-%d', timestamp, 'localtime') = @d ORDER BY 1",
+                        new { d = $"{year}-{month}-{day}" }), channels);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("x", "1", "1")]
+    [InlineData("0", "1", "1")]
+    [InlineData("9999", "12", "31")]
+    [InlineData("2023", "13", "1")]
+    [InlineData("2023", "2", "30")]
+    public async Task HierarchicalNavigation_AnImpossibleDateHasNothing(string year, string month, string day)
+    {
+        await _db.SaveTransmissionAsync(new CallLog("1", "2023-01-15T10:00:00Z", 155, "A", "", null, null, null, 1));
+        if (year is not "2023") Assert.Empty(await _db.GetTransmissionMonthsAsync(year));
+        if (month is not "2") Assert.Empty(await _db.GetTransmissionDaysAsync(year, month));
+        Assert.Empty(await _db.GetTransmissionChannelsAsync(year, month, day));
+        Assert.Empty(await _db.GetTransmissionsAsync(year, month, day, "A", 155));
+    }
+
+    [Fact]
+    public void ThereIsOneIndexOnTimestamp()
+    {
+        using var conn = _db.GetConnection();
+        var indexes = conn.Query<string>("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transmissions'").ToList();
+        Assert.Contains("idx_transmissions_ts_id", indexes);
+        Assert.DoesNotContain("idx_transmissions_timestamp", indexes);
+        var plan = string.Join('\n', conn.Query(SqlLoader.GetSql("Aliases/Candidates.sql").Insert(0, "EXPLAIN QUERY PLAN\n"), new { Since = "2026" }).Select(r => (string)r.detail));
+        Assert.Contains("SEARCH transmissions USING INDEX idx_transmissions_ts_id", plan);
+    }
+
     [Fact]
     public async Task SearchTransmissions_ShouldFindMatches()
     {

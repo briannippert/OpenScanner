@@ -1,1 +1,0 @@
-SELECT DISTINCT strftime('%d', timestamp, 'localtime') FROM transmissions WHERE strftime('%Y', timestamp, 'localtime') = @Year AND strftime('%m', timestamp, 'localtime') = @Month ORDER BY 1 DESC

@@ -21,7 +21,7 @@ import { transmissionQuery, useTransmissionPages, type PageStatus } from '../../
 import {
     AliasContext, DeleteContext, DenseContext, HideIncompleteRadioIdsContext, type DenseMode, HIGHLIGHT, HighlightContext, PlayFromContext,
     type HighlightRequest, type LogFilter, type LogNodeProps, type LogTab, type RequestDelete, denseGrid,
-    filterParams, formatLogTime, matchesFilter, monoFont, rowBorder,
+    filterParams, formatLogTime, logRowSkipping, matchesFilter, monoFont, rowBorder,
 } from './logShared';
 import { groupCallLogs } from './logGrouping';
 import IncidentGroupCard from './IncidentGroupCard';
@@ -332,7 +332,7 @@ const TransmissionLog: React.FC<Props> = ({
                     <span>TIME</span><span>CHANNEL</span><span>TRANSCRIPT</span><span style={{ textAlign: 'right' }}>DUR</span>
                 </Box>
             )}
-            <Box data-log-scroll sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
+            <Box data-log-scroll sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', ...logRowSkipping }}>
                 {searchLoading && <Box sx={{ p: 2, textAlign: 'center' }}><CircularProgress size={20} /></Box>}
 
                 {searchResults ? (
