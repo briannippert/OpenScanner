@@ -72,3 +72,48 @@ test('a narrow window with a mouse keeps transcripts readable', async ({ page })
   const transcript = page.getByTestId('transmission-log').getByText('Engine 31 on scene');
   expect((await transcript.boundingBox())!.width).toBeGreaterThan(180);
 });
+
+test('a laptop shows channel names in full', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await load(page);
+  await page.getByRole('button', { name: 'Expand Law enforcement' }).click();
+  await page.getByRole('button', { name: 'Expand Fire and EMS' }).click();
+  const clipped = await page.locator('[data-testid=ops-channel] p[title], [data-testid=now-receiving] p').evaluateAll(
+    names => names.filter(n => getComputedStyle(n).whiteSpace === 'nowrap' && n.scrollWidth > n.clientWidth).map(n => n.textContent));
+  expect(clipped).toEqual([]);
+  await expect(page.getByRole('button', { name: 'Clear events' })).toBeInViewport({ ratio: 1 });
+});
+
+test('no text on the dashboard is smaller than 11px', async ({ page }) => {
+  await load(page);
+  const small = await page.locator('#root *').evaluateAll(all => all
+    .filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11)
+    .map(e => `${e.textContent} ${getComputedStyle(e).fontSize}`));
+  expect(small).toEqual([]);
+});
+
+for (const width of [320, 390, 1180]) {
+  test.describe(`touch screen ${width}px wide`, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('controls are finger-sized and nothing runs off the side', async ({ page }) => {
+      await load(page);
+      const header = page.locator('header');
+      await expect(width < 600 ? header.getByRole('button', { name: 'More actions' }) : header.locator('.MuiSlider-root:visible')).toBeInViewport({ ratio: 1 });
+      const small = await page.locator('.MuiIconButton-root:visible, .MuiButton-root:visible, [role=tab]:visible').evaluateAll(all => all
+        .map(e => ({ name: e.getAttribute('aria-label') ?? e.textContent, ...e.getBoundingClientRect().toJSON() }))
+        .filter(b => b.height < 44 || b.width < 44).map(b => `${b.name} ${b.width}x${b.height}`));
+      expect(small).toEqual([]);
+    });
+
+    test('a call row keeps the other actions in a menu', async ({ page }) => {
+      await load(page);
+      const row = page.getByTestId('transmission-log').getByRole('listitem').filter({ hasText: 'Medic 31 en route' });
+      await expect(row.getByRole('button')).toHaveCount(2);
+      await row.getByRole('button', { name: /More actions/ }).tap();
+      await expect(page.getByRole('menuitem', { name: 'Download recording' })).toHaveAttribute('href', '/audio/d04.wav');
+      await page.getByRole('menuitem', { name: 'Delete recording' }).tap();
+      await expect(page.getByRole('dialog')).toContainText('Delete recording?');
+    });
+  });
+}

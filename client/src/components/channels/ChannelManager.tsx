@@ -64,16 +64,16 @@ const SdrPlacement: React.FC<{
 }> = ({ channel, radios, pin, placement, onPin }) => {
     const role = placement?.role === 'FastScan' ? 'fast' : placement?.role === 'Hop' ? 'hop' : null;
     const marker = placement?.unscanned
-        ? <StatusChip label="NOT SCANNED" tone="error" sx={{ fontSize: 10 }} />
+        ? <StatusChip label="NOT SCANNED" tone="error" sx={{ fontSize: 11 }} />
         : placement?.autoPlaced && radios.mode === 'manual'
-            ? <StatusChip label={`AUTO → ${placement.label}`} tone="info" sx={{ fontSize: 10 }} />
+            ? <StatusChip label={`AUTO → ${placement.label}`} tone="info" sx={{ fontSize: 11 }} />
             : null;
 
     if (radios.mode === 'auto') {
         if (channel.avoid || !placement) return null;
         return placement.unscanned
             ? marker
-            : <StatusChip label={`${placement.label}${role ? ` · ${role}` : ''}`} tone="muted" sx={{ fontSize: 10 }} />;
+            : <StatusChip label={`${placement.label}${role ? ` · ${role}` : ''}`} tone="muted" sx={{ fontSize: 11 }} />;
     }
 
     return (
@@ -279,7 +279,7 @@ const ChannelManager: React.FC<Props> = ({ open, onClose, channels, onSave, onDe
                                         {groupName(ch)}{groupAvoid(ch) && ' · Group avoided'}
                                     </Typography>
                                     <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-                                        {receiverOf && <StatusChip label={receiverOf(ch)} tone="muted" sx={{ fontSize: 10 }} />}
+                                        {receiverOf && <StatusChip label={receiverOf(ch)} tone="muted" sx={{ fontSize: 11 }} />}
                                         {showSdrs && radios && !(bothReceivers && isOnRadio(ch)) && (
                                             <SdrPlacement
                                                 channel={ch}

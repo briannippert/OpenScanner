@@ -10,7 +10,7 @@ const MONO = typography.mono;
 /** Uppercase panel heading with an optional right-hand slot. */
 export const Label = ({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) => (
   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, minHeight: 24 }}>
-    <Typography component="h2" sx={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.12em', color: text.secondary, textTransform: 'uppercase' }}>
+    <Typography component="h2" sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', color: text.secondary, textTransform: 'uppercase' }}>
       {children}
     </Typography>
     <Box flexGrow={1} />
@@ -32,7 +32,7 @@ export const ModeChip = ({ mode }: { mode?: string }) => {
   const dmrColor = '#A78BFA';
   return (
     <Box component="span" sx={{
-      fontFamily: MONO, fontSize: '0.6rem', fontWeight: 700, px: 0.5, py: '1px', borderRadius: '4px', lineHeight: 1.4, flexShrink: 0,
+      fontFamily: MONO, fontSize: '0.6875rem', fontWeight: 700, px: 0.5, py: '1px', borderRadius: '4px', lineHeight: 1.4, flexShrink: 0,
       color: isP25 ? status.info : isDmr ? dmrColor : text.secondary,
       bgcolor: isP25 ? alpha(status.info, 0.14) : isDmr ? alpha(dmrColor, 0.16) : alpha('#fff', 0.06),
     }}>{m}</Box>
@@ -57,9 +57,9 @@ export const SignalBar = ({ value, width = 52 }: { value: number; width?: number
 
 export const Kpi = ({ label, value, sub }: { label: string; value: string; sub?: string }) => (
   <Box sx={{ bgcolor: surface.raised, borderRadius: '8px', px: 1.25, py: 0.9, minWidth: 0 }}>
-    <Typography sx={{ fontSize: '0.62rem', color: text.secondary, letterSpacing: '0.08em', textTransform: 'uppercase' }} noWrap>{label}</Typography>
+    <Typography sx={{ fontSize: '0.6875rem', color: text.secondary, letterSpacing: '0.08em', textTransform: 'uppercase' }} noWrap>{label}</Typography>
     <Typography sx={{ fontFamily: MONO, fontSize: '1.15rem', fontWeight: 700, color: text.primary, lineHeight: 1.3 }} noWrap>{value}</Typography>
-    {sub && <Typography sx={{ fontSize: '0.62rem', color: text.disabled }} noWrap>{sub}</Typography>}
+    {sub && <Typography sx={{ fontSize: '0.6875rem', color: text.disabled }} noWrap>{sub}</Typography>}
   </Box>
 );
 
@@ -80,7 +80,7 @@ export const ActivityBars = ({ buckets, height = 40 }: { buckets: ActivityBucket
       </Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.4 }}>
         {['-24h', '-12h', 'now'].map(l => (
-          <Typography key={l} sx={{ fontSize: '0.58rem', color: text.disabled, fontFamily: MONO }}>{l}</Typography>
+          <Typography key={l} sx={{ fontSize: '0.6875rem', color: text.disabled, fontFamily: MONO }}>{l}</Typography>
         ))}
       </Box>
     </Box>
@@ -114,13 +114,13 @@ export const HealthBlock = ({ devices, sys }: { devices?: SdrDeviceState[]; sys:
       <Box key={d.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Led on={d.isHardwareConnected} color={d.isHardwareConnected ? accent.main : status.error} />
         <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, minWidth: 46 }} noWrap>{d.label || d.serial}</Typography>
-        <Typography sx={{ fontSize: '0.66rem', color: text.secondary, flex: 1, minWidth: 0 }} noWrap>
+        <Typography sx={{ fontSize: '0.6875rem', color: text.secondary, flex: 1, minWidth: 0 }} noWrap>
           {d.isHardwareConnected ? roleLabel(d) : 'Disconnected'} · {d.frequencies.length} ch{d.gainClass && ` · ${d.gainClass}`}{d.gain != null ? ` ${d.gain.toFixed(1)} dB` : ''}
         </Typography>
       </Box>
     ))}
     {sys && (
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, mt: 0.25, fontFamily: MONO, fontSize: '0.68rem', color: text.secondary }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, mt: 0.25, fontFamily: MONO, fontSize: '0.6875rem', color: text.secondary }}>
         <span>CPU <b style={{ color: text.primary }}>{Math.round(sys.cpuPercent)}%</b></span>
         <span>MEM <b style={{ color: text.primary }}>{Math.round(sys.memPercent)}%</b></span>
         {sys.tempCelsius != null && <span>TEMP <b style={{ color: text.primary }}>{Math.round(sys.tempCelsius)}°C</b></span>}

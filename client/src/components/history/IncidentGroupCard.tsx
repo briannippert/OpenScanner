@@ -55,18 +55,18 @@ function IncidentGroupCardInner({ group, playingId, onPlay, onDelete, onFavorite
           <LayersIcon sx={{ fontSize: 15, color: groupColor, flexShrink: 0 }} />
           {group.hasEmergency && (
             <Box component="span" sx={{
-              ...monoFont, fontSize: '0.6rem', fontWeight: 700, px: 0.6, py: '1px', borderRadius: '4px',
+              ...monoFont, fontSize: '0.6875rem', fontWeight: 700, px: 0.6, py: '1px', borderRadius: '4px',
               bgcolor: status.error, color: '#fff',
             }}>! EMRG</Box>
           )}
           {group.toneOut && (
             <Box component="span" sx={{
-              ...monoFont, fontSize: '0.6rem', fontWeight: 700, px: 0.6, py: '1px', borderRadius: '4px',
+              ...monoFont, fontSize: '0.6875rem', fontWeight: 700, px: 0.6, py: '1px', borderRadius: '4px',
               color: status.warn, bgcolor: alpha(status.warn, 0.14), border: `1px solid ${alpha(status.warn, 0.4)}`,
             }}>{group.toneOut}</Box>
           )}
           <Box component="span" sx={{
-            fontSize: '0.64rem', fontWeight: 700, px: 0.7, py: '1px', borderRadius: '4px',
+            fontSize: '0.6875rem', fontWeight: 700, px: 0.7, py: '1px', borderRadius: '4px',
             color: text.primary, bgcolor: alpha(groupColor, 0.18), border: `1px solid ${alpha(groupColor, 0.45)}`,
           }}>
             {callTypeLabel(group.callType)}
@@ -76,7 +76,7 @@ function IncidentGroupCardInner({ group, playingId, onPlay, onDelete, onFavorite
           </Typography>
           {group.status && (
             <Box component="span" sx={{
-              ...monoFont, fontSize: '0.6rem', fontWeight: 600, px: 0.6, py: '1px', borderRadius: '4px',
+              ...monoFont, fontSize: '0.6875rem', fontWeight: 600, px: 0.6, py: '1px', borderRadius: '4px',
               color: text.secondary, bgcolor: surface.raised, border: `1px solid ${surface.border}`,
             }}>
               {group.status}
@@ -85,7 +85,7 @@ function IncidentGroupCardInner({ group, playingId, onPlay, onDelete, onFavorite
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-          <Typography sx={{ ...monoFont, fontSize: '0.66rem', color: text.secondary }}>
+          <Typography sx={{ ...monoFont, fontSize: '0.6875rem', color: text.secondary }}>
             {group.calls.length} calls · {formatLogTime(group.calls[0].timestamp)}
           </Typography>
           {open ? <ExpandLess sx={{ fontSize: 18, color: text.secondary }} /> : <ExpandMore sx={{ fontSize: 18, color: text.secondary }} />}
@@ -107,7 +107,7 @@ function IncidentGroupCardInner({ group, playingId, onPlay, onDelete, onFavorite
               <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                 {group.units.slice(0, 6).map(u => (
                   <Box key={u} component="span" sx={{
-                    ...monoFont, fontSize: '0.62rem', px: 0.6, py: '1px', borderRadius: '4px',
+                    ...monoFont, fontSize: '0.6875rem', px: 0.6, py: '1px', borderRadius: '4px',
                     color: status.warn, bgcolor: alpha(status.warn, 0.1), border: `1px solid ${alpha(status.warn, 0.25)}`,
                   }}>
                     {u}

@@ -72,7 +72,7 @@ const TimeChart: React.FC<{ points: SeriesPoint[]; hourly: boolean }> = ({ point
       {/* Y axis: top, middle, zero */}
       <Box sx={{ height: CHART_HEIGHT, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         {[top, top / 2, 0].map(v => (
-          <Typography key={v} variant="caption" sx={{ color: 'text.disabled', fontSize: '0.62rem', lineHeight: 1, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
+          <Typography key={v} variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', lineHeight: 1, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
             {formatCount(v)}
           </Typography>
         ))}
@@ -93,7 +93,7 @@ const TimeChart: React.FC<{ points: SeriesPoint[]; hourly: boolean }> = ({ point
                 '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' },
               }}>
                 {i === peak && max > 0 && (
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.62rem', lineHeight: 1.3, fontFamily: MONO }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.6875rem', lineHeight: 1.3, fontFamily: MONO }}>
                     {formatCount(p.count)}
                   </Typography>
                 )}
@@ -122,7 +122,7 @@ const TimeChart: React.FC<{ points: SeriesPoint[]; hourly: boolean }> = ({ point
           // last, which is pinned to the right edge so it never leaves the chart.
           <Box key={p.start.getTime()} sx={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: i === points.length - 1 ? 'flex-end' : 'center' }}>
             {showTick(i) && (
-              <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.62rem', whiteSpace: 'nowrap', fontFamily: MONO }}>
+              <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', whiteSpace: 'nowrap', fontFamily: MONO }}>
                 {tickLabel(p)}
               </Typography>
             )}

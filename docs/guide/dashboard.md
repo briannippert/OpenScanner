@@ -100,13 +100,15 @@ The left navigation rail opens these views and tools. Select **Expand menu** at 
 
 Every channel gets one row:
 
-- A green light while it is receiving, plus who is talking (**SRC → TG**) when the radio sends it.
 - Name, mode (**P25**, **DMR**, **FM**) and frequency.
-- When it was last heard (`4m`), or **LIVE** while receiving. Hover to see how many calls it had in the last 24 hours.
-- A signal bar.
-- **Monitor** (analog channels only): open the squelch for 5 seconds. See [Monitor](channels.md#monitor).
+- When it was last heard (`4m`), or **LIVE** while receiving, plus who is talking (**SRC → TG**) when the radio sends it. Hover to see how many calls it had in the last 24 hours.
+- A signal bar, or the [LC result](#p25-reception-quality) on a P25 channel.
 - **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
-- **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
+- **Mute** (speaker icon): silence the channel's live audio. It is still recorded.
+- **⋯** opens the other actions. One that is on also shows its icon on the row; click that to turn it off.
+    - **Monitor** (analog channels only): open the squelch for 5 seconds. See [Monitor](channels.md#monitor).
+    - **Solo**: hear only this channel, in this browser tab.
+    - **Avoid**: leave the channel out of the scan until you turn avoid off again.
 
 In Ops, use the circle icon beside a [scan group](channels.md#scan-groups) to skip or resume the entire group. The service filters only change which rows you see. A group action also affects members hidden by a filter. While a member is receiving, the group's header says how many are live and, when collapsed, which ones. The groups you open stay open in this browser.
 
@@ -120,7 +122,7 @@ It also shows badges: <span class="chip chip--error">! EMERGENCY</span> when a r
 
 ### Call log
 
-Each call shows its time, channel, **SRC → TG**, transcript and duration. Long transcripts wrap. With [AI call analysis](map.md#turning-on-ai-call-analysis) on, a call with a summary shows the summary and address instead; click **message** to read the transcript. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Click the play icon to listen. Hover over a row for the other buttons: favorite, download and delete. On a touch screen or in a narrow window each call is stacked and the buttons are always shown.
+Each call shows its time, channel, **SRC → TG**, transcript and duration. Long transcripts wrap. With [AI call analysis](map.md#turning-on-ai-call-analysis) on, a call with a summary shows the summary and address instead; click **message** to read the transcript. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Click the play icon to listen. Hover over a row for the other buttons: favorite, download and delete. On a touch screen or in a narrow window each call is stacked, and **⋮** opens those buttons as a menu.
 
 Search, **Recent / Favorites / Browse** and the **Tone-outs / Emergencies** filters work as in [History and playback](history.md).
 

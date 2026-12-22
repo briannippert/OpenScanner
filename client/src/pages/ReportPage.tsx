@@ -105,7 +105,7 @@ function describe(inc: MapIncident): ReportIncident {
 const Tile = ({ label, value, color, sub }: { label: string; value: string | number; color?: string; sub?: string }) => (
   <Box sx={{ bgcolor: 'surface.surface', border: '1px solid', borderColor: 'surface.border', borderRadius: '10px', px: 1.75, py: 1.25, minWidth: 0,
     borderTop: color ? `3px solid ${color}` : undefined }}>
-    <Typography sx={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.secondary' }} noWrap>{label}</Typography>
+    <Typography sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.secondary' }} noWrap>{label}</Typography>
     <Typography sx={{ fontFamily: MONO, fontSize: '1.7rem', fontWeight: 700, lineHeight: 1.15, color: 'text.primary' }}>{value}</Typography>
     {sub && <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }} noWrap>{sub}</Typography>}
   </Box>
@@ -123,10 +123,10 @@ function HourChart({ incidents, day }: { incidents: ReportIncident[]; day: Date 
   return (
     <Box sx={{ bgcolor: 'surface.surface', border: '1px solid', borderColor: 'surface.border', borderRadius: '10px', p: 1.75, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1, gap: 2, flexWrap: 'wrap' }}>
-        <Typography sx={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.secondary' }}>Incidents by hour</Typography>
+        <Typography sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.secondary' }}>Incidents by hour</Typography>
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
           {GROUP_ORDER.map(g => (
-            <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.68rem', color: 'text.secondary' }}>
+            <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.6875rem', color: 'text.secondary' }}>
               <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: CALL_GROUPS[g].color }} />{CALL_GROUPS[g].label}
             </Box>
           ))}
@@ -144,7 +144,7 @@ function HourChart({ incidents, day }: { incidents: ReportIncident[]; day: Date 
           );
         })}
       </Box>
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', mt: 0.5, fontFamily: MONO, fontSize: '0.62rem', color: 'text.disabled' }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', mt: 0.5, fontFamily: MONO, fontSize: '0.6875rem', color: 'text.disabled' }}>
         {['00', '06', '12', '18'].map(h => <span key={h}>{h}:00</span>)}
       </Box>
     </Box>
@@ -195,11 +195,11 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mb: 0.25 }}>
-            <Box component="span" sx={{ fontSize: '0.66rem', fontWeight: 700, px: 0.75, py: 0.1, borderRadius: '5px', color, border: `1px solid ${alpha(color, 0.6)}`, bgcolor: alpha(color, 0.1) }}>
+            <Box component="span" sx={{ fontSize: '0.6875rem', fontWeight: 700, px: 0.75, py: 0.1, borderRadius: '5px', color, border: `1px solid ${alpha(color, 0.6)}`, bgcolor: alpha(color, 0.1) }}>
               {callTypeLabel(s?.callType ?? r.inc.callType)}
             </Box>
             {r.status && (
-              <Box component="span" sx={{ fontSize: '0.66rem', fontWeight: 700, px: 0.75, py: 0.1, borderRadius: '5px', textTransform: 'capitalize',
+              <Box component="span" sx={{ fontSize: '0.6875rem', fontWeight: 700, px: 0.75, py: 0.1, borderRadius: '5px', textTransform: 'capitalize',
                 color: closed ? 'text.secondary' : 'warning.main', border: '1px solid', borderColor: closed ? 'surface.borderStrong' : 'warning.main' }}>
                 {r.status}
               </Box>
@@ -221,7 +221,7 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
 
           {followUps.length > 0 && (
             <Box sx={{ mt: 1.25 }}>
-              <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.disabled', mb: 0.5 }}>Follow-ups</Typography>
+              <Typography sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'text.disabled', mb: 0.5 }}>Follow-ups</Typography>
               <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, borderLeft: '2px solid', borderColor: 'surface.border', ml: 0.5 }}>
                 {followUps.map(f => (
                   <Box component="li" key={f.key} sx={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 1, pl: 1.5, py: 0.3 }}>
@@ -401,7 +401,7 @@ function ReportContent({ embedded }: { embedded: boolean }) {
         <Typography sx={{ fontWeight: 800, letterSpacing: '0.14em', fontSize: '0.85rem', color: 'primary.main', display: { xs: 'none', sm: 'block' } }}>DAILY REPORT</Typography>
         <Tooltip title="The daily report is experimental: it is built from AI summaries, which can be wrong, and it may change.">
           <Chip label="Experimental" size="small" variant="outlined" color="warning"
-            sx={{ height: 22, fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', flexShrink: 0 }} />
+            sx={{ height: 22, fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', flexShrink: 0 }} />
         </Tooltip>
         <Box sx={{ flex: 1 }} />
         <Select multiple size="small" displayEmpty value={stations} onChange={e => setStations(typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value)}

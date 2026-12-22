@@ -180,7 +180,7 @@ test.describe('phone', () => {
 
   test('settings tabs', async ({ page }) => {
     await load(page);
-    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'More actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Settings' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await settle(page);

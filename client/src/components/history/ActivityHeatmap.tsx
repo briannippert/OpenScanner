@@ -42,7 +42,7 @@ const ActivityHeatmap: React.FC = () => {
       <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: 0.5, alignItems: 'center' }}>
         {DAYS.map((label, day) => (
           <React.Fragment key={label}>
-            <Typography variant="caption" sx={{ color: 'text.disabled', pr: 1, fontSize: '0.62rem', textAlign: 'right' }}>
+            <Typography variant="caption" sx={{ color: 'text.disabled', pr: 1, fontSize: '0.6875rem', textAlign: 'right' }}>
               {label}
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(24, 1fr)', gap: '2px' }}>
@@ -71,7 +71,7 @@ const ActivityHeatmap: React.FC = () => {
             <Typography
               key={h}
               variant="caption"
-              sx={{ position: 'absolute', left: `${(h / 24) * 100}%`, color: 'text.disabled', fontSize: '0.6rem', fontFamily: (t) => t.typography.mono.fontFamily }}
+              sx={{ position: 'absolute', left: `${(h / 24) * 100}%`, color: 'text.disabled', fontSize: '0.6875rem', fontFamily: (t) => t.typography.mono.fontFamily }}
             >
               {h.toString().padStart(2, '0')}
             </Typography>

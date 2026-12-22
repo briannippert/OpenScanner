@@ -431,7 +431,7 @@ const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                   {services.services.map((svc) => (
                     <Box key={svc.name} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <StatusChip label={svc.state} tone={serviceTone(svc.state)} variant="filled" sx={{ fontSize: 10, minWidth: 96 }} />
+                      <StatusChip label={svc.state} tone={serviceTone(svc.state)} variant="filled" sx={{ fontSize: 11, minWidth: 96 }} />
                       <Tooltip title={svc.detail}>
                         <Typography variant="body2" sx={{ fontFamily: MONO, fontWeight: 700 }}>{svc.name}</Typography>
                       </Tooltip>
@@ -480,9 +480,9 @@ const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
               </Typography>
               <Box sx={{ flexGrow: 1 }} />
               {backfill?.running ? (
-                <StatusChip label="RUNNING" tone="live" variant="filled" sx={{ fontSize: 10 }} />
+                <StatusChip label="RUNNING" tone="live" variant="filled" sx={{ fontSize: 11 }} />
               ) : (
-                <StatusChip label="IDLE" tone="muted" sx={{ fontSize: 10 }} />
+                <StatusChip label="IDLE" tone="muted" sx={{ fontSize: 11 }} />
               )}
               <Button
                 size="small"
@@ -536,9 +536,9 @@ const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
                     label={diag.scanner.hardwareConnected ? 'SDR READY' : 'DISCONNECTED'}
                     tone={diag.scanner.hardwareConnected ? 'success' : 'error'}
                     variant="filled"
-                    sx={{ fontSize: 10 }}
+                    sx={{ fontSize: 11 }}
                   />
-                  <StatusChip label={diag.scanner.status} tone="info" sx={{ fontSize: 10 }} />
+                  <StatusChip label={diag.scanner.status} tone="info" sx={{ fontSize: 11 }} />
                 </Box>
                 <StatRow label="Frequency" value={diag.scanner.frequency != null ? `${diag.scanner.frequency.toFixed(4)} MHz` : '—'} />
                 <StatRow label="Signal" value={diag.scanner.signalDb != null ? `${diag.scanner.signalDb.toFixed(1)} dB` : '—'} />
@@ -564,12 +564,12 @@ const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
                     label={diag.gps.gpsdConnected ? 'GPSD UP' : 'GPSD DOWN'}
                     tone={diag.gps.gpsdConnected ? 'success' : 'muted'}
                     variant="filled"
-                    sx={{ fontSize: 10 }}
+                    sx={{ fontSize: 11 }}
                   />
                   <StatusChip
                     label={FIX_LABEL[diag.gps.location?.fix ?? 0] ?? 'No fix'}
                     tone={(diag.gps.location?.fix ?? 0) >= 2 ? 'success' : 'warn'}
-                    sx={{ fontSize: 10 }}
+                    sx={{ fontSize: 11 }}
                   />
                 </Box>
                 <StatRow label="Satellites" value={diag.gps.location ? `${diag.gps.location.sats}${diag.gps.location.satsVisible ? ` / ${diag.gps.location.satsVisible}` : ''}` : '—'} />
@@ -639,7 +639,7 @@ const SystemDebugPanel: React.FC<Props> = ({ active, onDownloadSupport }) => {
               <StatRow label="Commit" value={info?.Commit ? info.Commit.slice(0, 8) : '—'} title={info?.Commit ?? undefined} />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="caption" color="text.secondary">Model</Typography>
-                <StatusChip label={diag?.transcriptionModelStatus ?? 'unknown'} tone={modelStatusTone(diag?.transcriptionModelStatus)} sx={{ fontSize: 10 }} />
+                <StatusChip label={diag?.transcriptionModelStatus ?? 'unknown'} tone={modelStatusTone(diag?.transcriptionModelStatus)} sx={{ fontSize: 11 }} />
               </Box>
               <StatRow
                 label="Cleanup"

@@ -93,7 +93,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                 size="small"
                                 onClick={() => onScan(state.currentFrequency || undefined)}
                                 icon={<PlayArrowIcon />}
-                                sx={{ cursor: 'pointer', height: 24, fontSize: '0.65rem' }}
+                                sx={{ cursor: 'pointer', height: 24, fontSize: '0.6875rem' }}
                             />
                         )}
                         <Chip
@@ -154,7 +154,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                         size="small"
                                                         title={pc.encryptedCall}
                                                         aria-label={`Encrypted call on ${pc.channel.alphaTag || pc.channel.frequency}: ${pc.encryptedCall}`}
-                                                        sx={{ ...infoChipSx, height: 18, fontSize: '0.6rem', color: status.warn, flexShrink: 0 }}
+                                                        sx={{ ...infoChipSx, height: 18, fontSize: '0.6875rem', color: status.warn, flexShrink: 0 }}
                                                     />
                                                 )}
                                                 {pc.currentTone === 'EMRG' && (
@@ -163,7 +163,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                         size="small"
                                                         aria-label={`Emergency on ${pc.channel.alphaTag || pc.channel.frequency}`}
                                                         sx={{
-                                                            height: 18, fontSize: '0.6rem', fontWeight: 'bold', ...monoFont, letterSpacing: 1,
+                                                            height: 18, fontSize: '0.6875rem', fontWeight: 'bold', ...monoFont, letterSpacing: 1,
                                                             bgcolor: status.error, color: '#fff', flexShrink: 0,
                                                             animation: 'pulse 0.6s infinite alternate', border: `1px solid ${alpha(status.error, 0.6)}`,
                                                         }}
@@ -186,7 +186,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                                         }}
                                                     />
                                                 </Box>
-                                                <Typography sx={{ ...monoFont, fontSize: '0.6rem', color: text.disabled, minWidth: 68, whiteSpace: 'nowrap', textAlign: 'right' }}>
+                                                <Typography sx={{ ...monoFont, fontSize: '0.6875rem', color: text.disabled, minWidth: 68, whiteSpace: 'nowrap', textAlign: 'right' }}>
                                                     {channelLevel(pc)}
                                                 </Typography>
                                             </Box>
@@ -195,7 +195,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                 </Box>
                                 {state.parallelChannels!.filter(pc => pc.isActive && pc.sourceID).map(pc => (
                                     <Typography key={pc.channel.frequency} variant="caption" sx={{
-                                        color: status.warn, fontWeight: 'bold', mt: 0.5, display: 'block', ...monoFont, fontSize: '0.65rem',
+                                        color: status.warn, fontWeight: 'bold', mt: 0.5, display: 'block', ...monoFont, fontSize: '0.6875rem',
                                     }}>
                                         {pc.channel.alphaTag}: {srcLabel(nameFor, pc.sourceID, pc.channel.alphaTag, pc.channel.frequency)} {pc.targetID ? `-> TG ${tgLabel(nameFor, pc.targetID, pc.channel.alphaTag, pc.channel.frequency)}` : ''}
                                     </Typography>
@@ -215,7 +215,7 @@ const ScannerDisplay: React.FC<Props> = ({ state, analyser, onScan, channels = [
                                             key={ch.frequency}
                                             label={ch.alphaTag || ch.frequency.toString()}
                                             size="small"
-                                            sx={{ height: 20, fontSize: '0.65rem', bgcolor: 'surface.raised', color: text.disabled, ...monoFont }}
+                                            sx={{ height: 20, fontSize: '0.6875rem', bgcolor: 'surface.raised', color: text.disabled, ...monoFont }}
                                         />
                                     ))}
                                 </Box>
