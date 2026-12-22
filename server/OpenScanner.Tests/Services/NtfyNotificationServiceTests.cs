@@ -59,6 +59,12 @@ public class NtfyNotificationServiceTests
         await _service.HandleTranscriptionAsync(Transcribed(transcript));
     }
 
+    private static string Title(CapturedRequest req)
+    {
+        using var json = JsonDocument.Parse(req.Body);
+        return json.RootElement.GetProperty("title").GetString()!;
+    }
+
     private static string Message(CapturedRequest req)
     {
         using var json = JsonDocument.Parse(req.Body);
@@ -97,13 +103,14 @@ public class NtfyNotificationServiceTests
         await _service.HandleTranscriptionAsync(other);
         Assert.Empty(_handler.Requests);
 
-        await _service.HandleTranscriptionAsync(Transcribed("Medic 1 respond", id: "log_3", detectedTone: "Station 1"));
-        Assert.Equal("Medic 1 respond", Message(Assert.Single(_handler.Requests)));
+        await _service.HandleTranscriptionAsync(Transcribed("Medic 1 respond Main Street", id: "log_3", detectedTone: "Station 1"));
+        Assert.Equal("Medic 1 respond Main Street", Message(Assert.Single(_handler.Requests)));
     }
 
     [Fact]
-    public async Task BlankTranscript_FallsBackToToneDetails()
+    public async Task TranscriptionOff_SendsToneDetailsRightAway()
     {
+        _settings["EnableTranscription"] = "false";
         await PageAsync(transcript: null);
 
         var message = Message(Assert.Single(_handler.Requests));
@@ -122,7 +129,7 @@ public class NtfyNotificationServiceTests
         Assert.Contains("154.3025 MHz", Message(Assert.Single(_handler.Requests)));
 
         // A late transcript doesn't send a second push.
-        await _service.HandleTranscriptionAsync(Transcribed("late"));
+        await _service.HandleTranscriptionAsync(Transcribed("Engine 3 respond to Main Street"));
         Assert.Single(_handler.Requests);
     }
 
@@ -215,7 +222,7 @@ public class NtfyNotificationServiceTests
         other.Frequency = 155.955;
         other.TransmissionId = "log_other";
         await _service.HandleEventAsync(other);
-        var log = Transcribed("Second dispatch", id: "log_other");
+        var log = Transcribed("Second dispatch to Elm Street", id: "log_other");
         log.Frequency = other.Frequency;
         await _service.HandleTranscriptionAsync(log);
         Assert.Equal(2, _handler.Requests.Count);
@@ -227,12 +234,12 @@ public class NtfyNotificationServiceTests
         await _service.HandleEventAsync(ToneOut("Station 1"));
         await _service.HandleEventAsync(ToneOut("Station 1"));
         await _service.HandleEventAsync(ToneOut("Station 2"));
-        await _service.HandleTranscriptionAsync(Transcribed("both stations"));
-        Assert.Equal(2, _handler.Requests.Count);
+        await _service.HandleTranscriptionAsync(Transcribed("Both stations respond to Main Street"));
+        Assert.Equal("Tone out: Station 1, Station 2", Title(Assert.Single(_handler.Requests)));
 
         _time.Advance(NtfyNotificationService.Cooldown);
         await PageAsync("Station 1");
-        Assert.Equal(3, _handler.Requests.Count);
+        Assert.Equal(2, _handler.Requests.Count);
     }
 
     private static string? Click(CapturedRequest req)
@@ -261,7 +268,7 @@ public class NtfyNotificationServiceTests
         var e = ToneOut();
         e.TransmissionId = null;
         await _service.HandleEventAsync(e);
-        await _service.HandleTranscriptionAsync(Transcribed("Medic 1", id: "log_3", detectedTone: "Station 1"));
+        await _service.HandleTranscriptionAsync(Transcribed("Medic 1 respond Main Street", id: "log_3", detectedTone: "Station 1"));
         Assert.Equal("http://scanner.local/?call=log_3", Click(Assert.Single(_handler.Requests)));
     }
 
@@ -278,10 +285,134 @@ public class NtfyNotificationServiceTests
     public async Task HttpFailure_IsSwallowed()
     {
         _handler.Status = HttpStatusCode.InternalServerError;
-        await PageAsync();
+        await RunRetriesAsync(PageAsync());
+        Assert.Equal(3, _handler.Attempts); // the first try and two retries
 
         _handler.Throw = true;
-        await PageAsync("Station 2");
+        await RunRetriesAsync(PageAsync("Station 2"));
+        Assert.Equal(6, _handler.Attempts);
+    }
+
+    [Fact]
+    public async Task FailedPush_IsRetriedUntilItGoesThrough()
+    {
+        _handler.Throw = true;
+        var page = PageAsync();
+        Assert.Equal(1, _handler.Attempts);
+        _handler.Throw = false;
+        await RunRetriesAsync(page);
+        Assert.Single(_handler.Requests);
+        Assert.Equal(2, _handler.Attempts);
+    }
+
+    [Fact]
+    public async Task RejectedPush_IsNotRetried()
+    {
+        _handler.Status = HttpStatusCode.Forbidden;
+        await PageAsync();
+        Assert.Equal(1, _handler.Attempts);
+    }
+
+    private async Task RunRetriesAsync(Task send)
+    {
+        for (int i = 0; i < 200 && !send.IsCompleted; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5);
+        }
+        await send;
+    }
+
+    // A recording that starts some seconds after the page's own (which is 20 s long).
+    private static CallLog Later(double seconds, string? text, string id = "log_2000", double frequency = 154.3025)
+    {
+        var log = Transcribed(text, id);
+        log.Timestamp = new DateTime(2026, 10, 24, 12, 0, 0, DateTimeKind.Utc).AddSeconds(seconds).ToString("o");
+        log.Frequency = frequency;
+        return log;
+    }
+
+    private async Task WaitForRequestAsync()
+    {
+        for (int i = 0; i < 100 && _handler.Requests.Count == 0; i++) await Task.Delay(20);
+    }
+
+    [Fact]
+    public async Task TonesOnly_WaitsForTheDispatchInTheNextRecording()
+    {
+        _settings["NtfyClickUrl"] = "http://scanner.local";
+        await PageAsync(transcript: "Beep.");
+        await _service.HandleTranscriptionAsync(Later(22, "Engine 9 respond to Elm Street", "log_x", 155.955)); // another channel
+        await _service.HandleTranscriptionAsync(Later(-600, "An old call transcribed again", "log_old"));
+        await _service.HandleTranscriptionAsync(Later(51, "Too late to be the dispatch", "log_late"));
+        await _service.HandleTranscriptionAsync(Later(22, "Fire.", "log_noise"));
+        Assert.Empty(_handler.Requests);
+
+        await _service.HandleTranscriptionAsync(Later(25, "Rescue 1 respond to 12 Example Street"));
+        var req = Assert.Single(_handler.Requests);
+        Assert.Equal("Rescue 1 respond to 12 Example Street", Message(req));
+        Assert.Equal("http://scanner.local/?call=log_2000", Click(req));
+
+        // The fallback no longer fires.
+        _time.Advance(NtfyNotificationService.TranscriptTimeout);
+        await Task.Delay(100);
+        Assert.Single(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task DispatchTranscribedBeforeTheTones_IsUsed()
+    {
+        await _service.HandleEventAsync(ToneOut());
+        await _service.HandleTranscriptionAsync(Later(35, "Copy that we are on scene", "log_3000"));
+        await _service.HandleTranscriptionAsync(Later(22, "Rescue 1 respond to 12 Example Street"));
+        Assert.Empty(_handler.Requests);
+
+        await _service.HandleTranscriptionAsync(Transcribed("."));
+        Assert.Equal("Rescue 1 respond to 12 Example Street", Message(Assert.Single(_handler.Requests)));
+    }
+
+    [Fact]
+    public async Task NoDispatch_SendsOnePushWithDetailsForTheRecording()
+    {
+        await _service.HandleEventAsync(ToneOut("Station 1"));
+        await _service.HandleEventAsync(ToneOut("Station 2"));
+        await _service.HandleTranscriptionAsync(Transcribed("Beep."));
+        _time.Advance(NtfyNotificationService.DispatchTimeout);
+        await WaitForRequestAsync();
+        await Task.Delay(100);
+
+        var req = Assert.Single(_handler.Requests);
+        Assert.Equal("Tone out: Station 1, Station 2", Title(req));
+        Assert.StartsWith("No dispatch heard\n", Message(req));
+        Assert.Contains("154.3025 MHz", Message(req));
+        Assert.DoesNotContain("Beep", Message(req));
+    }
+
+    [Fact]
+    public async Task BackToBackPages_ShareTheDispatchThatFollows()
+    {
+        await PageAsync("Station 1", "Fire.");
+        var second = ToneOut("Station 2");
+        second.TransmissionId = "log_1500";
+        second.Timestamp = "2026-10-24T12:00:24Z";
+        await _service.HandleEventAsync(second);
+        await _service.HandleTranscriptionAsync(Later(22, "Fire.", "log_1500"));
+        await _service.HandleTranscriptionAsync(Later(45, "Station 1 and Station 2 respond to 12 Example Street"));
+
+        Assert.Equal("Tone out: Station 1, Station 2", Title(Assert.Single(_handler.Requests)));
+    }
+
+    [Theory]
+    [InlineData(1092.4)] // the pair's second tone
+    [InlineData(526.0)]  // its first
+    public async Task SingleToneThatIsHalfOfAPair_IsLeftOut(double tone)
+    {
+        var single = ToneOut("Station 9");
+        single.ToneA = tone;
+        single.ToneB = 0;
+        await _service.HandleEventAsync(single);
+        await PageAsync("Station 1");
+        Assert.Equal("Tone out: Station 1", Title(Assert.Single(_handler.Requests)));
     }
 
     [Fact]
@@ -313,7 +444,7 @@ public class NtfyNotificationServiceTests
         await _service.StartAsync(CancellationToken.None);
         _radio.Raise(r => r.OnNewEvent += null, ToneOut());
         await Task.Delay(100);
-        _transcription.Raise(t => t.OnTranscriptionCompleted += null, Transcribed("Engine 3 respond"));
+        _transcription.Raise(t => t.OnTranscriptionCompleted += null, Transcribed("Engine 3 respond to Main Street"));
 
         // Both handlers hand off to the thread pool; wait for the push to land.
         for (int i = 0; i < 100 && _handler.Requests.Count == 0; i++) await Task.Delay(20);
@@ -327,9 +458,11 @@ public class NtfyNotificationServiceTests
         public List<CapturedRequest> Requests { get; } = new();
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public bool Throw { get; set; }
+        public int Attempts { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Attempts++;
             if (Throw) throw new HttpRequestException("network down");
             var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
             lock (Requests) Requests.Add(new CapturedRequest(request.RequestUri!, request.Headers.Authorization?.ToString(), body));

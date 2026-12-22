@@ -531,6 +531,7 @@ public partial class RtlDevice
             if (_parallelActivityTimeouts.TryGetValue(freq, out var activity)) activity.Cancel();
             _parallelLastTones.TryRemove(freq, out var lastTone);
             _recordingService.StopEncryptedRecording(freq, lastTone);
+            _toneDetector.ClearAwaitingDispatch(freq);
         }
 
         var timer = _parallelEncrypted.TryGetValue(freq, out var current) ? current.Timer : new ActivityTimer();
@@ -551,30 +552,41 @@ public partial class RtlDevice
     {
         _logger.LogInformation($"[Parallel] Activity ended on {channel.AlphaTag}");
 
-        // The recording is ending now, so its pending timeout must not fire into the next one.
-        if (_parallelActivityTimeouts.TryGetValue(channel.Frequency, out var timer))
-            timer.Cancel();
-        _parallelLastTones.TryRemove(channel.Frequency, out var lastTone);
-        _recordingService.StopParallelRecording(channel.Frequency, lastTone);
+        _parallelActivityTimeouts.TryGetValue(channel.Frequency, out var timer);
+        // A page's dispatch often keys up a few seconds after the tones. Leave the recording
+        // open for it: the timer armed by the last audio ends it if nothing follows.
+        if (timer is { IsArmed: true } && _toneDetector.IsAwaitingDispatch(channel.Frequency))
+        {
+            UpdateParallelState();
+            return;
+        }
 
+        // The recording is ending now, so its pending timeout must not fire into the next one.
+        timer?.Cancel();
+        StopParallelChannel(channel.Frequency);
+    }
+
+    private void StopParallelChannel(double frequency)
+    {
+        _parallelLastTones.TryRemove(frequency, out var lastTone);
+        _recordingService.StopParallelRecording(frequency, lastTone);
+        _toneDetector.ClearAwaitingDispatch(frequency);
         UpdateParallelState();
     }
 
     /// <summary>
-    /// Reset the per-channel activity timeout. After 2s of no new activity events,
-    /// stop recording for that channel. Called concurrently from the decoder's audio and
+    /// Reset the per-channel activity timeout. After 2s of no new activity events
+    /// (<see cref="ToneHoldMs"/> while a page's dispatch is awaited), stop recording for that channel. Called concurrently from the decoder's audio and
     /// metadata readers; <see cref="ActivityTimer"/> keeps only the latest arm live.
     /// </summary>
     private void ResetParallelActivityTimeout(Channel channel)
     {
-        var timer = _parallelActivityTimeouts.GetOrAdd(channel.Frequency, _ => new ActivityTimer());
-        timer.Arm(ActivityTimeoutMs, () =>
+        var timer = _parallelActivityTimeouts.GetOrAdd(channel.Frequency, _ => new ActivityTimer(_time));
+        int delayMs = _toneDetector.IsAwaitingDispatch(channel.Frequency) ? ToneHoldMs : ActivityTimeoutMs;
+        timer.Arm(delayMs, () =>
         {
             _logger.LogInformation($"[Parallel] Activity timeout on {channel.AlphaTag}");
-            _parallelLastTones.TryRemove(channel.Frequency, out var lastTone);
-            _recordingService.StopParallelRecording(channel.Frequency, lastTone);
-
-            UpdateParallelState();
+            StopParallelChannel(channel.Frequency);
         });
     }
 

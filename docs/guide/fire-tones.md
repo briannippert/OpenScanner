@@ -34,6 +34,7 @@ If two departments share a tone, create one set per department with its own rece
 - The scanner display shows <span class="chip chip--warn">ALERT</span> with the tone set's name.
 - The event appears in the **Fire tone-outs** panel above the history. Click an event to jump to its recording.
 - The recording is tagged, so the **Tone-outs** filter in the [history](history.md#views) finds it later.
+- If the dispatch doesn't start right after the tones, the recording stays open for up to 10 seconds so both end up in one recording.
 
 The fire tone-outs panel only appears once you have defined at least one tone set.
 
@@ -48,6 +49,13 @@ OpenScanner can push each tone-out to your phone through [ntfy](https://ntfy.sh)
 5. Add an **Access Token** if your topic or server requires one.
 
 **Send test** sends a sample notification. Tapping it opens OpenScanner, so you can check the address.
+
+You get one notification per dispatch, sent once the dispatch has been transcribed:
+
+- If the recording holds only the tones, OpenScanner waits for the dispatch in a recording that starts on the same frequency within 30 seconds.
+- If no dispatch turns up, the notification says **No dispatch heard** and gives the channel, tones and time.
+- Tone sets heard in the same page share one notification. A single-tone set is left out when its tone is part of a two-tone page in the same recording.
+- If ntfy can't be reached, sending is tried twice more.
 
 !!! warning "ntfy.sh topics are public"
     Anyone who knows the topic name can read its messages, including the OpenScanner address if you set one. Pick a long, hard-to-guess name, or use a protected topic.

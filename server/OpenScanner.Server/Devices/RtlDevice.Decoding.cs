@@ -50,7 +50,7 @@ public partial class RtlDevice
         _sessionTimeout.Arm(ms, () =>
         {
             if (_manualOverride || !_running) return;
-            // Still recording (a tone-out holds the recording longer than the 5 s hang time):
+            // Still recording (a tone-out can hold the recording longer than the 5 s hang time):
             // check again shortly, or the scan never resumes once the recording ends.
             if (IsRecordingLockedChannel)
             {
@@ -199,6 +199,7 @@ public partial class RtlDevice
         {
             _activityTimeout.Cancel();
             _recordingService.StopEncryptedRecording(channel.Frequency, _lastDetectedTone);
+            _toneDetector.ClearAwaitingDispatch(channel.Frequency);
             _lastDetectedTone = null;
         }
         lock (_preRollBuffer) _preRollBuffer.Clear();
@@ -228,7 +229,7 @@ public partial class RtlDevice
 
     // (Re)schedule the timer that finalizes the current transmission once audio
     // stops. Normally 2s of silence ends a transmission; once a fire tone-out has
-    // been detected for this transmission we wait ToneHoldMs of silence instead,
+    // been detected we wait ToneHoldMs of silence until its dispatch has been heard,
     // so the tone and the following dispatch voice are captured as a single
     // transmission (with the speech available to transcribe). Because this timer
     // is re-armed on every audio chunk, the hold is measured from the last audio
@@ -240,8 +241,10 @@ public partial class RtlDevice
             RestartSessionTimeout(5000); // 5s hang time
         }
 
-        bool withinToneHold = _lastDetectedTone != null;
-        int stopDelayMs = withinToneHold ? ToneHoldMs : ActivityTimeoutMs;
+        bool awaitingDispatch = _state.CurrentChannel is { } locked && _toneDetector.IsAwaitingDispatch(locked.Frequency);
+        int stopDelayMs = awaitingDispatch ? ToneHoldMs
+            : _lastDetectedTone == "EMRG" ? EmergencyHoldMs
+            : ActivityTimeoutMs;
 
         // Armed from the decoder audio callback, HandleActivity and the tone detector at once;
         // ActivityTimer guarantees a superseded arm can't fire and cut the recording early.
@@ -250,6 +253,7 @@ public partial class RtlDevice
             if (_state.CurrentChannel != null)
             {
                 _recordingService.StopParallelRecording(_state.CurrentChannel.Frequency, _lastDetectedTone);
+                _toneDetector.ClearAwaitingDispatch(_state.CurrentChannel.Frequency);
                 // Clear the detected tone so it doesn't bleed onto the next transmission.
                 _lastDetectedTone = null;
             }

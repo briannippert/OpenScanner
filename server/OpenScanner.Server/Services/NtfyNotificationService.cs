@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,9 +11,11 @@ namespace OpenScanner.Server.Services;
 
 /// <summary>
 /// Sends a push notification through ntfy (https://ntfy.sh or a self-hosted server)
-/// for each fire tone-out, and immediately for each radio emergency. A tone-out push waits for the recording carrying the page to be
-/// transcribed and uses the dispatch transcript as its body; if no transcript arrives
-/// (transcription off, blank result, or <see cref="TranscriptTimeout"/> elapses) it falls
+/// for each fire tone-out, and immediately for each radio emergency. A tone-out push waits for the
+/// recording carrying the page to be transcribed and uses the dispatch transcript as its body. When that
+/// recording holds only the tones, it waits for the dispatch in the recordings that follow on the
+/// frequency. Tone sets heard in one page share a push. If no dispatch arrives
+/// (transcription off, or <see cref="DispatchTimeout"/> or <see cref="TranscriptTimeout"/> elapses) it falls
 /// back to the channel/frequency/tone details. Configured via the <c>Ntfy*</c> settings:
 /// <c>NtfyEnabled</c>, <c>NtfyServerUrl</c> (blank = ntfy.sh), <c>NtfyTopic</c>,
 /// <c>NtfyToken</c> (optional bearer token), <c>NtfyPriority</c> (1-5, default 5) and
@@ -30,6 +33,21 @@ public class NtfyNotificationService : IHostedService
     /// <summary>How long to wait for the page's transcript before sending without it.</summary>
     public static readonly TimeSpan TranscriptTimeout = TimeSpan.FromMinutes(3);
 
+    /// <summary>How long after a tones-only recording ends the dispatch may start.</summary>
+    public static readonly TimeSpan DispatchWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long to wait for the dispatch once a tones-only recording is transcribed.</summary>
+    public static readonly TimeSpan DispatchTimeout = TimeSpan.FromSeconds(75);
+
+    /// <summary>The pauses before each retry of a push that could not be delivered.</summary>
+    public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6)];
+
+    // A recording and its page start close together. Older recordings are being transcribed again.
+    private static readonly TimeSpan MaxPageOffset = TimeSpan.FromMinutes(5);
+
+    // Tones this close can both match one received tone (the detector accepts about 7 Hz either side).
+    private const double SameToneHz = 7;
+
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
     private static readonly JsonSerializerOptions PublishJson = new(JsonSerializerDefaults.Web)
@@ -46,13 +64,21 @@ public class NtfyNotificationService : IHostedService
 
     private readonly Dictionary<string, DateTimeOffset> _lastSent = new();
     private readonly List<PendingPage> _pending = new();
+    // Dispatches transcribed lately, for a page whose own recording finishes transcribing after them.
+    private readonly List<CallLog> _recentDispatches = new();
     private readonly object _lock = new();
 
     /// <summary>A detected tone-out waiting for its recording's transcript.</summary>
     private class PendingPage
     {
         public required RadioEvent Event { get; init; }
+        public required DateTimeOffset RaisedAt { get; init; }
         public CancellationTokenSource TimeoutCts { get; } = new();
+        /// <summary>The tones-only recording, once transcribed. Null until then.</summary>
+        public CallLog? ToneLog { get; set; }
+        /// <summary>The latest start of a recording that can hold the dispatch.</summary>
+        public DateTimeOffset DispatchBy { get; set; }
+        public string? RecordingId => ToneLog?.Id ?? Event.TransmissionId;
     }
 
     public NtfyNotificationService(IRadioSource radio, ITranscriptionService transcription, IDatabase db, IHttpClientFactory httpClientFactory,
@@ -83,6 +109,7 @@ public class NtfyNotificationService : IHostedService
         {
             foreach (var page in _pending) page.TimeoutCts.Cancel();
             _pending.Clear();
+            _recentDispatches.Clear();
         }
         return Task.CompletedTask;
     }
@@ -95,7 +122,7 @@ public class NtfyNotificationService : IHostedService
     /// <summary>
     /// Queues a notification for <paramref name="e"/> if it is a tone-out, notifications are
     /// enabled, and the tone set isn't inside its cooldown. The push goes out when the
-    /// matching transcript arrives, or after <see cref="TranscriptTimeout"/>. Never throws.
+    /// dispatch transcript arrives, or after <see cref="TranscriptTimeout"/>. Never throws.
     /// </summary>
     public async Task HandleEventAsync(RadioEvent e)
     {
@@ -119,7 +146,7 @@ public class NtfyNotificationService : IHostedService
                 await SendEmergencyAsync(e);
                 return;
             }
-            var page = new PendingPage { Event = e };
+            var page = new PendingPage { Event = e, RaisedAt = ParseTime(e.Timestamp) ?? now };
             lock (_lock)
             {
                 var toneKey = $"TONE_OUT|{e.Frequency}|{e.Label}";
@@ -128,7 +155,7 @@ public class NtfyNotificationService : IHostedService
                 _pending.Add(page);
             }
 
-            _ = WaitForTranscriptAsync(page);
+            _ = SendWithoutDispatchAsync(page, TranscriptTimeout);
         }
         catch (Exception ex)
         {
@@ -137,29 +164,57 @@ public class NtfyNotificationService : IHostedService
     }
 
     /// <summary>
-    /// Sends the pending pages that belong to <paramref name="log"/>, with its transcript as
-    /// the body. A page matches when it was raised during this recording, or when the
-    /// recording was tagged with the page's tone set. Never throws.
+    /// Sends the pending pages <paramref name="log"/> holds the dispatch for, as one push. That is
+    /// the recording the page was raised during or that was tagged with its tone set or, when that
+    /// one held only tones, a later one on the frequency. Never throws.
     /// </summary>
     public async Task HandleTranscriptionAsync(CallLog log)
     {
         try
         {
-            List<PendingPage> matched;
+            var isDispatch = DispatchText.IsDispatch(log.Transcription);
+            // Nothing to wait for when no recording will get a transcript.
+            var canWait = isDispatch || await _db.GetSettingAsync("EnableTranscription") != "false";
+            var now = _time.GetUtcNow();
+
+            List<PendingPage> ready;
+            List<PendingPage> waiting = new();
             lock (_lock)
             {
-                matched = _pending.Where(p =>
-                    (p.Event.TransmissionId != null && p.Event.TransmissionId == log.Id) ||
-                    (log.DetectedTone != null && log.DetectedTone == p.Event.Label &&
-                     Math.Abs(p.Event.Frequency - log.Frequency) < 0.0000005)).ToList();
-                foreach (var page in matched) _pending.Remove(page);
+                var own = _pending.Where(p => p.ToneLog == null && IsPageRecording(p, log)).ToList();
+                if (isDispatch)
+                {
+                    _recentDispatches.RemoveAll(d => now - StartOf(d, now) > MaxPageOffset);
+                    if (now - StartOf(log, now) <= MaxPageOffset) _recentDispatches.Add(log);
+                    ready = own.Concat(_pending.Where(p => IsFollowUp(p, log))).ToList();
+                }
+                else if (!canWait)
+                {
+                    ready = own;
+                }
+                else
+                {
+                    foreach (var page in own)
+                    {
+                        page.ToneLog = log;
+                        var end = StartOf(log, page.RaisedAt) + TimeSpan.FromSeconds(log.Duration ?? 0);
+                        // The duration leaves out silence, so the page itself can be later.
+                        page.DispatchBy = (end > page.RaisedAt ? end : page.RaisedAt) + DispatchWindow;
+                    }
+
+                    // The dispatch may have been transcribed first.
+                    var dispatch = own.Count == 0 ? null : _recentDispatches
+                        .Where(d => IsFollowUp(own[0], d))
+                        .MinBy(d => StartOf(d, now));
+                    ready = dispatch == null ? new() : own;
+                    if (dispatch == null) waiting = own;
+                    else log = dispatch;
+                }
+                foreach (var page in ready) _pending.Remove(page);
             }
 
-            foreach (var page in matched)
-            {
-                page.TimeoutCts.Cancel();
-                await SendPageAsync(page.Event, log.Transcription, log.Id);
-            }
+            foreach (var page in waiting) _ = SendWithoutDispatchAsync(page, DispatchTimeout);
+            if (ready.Count > 0) await SendPagesAsync(ready, canWait ? log.Transcription : null, log.Id);
         }
         catch (Exception ex)
         {
@@ -167,26 +222,56 @@ public class NtfyNotificationService : IHostedService
         }
     }
 
-    // Safety net: if the transcript never shows up, send the page with its details instead.
-    private async Task WaitForTranscriptAsync(PendingPage page)
+    private static bool SameFrequency(double a, double b) => Math.Abs(a - b) < 0.0000005;
+
+    private static DateTimeOffset? ParseTime(string? timestamp) =>
+        DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+
+    private static DateTimeOffset StartOf(CallLog log, DateTimeOffset fallback) => ParseTime(log.Timestamp) ?? fallback;
+
+    /// <summary>Whether the page was heard in this recording.</summary>
+    private static bool IsPageRecording(PendingPage page, CallLog log)
+    {
+        if (page.Event.TransmissionId != null && page.Event.TransmissionId == log.Id) return true;
+        return log.DetectedTone != null && log.DetectedTone == page.Event.Label &&
+            SameFrequency(page.Event.Frequency, log.Frequency) &&
+            (StartOf(log, page.RaisedAt) - page.RaisedAt).Duration() <= MaxPageOffset;
+    }
+
+    /// <summary>Whether this recording came soon enough after a tones-only one to be its dispatch.</summary>
+    private static bool IsFollowUp(PendingPage page, CallLog log)
+    {
+        if (page.ToneLog is not { } tones || log.Id == tones.Id) return false;
+        if (!SameFrequency(log.Frequency, tones.Frequency)) return false;
+        return ParseTime(log.Timestamp) is { } start &&
+            start > StartOf(tones, page.RaisedAt) && start <= page.DispatchBy;
+    }
+
+    // Safety net: if the dispatch never shows up, send the page with its details instead.
+    private async Task SendWithoutDispatchAsync(PendingPage page, TimeSpan timeout)
     {
         try
         {
-            await Task.Delay(TranscriptTimeout, _time, page.TimeoutCts.Token);
+            await Task.Delay(timeout, _time, page.TimeoutCts.Token);
         }
         catch (OperationCanceledException)
         {
             return;
         }
 
-        bool stillPending;
-        lock (_lock) stillPending = _pending.Remove(page);
-        if (!stillPending) return;
+        List<PendingPage> pages;
+        lock (_lock)
+        {
+            if (!_pending.Contains(page)) return;
+            // The other tone sets heard in the same recording go in the same push.
+            pages = _pending.Where(p => p == page || (p.RecordingId != null && p.RecordingId == page.RecordingId)).ToList();
+            foreach (var p in pages) _pending.Remove(p);
+        }
 
-        _logger.LogInformation("No transcript for tone-out {Label} after {Timeout}; sending without it", page.Event.Label, TranscriptTimeout);
+        _logger.LogInformation("No dispatch for tone-out {Label} after {Timeout}; sending without it", page.Event.Label, timeout);
         try
         {
-            await SendPageAsync(page.Event, null, page.Event.TransmissionId);
+            await SendPagesAsync(pages, null, page.RecordingId, page.ToneLog != null ? "No dispatch heard" : null);
         }
         catch (Exception ex)
         {
@@ -194,15 +279,32 @@ public class NtfyNotificationService : IHostedService
         }
     }
 
-    private async Task SendPageAsync(RadioEvent e, string? transcript, string? callId)
+    /// <summary>
+    /// Leaves out single-tone pages whose tone is part of a two-tone page in the same recording:
+    /// they matched one half of that page.
+    /// </summary>
+    private static List<PendingPage> WithoutPartialMatches(List<PendingPage> pages)
     {
+        static bool Same(double? a, double? b) => a is > 0 && b is > 0 && Math.Abs(a.Value - b.Value) <= SameToneHz;
+        return pages.Where(single => single.Event.ToneB is > 0 || !pages.Any(pair =>
+            pair.Event.ToneB is > 0 && pair.RecordingId == single.RecordingId &&
+            (Same(single.Event.ToneA, pair.Event.ToneA) || Same(single.Event.ToneA, pair.Event.ToneB)))).ToList();
+    }
+
+    private async Task SendPagesAsync(List<PendingPage> pages, string? transcript, string? callId, string? note = null)
+    {
+        foreach (var page in pages) page.TimeoutCts.Cancel();
+
         // Settings may have changed while waiting for the transcript.
         var config = await LoadConfigAsync();
         if (config == null) return;
 
-        var body = string.IsNullOrWhiteSpace(transcript) ? FormatMessage(e) : transcript.Trim();
-        var (ok, message) = await PublishAsync(config, $"Tone out: {e.Label}", body, "rotating_light", callId);
-        if (!ok) _logger.LogWarning("ntfy notification for {Label} failed: {Message}", e.Label, message);
+        pages = WithoutPartialMatches(pages);
+        var label = string.Join(", ", pages.Select(p => p.Event.Label).Distinct());
+        var body = !string.IsNullOrWhiteSpace(transcript) ? transcript.Trim()
+            : string.Join("\n", pages.Select(p => FormatMessage(p.Event)).Distinct().Prepend(note).Where(l => l != null));
+        var (ok, message) = await PublishWithRetryAsync(config, $"Tone out: {label}", body, "rotating_light", callId);
+        if (!ok) _logger.LogWarning("ntfy notification for {Label} failed: {Message}", label, message);
     }
 
     private async Task SendEmergencyAsync(RadioEvent e)
@@ -211,7 +313,7 @@ public class NtfyNotificationService : IHostedService
         if (config == null) return;
 
         var where = string.IsNullOrWhiteSpace(e.AlphaTag) ? e.Label : e.AlphaTag;
-        var (ok, message) = await PublishAsync(config, $"EMERGENCY: {where}", FormatMessage(e), "sos", e.TransmissionId);
+        var (ok, message) = await PublishWithRetryAsync(config, $"EMERGENCY: {where}", FormatMessage(e), "sos", e.TransmissionId);
         if (!ok) _logger.LogWarning("ntfy emergency notification for {Label} failed: {Message}", e.Label, message);
     }
 
@@ -223,7 +325,8 @@ public class NtfyNotificationService : IHostedService
     {
         var config = await LoadConfigAsync(requireEnabled: false);
         if (config == null) return (false, "No topic configured");
-        return await PublishAsync(config, "OpenScanner test", "ntfy notifications are working.", "white_check_mark");
+        var (ok, message, _) = await PublishAsync(config, "OpenScanner test", "ntfy notifications are working.", "white_check_mark");
+        return (ok, message);
     }
 
     internal static string FormatMessage(RadioEvent e)
@@ -283,9 +386,20 @@ public class NtfyNotificationService : IHostedService
         : string.IsNullOrEmpty(callId) ? $"{appUrl}/"
         : $"{appUrl}/?call={Uri.EscapeDataString(callId)}";
 
+    /// <summary>Publishes, trying again after each of <see cref="RetryDelays"/> if the failure may pass.</summary>
+    private async Task<(bool ok, string message)> PublishWithRetryAsync(NtfyConfig config, string title, string message, string tag, string? callId)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            var (ok, result, transient) = await PublishAsync(config, title, message, tag, callId);
+            if (ok || !transient || attempt == RetryDelays.Length) return (ok, result);
+            await Task.Delay(RetryDelays[attempt], _time);
+        }
+    }
+
     // Uses ntfy's JSON publish API (POST to the server root) rather than headers, so
     // non-ASCII tone set names survive intact.
-    private async Task<(bool ok, string message)> PublishAsync(NtfyConfig config, string title, string message, string tag, string? callId = null)
+    private async Task<(bool ok, string message, bool transient)> PublishAsync(NtfyConfig config, string title, string message, string tag, string? callId = null)
     {
         try
         {
@@ -308,14 +422,15 @@ public class NtfyNotificationService : IHostedService
             client.Timeout = RequestTimeout;
 
             using var resp = await client.SendAsync(request);
-            if (resp.IsSuccessStatusCode) return (true, $"Sent to {config.Topic}");
+            if (resp.IsSuccessStatusCode) return (true, $"Sent to {config.Topic}", false);
 
             var body = await resp.Content.ReadAsStringAsync();
-            return (false, $"HTTP {(int)resp.StatusCode}: {body.Trim()}");
+            return (false, $"HTTP {(int)resp.StatusCode}: {body.Trim()}",
+                (int)resp.StatusCode >= 500 || resp.StatusCode == HttpStatusCode.TooManyRequests);
         }
         catch (Exception ex)
         {
-            return (false, ex.Message);
+            return (false, ex.Message, ex is HttpRequestException or TaskCanceledException);
         }
     }
 }
