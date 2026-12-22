@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { TOUCH } from '../../theme/tokens';
 
 interface Segment<T extends string> {
   value: T;
@@ -49,6 +50,7 @@ function SegmentedControl<T extends string>({ segments, value, onChange, size = 
               px: size === 'small' ? 1.25 : 2,
               py: size === 'small' ? 0.5 : 0.75,
               borderRadius: 999,
+              [TOUCH]: { minHeight: 44 },
               color: selected ? 'primary.contrastText' : 'text.secondary',
               bgcolor: selected ? 'primary.main' : 'transparent',
               transition: (t) => `background-color ${t.transitions.duration.short}ms, color ${t.transitions.duration.short}ms`,

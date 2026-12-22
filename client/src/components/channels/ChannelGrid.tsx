@@ -86,7 +86,7 @@ const ChannelGrid: React.FC<Props> = ({ channels, manualHold, loaded, onEdit, on
                       <Box
                         component="span"
                         sx={{
-                          px: 0.75, py: 0.25, borderRadius: 1, fontSize: '0.65rem', fontWeight: 700,
+                          px: 0.75, py: 0.25, borderRadius: 1, fontSize: '0.6875rem', fontWeight: 700,
                           color: 'text.secondary', bgcolor: (t) => alpha(t.palette.surface.overlay, 0.9),
                           border: '1px solid', borderColor: 'surface.border',
                         }}

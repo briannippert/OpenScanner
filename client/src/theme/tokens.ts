@@ -38,13 +38,14 @@ export const status = {
   warn: '#F59E0B', // amber
   error: '#EF4444', // crimson
   success: accent.main,
-  muted: '#64748B',
+  muted: '#8391A7',
 } as const;
 
 export const text = {
   primary: '#EDF2F7',
   secondary: '#94A3B8',
-  disabled: '#64748B',
+  /** Dim, but still 4.5:1 or better on every surface. */
+  disabled: '#8391A7',
   /** On top of the accent color (green buttons etc.). */
   onAccent: '#04120a',
 } as const;
@@ -75,3 +76,6 @@ export const motion = {
   slow: '320ms',
   easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
 } as const;
+
+/** Media query for screens used mainly by touch, where controls get finger-sized targets. */
+export const TOUCH = '@media (pointer: coarse)';

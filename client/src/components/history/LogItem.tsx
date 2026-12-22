@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useContext, memo } from 'react';
-import { Box, ListItem, ListItemText, Typography, IconButton, Divider, Tooltip, ButtonBase, Chip } from '@mui/material';
+import { Box, ListItem, ListItemIcon, ListItemText, Menu, MenuItem, Typography, IconButton, Divider, Tooltip, ButtonBase, Chip } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
-    ExpandLess, ExpandMore, PlayCircleOutline, StopCircle, Delete, Download,
+    ExpandLess, ExpandMore, MoreVert, PlayCircleOutline, StopCircle, Delete, Download,
     Star, StarBorder,
 } from '@mui/icons-material';
 import type { CallLog } from '../../types';
@@ -45,6 +45,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
     const itemRef = useRef<HTMLLIElement>(null);
     // A call with an AI summary shows the summary; its message is opened on request.
     const [messageOpen, setMessageOpen] = useState(false);
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
     // Per-channel SRC/TG display names (fall back to the raw number; raw kept on hover).
     const at = log.alphaTag, fq = log.frequency;
@@ -71,8 +72,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         return () => anim.cancel();
     }, [highlight, log.id]);
 
-    const handleFavoriteClick = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const toggleFavorite = () => {
         const newValue = !isFavorite;
         setIsFavorite(newValue);
         fetch(`/api/history/${log.id}/favorite`, {
@@ -99,7 +99,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
 
     const playing = playingId === log.id;
     const favoriteButton = (
-        <IconButton size="small" onClick={handleFavoriteClick} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
+        <IconButton size="small" onClick={(e) => { e.stopPropagation(); toggleFavorite(); }} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
             {isFavorite
                 ? <Star sx={{ color: GOLD, fontSize: 18 }} />
                 : <StarBorder sx={{ color: 'text.disabled', fontSize: 18 }} />
@@ -114,14 +114,15 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             }
         </IconButton>
     );
+    const deleteLog = () => (requestDelete ? requestDelete(log, () => onDelete(log.id)) : onDelete(log.id));
+    const downloadLink = { href: `/audio/${log.audio_path}`, download: log.audio_path?.split('/').pop() || 'recording.wav' };
     const fileButtons = (
         <>
             {log.audio_path && (
                 <IconButton
                     size="small"
                     component="a"
-                    href={`/audio/${log.audio_path}`}
-                    download={log.audio_path.split('/').pop() || 'recording.wav'}
+                    {...downloadLink}
                     aria-label="Download recording"
                     title="Download recording"
                 >
@@ -130,7 +131,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             )}
             <IconButton
                 size="small"
-                onClick={() => (requestDelete ? requestDelete(log, () => onDelete(log.id)) : onDelete(log.id))}
+                onClick={deleteLog}
                 aria-label="Delete recording"
                 title="Delete recording"
             >
@@ -139,6 +140,33 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         </>
     );
     const actions = <>{favoriteButton}{playButton}{fileButtons}</>;
+    const closeMenu = () => setMenuAnchor(null);
+    const moreMenu = (
+        <>
+            <IconButton size="small" onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="More actions for this recording"
+                aria-haspopup="menu" aria-expanded={!!menuAnchor}>
+                <MoreVert sx={{ color: 'text.secondary', fontSize: 20 }} />
+            </IconButton>
+            {menuAnchor && (
+                <Menu anchorEl={menuAnchor} open onClose={closeMenu}>
+                    <MenuItem onClick={() => { closeMenu(); toggleFavorite(); }}>
+                        <ListItemIcon>{isFavorite ? <Star fontSize="small" sx={{ color: GOLD }} /> : <StarBorder fontSize="small" />}</ListItemIcon>
+                        {isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                    </MenuItem>
+                    {log.audio_path && (
+                        <MenuItem component="a" {...downloadLink} onClick={closeMenu}>
+                            <ListItemIcon><Download fontSize="small" /></ListItemIcon>
+                            Download recording
+                        </MenuItem>
+                    )}
+                    <MenuItem onClick={() => { closeMenu(); deleteLog(); }}>
+                        <ListItemIcon><Delete fontSize="small" /></ListItemIcon>
+                        Delete recording
+                    </MenuItem>
+                </Menu>
+            )}
+        </>
+    );
 
     if (dense) {
         const emergency = log.detectedTone === 'EMRG';
@@ -148,7 +176,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             : log.sourceID != null ? srcLabel(nameFor, log.sourceID, at, fq) : null;
         const badge = (label: string, color: string, solid = false) => (
             <Box component="span" sx={{
-                fontSize: '0.6rem', fontWeight: 700, fontStyle: 'normal', whiteSpace: 'nowrap', px: 0.5, mr: 0.75, borderRadius: 0.5,
+                fontSize: '0.6875rem', fontWeight: 700, fontStyle: 'normal', whiteSpace: 'nowrap', px: 0.5, mr: 0.75, borderRadius: 0.5,
                 color: solid ? '#fff' : color, bgcolor: solid ? color : 'transparent', border: `1px solid ${alpha(color, 0.6)}`,
             }}>{label}</Box>
         );
@@ -164,8 +192,10 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 aria-expanded={messageOpen}
                 aria-label={messageOpen ? 'Hide message' : 'Show message'}
                 sx={{
-                    ...monoFont, fontSize: '0.62rem', fontWeight: 600, color: 'text.secondary', verticalAlign: 'baseline',
+                    ...monoFont, fontSize: '0.6875rem', fontWeight: 600, color: 'text.secondary', verticalAlign: 'baseline',
                     px: 0.6, ml: 0.25, borderRadius: 0.75, border: '1px solid', borderColor: surface.borderStrong,
+                    // A larger target than the text line has room for.
+                    position: 'relative', '&::after': { content: '""', position: 'absolute', inset: '-5px' },
                     '&:hover': { color: 'text.primary', borderColor: 'text.secondary' },
                 }}
             >
@@ -183,7 +213,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                 component="span"
                 title={[log.speakerChain || (log.sourceID != null ? `SRC ${log.sourceID}` : ''), log.targetID != null ? `TG ${log.targetID}` : ''].filter(Boolean).join(' → ')}
                 sx={{
-                    ...monoFont, fontSize: '0.64rem', px: 0.6, py: '1px', mr: 0.75, borderRadius: '4px',
+                    ...monoFont, fontSize: '0.6875rem', px: 0.6, py: '1px', mr: 0.75, borderRadius: '4px',
                     bgcolor: 'rgba(255,255,255,0.045)', border: `1px solid ${surface.border}`,
                     whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'baseline',
                 }}
@@ -219,7 +249,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                             <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'text.primary', minWidth: 0 }} noWrap>
                                 {log.alphaTag || `${log.frequency.toFixed(3)} MHz`}
                             </Typography>
-                            <Typography sx={{ ...monoFont, fontSize: '0.66rem', color: 'text.disabled', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            <Typography sx={{ ...monoFont, fontSize: '0.6875rem', color: 'text.disabled', whiteSpace: 'nowrap', flexShrink: 0 }}>
                                 {formatLogTime(log.timestamp)}{log.duration ? ` · ${log.duration.toFixed(1)}s` : ''}
                             </Typography>
                         </Box>
@@ -243,7 +273,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                             </>
                         )}
                     </Box>
-                    <Box sx={{ display: 'flex', flexShrink: 0 }}>{actions}</Box>
+                    <Box sx={{ display: 'flex', flexShrink: 0 }}>{playButton}{moreMenu}</Box>
                 </ListItem>
             );
         }
@@ -338,14 +368,14 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                 {log.detectedTone && (
                                     log.detectedTone === 'EMRG' ? (
                                         <Typography variant="caption" sx={{
-                                            color: '#fff', fontWeight: 'bold', fontSize: '9px',
+                                            color: '#fff', fontWeight: 'bold', fontSize: '11px',
                                             bgcolor: status.error, border: `1px solid ${alpha(status.error, 0.6)}`,
                                             px: 0.6, py: 0.1, borderRadius: 0.5, letterSpacing: 0.5,
                                         }}>
                                             ! EMRG
                                         </Typography>
                                     ) : (
-                                        <Typography variant="caption" sx={{ color: status.error, fontWeight: 'bold', fontSize: '9px', border: `1px solid ${status.error}`, px: 0.5, borderRadius: 0.5 }}>
+                                        <Typography variant="caption" sx={{ color: status.error, fontWeight: 'bold', fontSize: '11px', border: `1px solid ${status.error}`, px: 0.5, borderRadius: 0.5 }}>
                                             {log.detectedTone}
                                         </Typography>
                                     )
@@ -361,16 +391,16 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     secondary={
                         <Box component="span" display="block">
                             <Box display="flex" alignItems="center" gap={0.75} mt={0.3} flexWrap="wrap">
-                                <Typography variant="caption" sx={{ ...monoFont, color: 'text.disabled', fontSize: '0.68rem' }}>
+                                <Typography variant="caption" sx={{ ...monoFont, color: 'text.disabled', fontSize: '0.6875rem' }}>
                                     {formatLogTime(log.timestamp)}
                                 </Typography>
-                                <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.65rem' }}>·</Typography>
-                                <Typography variant="caption" sx={{ ...monoFont, color: 'text.disabled', fontSize: '0.68rem' }}>
+                                <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.6875rem' }}>·</Typography>
+                                <Typography variant="caption" sx={{ ...monoFont, color: 'text.disabled', fontSize: '0.6875rem' }}>
                                     {log.frequency.toFixed(3)} MHz
                                 </Typography>
                                 {showRadioTrail && (log.speakerChain || log.sourceID || log.targetID) && (
                                     <>
-                                        <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.65rem' }}>·</Typography>
+                                        <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.6875rem' }}>·</Typography>
                                         <Box display="flex" alignItems="center" gap={0.4}>
                                             {log.speakerChain ? (
                                                 <>
@@ -381,8 +411,8 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                                     </Tooltip>
                                                     {log.targetID && (
                                                         <>
-                                                            <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.65rem' }}>→</Typography>
-                                                            <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.65rem', ...monoFont }}>TG</Typography>
+                                                            <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem' }}>→</Typography>
+                                                            <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', ...monoFont }}>TG</Typography>
                                                             <Tooltip title={String(log.targetID)}>
                                                                 <Typography variant="caption" sx={{ color: status.info, fontSize: '0.7rem', ...monoFont, fontWeight: 'bold' }}>
                                                                     {tgLabel(nameFor, log.targetID, at, fq)}
@@ -393,14 +423,14 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                                 </>
                                             ) : (
                                                 <>
-                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.65rem', ...monoFont }}>SRC</Typography>
+                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', ...monoFont }}>SRC</Typography>
                                                     <Tooltip title={log.sourceID != null ? String(log.sourceID) : ''}>
                                                         <Typography variant="caption" sx={{ color: status.warn, fontSize: '0.7rem', ...monoFont, fontWeight: 'bold' }}>
                                                             {srcLabel(nameFor, log.sourceID, at, fq)}
                                                         </Typography>
                                                     </Tooltip>
-                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.65rem' }}>→</Typography>
-                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.65rem', ...monoFont }}>TG</Typography>
+                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem' }}>→</Typography>
+                                                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', ...monoFont }}>TG</Typography>
                                                     <Tooltip title={log.targetID != null ? String(log.targetID) : ''}>
                                                         <Typography variant="caption" sx={{ color: status.info, fontSize: '0.7rem', ...monoFont, fontWeight: 'bold' }}>
                                                             {tgLabel(nameFor, log.targetID, at, fq)}
@@ -413,8 +443,8 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                 )}
                                 {log.lat && log.lat !== 0 && (
                                     <>
-                                        <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.65rem' }}>·</Typography>
-                                        <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.68rem', ...monoFont }}>
+                                        <Typography variant="caption" sx={{ color: 'surface.borderStrong', fontSize: '0.6875rem' }}>·</Typography>
+                                        <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', ...monoFont }}>
                                             {log.lat.toFixed(3)}, {log.lon?.toFixed(3)}
                                         </Typography>
                                     </>
@@ -426,7 +456,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                                         size="small"
                                         label={callTypeLabel(log.insight.callType)}
                                         sx={{
-                                            height: 18, fontSize: '0.65rem', fontWeight: 700, flexShrink: 0,
+                                            height: 18, fontSize: '0.6875rem', fontWeight: 700, flexShrink: 0,
                                             bgcolor: 'surface.overlay', color: 'text.primary',
                                             borderLeft: '3px solid', borderLeftColor: CALL_GROUPS[groupOf(log.insight.callType)].color,
                                         }}

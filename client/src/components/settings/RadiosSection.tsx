@@ -68,7 +68,7 @@ const RadioCard: React.FC<{
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
                 <LabelField key={radio.label} value={radio.label} onCommit={v => onUpdate({ label: v })} />
-                <StatusChip label={chip.label} tone={chip.tone} sx={{ fontSize: 10 }} />
+                <StatusChip label={chip.label} tone={chip.tone} sx={{ fontSize: 11 }} />
                 <Box flexGrow={1} />
                 {!radio.attached && (
                     <Button size="small" color="error" startIcon={<DeleteOutlineIcon />} onClick={onForget} aria-label={`Remove ${radio.label}`}>

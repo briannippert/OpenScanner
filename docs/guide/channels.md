@@ -108,7 +108,7 @@ Muted channels still scan, show activity, record, transcribe and trigger alerts 
 
 ## Solo a channel
 
-Click the headphones beside a channel in either dashboard to hear only that channel. It affects only your browser tab: other listeners keep what they were hearing, and can solo channels of their own. Scanning, recording and alerts carry on for every channel.
+In the Ops layout, open a channel's **⋯** menu and choose **Solo** to hear only that channel. In the classic layout, click the headphones beside it. It affects only your browser tab: other listeners keep what they were hearing, and can solo channels of their own. Scanning, recording and alerts carry on for every channel.
 
 Solo another channel to switch to it. Click the headphones again, or **Solo** beside the volume control, to hear everything. Your choice survives reloading the page but not closing the tab.
 

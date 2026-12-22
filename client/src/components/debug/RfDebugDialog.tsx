@@ -92,7 +92,7 @@ const RfDebugDialog: React.FC<Props> = ({
             label={scannerState.status}
             tone={scannerState.status === 'DEBUG' ? 'success' : 'muted'}
             variant="filled"
-            sx={{ fontSize: 10 }}
+            sx={{ fontSize: 11 }}
           />
         </Paper>
       </Box>

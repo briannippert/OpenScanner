@@ -10,7 +10,7 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import PanTool from '@mui/icons-material/PanTool';
 import type { Channel, ScannerState } from '../../types';
 import { chainLabel, srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
-import { accent, status, surface, text, typography } from '../../theme/tokens';
+import { accent, status, surface, text, TOUCH, typography } from '../../theme/tokens';
 import { signalLevel } from '../../lib/signalLevel';
 import { Led, ModeChip } from './OpsParts';
 
@@ -33,11 +33,14 @@ const MONO = typography.mono;
 
 const Badge = ({ label, color, solid }: { label: string; color: string; solid?: boolean }) => (
   <Box component="span" sx={{
-    fontFamily: MONO, fontSize: '0.6rem', fontWeight: 700, px: 0.6, borderRadius: '4px', letterSpacing: '0.06em', whiteSpace: 'nowrap',
+    fontFamily: MONO, fontSize: '0.6875rem', fontWeight: 700, px: 0.6, borderRadius: '4px', letterSpacing: '0.06em', whiteSpace: 'nowrap',
     color: solid ? '#fff' : color, bgcolor: solid ? color : 'transparent', border: `1px solid ${alpha(color, 0.7)}`,
     animation: solid ? 'pulse 0.6s infinite alternate' : 'none',
   }}>{label}</Box>
 );
+
+/** Too narrow for the name and the transcript side by side: the transcript takes a line of its own. */
+const TIGHT = '@container (max-width: 860px)';
 
 const BAR_COUNT = 12;
 
@@ -152,7 +155,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
 
   const level = (
     <Box sx={{ flexShrink: 0, minWidth: 68, textAlign: 'center', borderRight: `1px solid ${surface.border}`, pr: 1.5 }}>
-      <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', color: text.secondary }}>
+      <Typography sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.12em', color: text.secondary }}>
         SIGNAL
       </Typography>
       <Typography sx={{ fontFamily: MONO, fontSize: '0.76rem', fontWeight: 700, whiteSpace: 'nowrap',
@@ -177,6 +180,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
   );
 
   return (
+    <Box sx={{ containerType: 'inline-size', flexShrink: 0 }}>
     <Box data-testid="now-receiving" sx={{
       background: receiving || held
         ? `linear-gradient(135deg, #121A24 0%, #101720 60%, ${alpha(statusColor, 0.08)} 100%)`
@@ -185,20 +189,21 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
       border: `1px solid ${receiving || held ? alpha(statusColor, 0.5) : surface.border}`,
       boxShadow: receiving ? `0 0 24px ${alpha(statusColor, 0.09)}` : 'none',
       display: 'flex', flexDirection: card ? 'column' : 'row', gap: card ? 1 : 1.75, alignItems: card ? 'stretch' : 'center',
+      ...(card ? {} : { [TIGHT]: { flexWrap: 'wrap', rowGap: 1 } }),
       transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
     }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, flex: card ? undefined : '0 1 auto' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, ...(card ? {} : { flex: '0 1 auto', [TIGHT]: { flex: '1 1 0' } }) }}>
         {level}
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
             <Led on={receiving || held} color={statusColor} />
-            <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.14em', color: statusColor }}>{statusLabel}</Typography>
+            <Typography sx={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.14em', color: statusColor }}>{statusLabel}</Typography>
             {emergency && <Badge label="! EMERGENCY" color={status.error} solid />}
             {encrypted && <Badge label={`ENCRYPTED · ${encrypted}`} color={status.warn} />}
             {tone && tone !== 'EMRG' && tone !== 'ANALOG' && <Badge label={tone} color={status.info} />}
             {state.lastDetectedTone && <Badge label={`ALERT · ${state.lastDetectedTone}`} color={status.warn} />}
           </Box>
-          <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
+          <Typography data-channel-name sx={{ fontFamily: MONO, fontWeight: 700, fontSize: '1.25rem', color: receiving ? '#fff' : text.secondary, lineHeight: 1.25 }} noWrap>
             {ch?.alphaTag || (ch ? `${ch.frequency.toFixed(4)} MHz` : state.status === 'IDLE' ? 'Idle' : 'Scanning…')}<MutedLabel channel={ch} />
           </Typography>
           {!card && meta}
@@ -213,10 +218,11 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
           flex: card ? undefined : 1, minWidth: card ? 0 : 180, fontStyle: 'italic', fontSize: '0.84rem', color: '#D1FAE5',
           borderLeft: card ? 'none' : `1px solid ${surface.border}`, pl: card ? 0 : 1.75,
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          ...(card ? {} : { [TIGHT]: { order: 1, flexBasis: '100%', borderLeft: 'none', pl: 0 } }),
         }}>
           “{state.lastTranscription}”
         </Typography>
-      ) : !card && <Box flex={1} />}
+      ) : !card && <Box sx={{ flex: 1, [TIGHT]: { display: 'none' } }} />}
 
       <Box sx={{ display: 'flex', flexDirection: card ? 'row' : 'column', alignItems: card ? 'center' : 'flex-end', gap: 0.75, flexShrink: 0, justifyContent: 'space-between' }}>
         {others.length > 0 && (
@@ -226,12 +232,14 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
                 key={o.channel.frequency}
                 onClick={() => (onFocusChannel ? onFocusChannel(o.channel) : onHold(o.channel))}
                 sx={{
-                  fontSize: '0.68rem',
+                  fontSize: '0.6875rem',
                   color: text.secondary,
                   bgcolor: alpha(accent.main, 0.08),
                   border: `1px solid ${alpha(accent.main, 0.28)}`,
                   px: 1,
                   py: 0.2,
+                  minHeight: 24,
+                  [TOUCH]: { minHeight: 36 },
                   borderRadius: '99px',
                   whiteSpace: 'nowrap',
                   '&:hover': { bgcolor: alpha(accent.main, 0.16), color: text.primary },
@@ -244,6 +252,7 @@ export default function NowReceiving({ state, analyser, manualHold, channelCount
         )}
         {buttons}
       </Box>
+    </Box>
     </Box>
   );
 }

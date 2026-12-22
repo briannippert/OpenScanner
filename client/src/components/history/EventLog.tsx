@@ -78,12 +78,12 @@ function EventLog({ events, onClear, onEventClick, transcriptions, compact = fal
                     onClick={() => setOpen(o => !o)}
                     aria-expanded={open}
                     aria-label={`Tone-outs and emergencies, ${events.length} events. ${open ? 'Collapse' : 'Expand'}`}
-                    sx={{ flexGrow: 1, justifyContent: 'flex-start', px: 1.5, py: 1, borderRadius: 1 }}
+                    sx={{ flexGrow: 1, minWidth: 0, justifyContent: 'flex-start', px: 1.5, py: 1, borderRadius: 1 }}
                 >
                     <Box display="flex" alignItems="center" gap={1} width="100%">
                         <NotificationsActiveIcon sx={{ color: status.warn, fontSize: 18 }} />
                         <Typography noWrap={compact} sx={compact
-                            ? { color: 'text.secondary', fontWeight: 700, fontSize: '0.68rem', letterSpacing: '0.12em' }
+                            ? { color: 'text.secondary', fontWeight: 700, fontSize: '0.6875rem', letterSpacing: '0.04em', minWidth: 0 }
                             : { color: 'text.primary', fontWeight: 700, fontSize: '0.8rem', letterSpacing: 0.5 }}>
                             TONE-OUTS &amp; EMERGENCIES
                         </Typography>
@@ -134,7 +134,7 @@ function EventLog({ events, onClear, onEventClick, transcriptions, compact = fal
                                         <Typography
                                             variant="caption"
                                             sx={{
-                                                color: accent, fontWeight: 'bold', fontSize: '9px',
+                                                color: accent, fontWeight: 'bold', fontSize: '11px',
                                                 border: '1px solid', borderColor: alpha(accent, 0.5),
                                                 px: 0.6, py: 0.1, borderRadius: 0.5, letterSpacing: 0.5, flexShrink: 0,
                                             }}

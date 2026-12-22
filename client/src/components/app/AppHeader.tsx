@@ -195,7 +195,7 @@ const AppHeader: React.FC<Props> = ({
                 display: { xs: 'none', md: 'block' },
                 ml: 'auto',
                 fontFamily: MONO,
-                fontSize: '0.62rem',
+                fontSize: '0.6875rem',
                 fontWeight: 600,
                 color: text.secondary,
                 bgcolor: surface.raised,
@@ -218,7 +218,7 @@ const AppHeader: React.FC<Props> = ({
                 icon={isHardwareConnected ? <UsbIcon /> : <UsbOffIcon />}
                 label={isHardwareConnected ? `${receiverName} READY` : `${receiverName} DISCONNECTED`}
                 tone={isHardwareConnected ? 'success' : 'error'}
-                sx={{ fontSize: 10 }}
+                sx={{ fontSize: 11 }}
               />
             </span>
           </Tooltip>
@@ -238,7 +238,7 @@ const AppHeader: React.FC<Props> = ({
                 </Typography>
               </Box>
               {gps.fix < 2 ? (
-                <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 700, fontSize: 10 }}>NO FIX</Typography>
+                <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 700, fontSize: 11 }}>NO FIX</Typography>
               ) : (
                 <>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4 }}>
@@ -246,7 +246,7 @@ const AppHeader: React.FC<Props> = ({
                     <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem' }}>{gps.lat.toFixed(4)}, {gps.lon.toFixed(4)}</Typography>
                   </Box>
                   <Box sx={{ display: { xs: 'none', xl: 'flex' }, alignItems: 'center', gap: 0.4 }}>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>ALT</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11 }}>ALT</Typography>
                     <Typography variant="caption" sx={{ ...gpsMono, fontSize: '0.7rem' }}>{Math.round(gps.alt * 3.28084)}ft</Typography>
                   </Box>
                   <Box sx={{ display: { xs: 'none', xl: 'flex' }, alignItems: 'center', gap: 0.4 }}>
@@ -265,6 +265,7 @@ const AppHeader: React.FC<Props> = ({
           px: { xs: 1, sm: 1.25 }, py: 0.45, display: { xs: manualHold ? 'none' : 'flex', sm: 'none', md: 'flex' }, alignItems: 'center', gap: 0.75,
           bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
           flexShrink: 0,
+          '@media (max-width: 359.95px)': { display: 'none' },
         }}>
           {hasFix
             ? <SatelliteAltIcon sx={{ fontSize: 14, color: 'primary.main' }} />

@@ -313,7 +313,7 @@ const TransmissionLog: React.FC<Props> = ({
 
             {denseMode === 'line' && (searchResults || tab !== 'browse') && (
                 <Box aria-hidden sx={{
-                    ...denseGrid, px: 1.5, py: 0.6, ...monoFont, fontSize: '0.6rem', letterSpacing: '0.1em', color: 'text.disabled',
+                    ...denseGrid, px: 1.5, py: 0.6, ...monoFont, fontSize: '0.6875rem', letterSpacing: '0.1em', color: 'text.disabled',
                     borderBottom: '1px solid', borderColor: 'surface.border',
                 }}>
                     <span>TIME</span><span>CHANNEL</span><span>TRANSCRIPT</span><span style={{ textAlign: 'right' }}>DUR</span>

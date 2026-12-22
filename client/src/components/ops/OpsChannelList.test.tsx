@@ -68,3 +68,20 @@ it('shows recent successful P25 link checks on the channel row', async () => {
   render(<OpsChannelList rows={[{ channel: ch, live, active: false, signal: 0, held: false, count: 0 }]} loaded onHold={() => {}} onToggleAvoid={() => {}} onEdit={() => {}} />);
   expect(await screen.findByText('LC 57/67')).toBeInTheDocument();
 });
+
+it('keeps Avoid in the row menu, and on the row while it is on', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [] })));
+  const onToggleAvoid = vi.fn();
+  const list = (avoid: boolean) => <OpsChannelList rows={[{ channel: { ...channel, groupId: null, avoid }, active: false, signal: 0, held: false, count: 0 }]}
+    loaded onHold={() => {}} onToggleAvoid={onToggleAvoid} onEdit={() => {}} />;
+  const { rerender } = render(list(false));
+  expect(await screen.findByRole('button', { name: 'Hold Fire' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Stop avoiding Fire' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Fire' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /^Avoid/ }));
+  expect(onToggleAvoid).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+  rerender(list(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop avoiding Fire' }));
+  expect(onToggleAvoid).toHaveBeenCalledTimes(2);
+});

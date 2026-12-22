@@ -10,7 +10,7 @@ export default function LinkQuality({ quality }: { quality: ParallelChannelState
   return (
     <Tooltip title={`P25 link control · ${errors} failed out of ${checks} checks${detail} · Up to 100 results per check. A failed LC check means call details such as the radio ID could not be recovered. Voice may still be audible.`}>
       <Typography component="span" sx={{ flexShrink: 0, whiteSpace: 'nowrap', fontFamily: typography.mono,
-        fontSize: '0.65rem', color: warning ? status.warn : text.secondary }}>
+        fontSize: '0.6875rem', color: warning ? status.warn : text.secondary }}>
         {checks ? `LC ${checks - errors}/${checks}` : `LDU2 ${ldu2Checks - ldu2Errors}/${ldu2Checks}`}
       </Typography>
     </Tooltip>

@@ -24,7 +24,7 @@ function InsightsRail({ stats, activity, sys, devices }: Props) {
   return (
     <>
       <Panel>
-        <Label right={<Typography sx={{ fontSize: '0.62rem', color: text.disabled }}>last 24h</Typography>}>Activity</Label>
+        <Label right={<Typography sx={{ fontSize: '0.6875rem', color: text.disabled }}>last 24h</Typography>}>Activity</Label>
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75, mb: activity.length ? 1.25 : 0 }}>
           <Kpi label="Calls" value={s ? formatCount(s.transmissions) : '—'} sub={thisHour != null ? `${thisHour} this hour` : undefined} />
           <Kpi label="Airtime" value={s ? formatDuration(s.airtimeSeconds) : '—'} sub={s ? `longest ${formatDuration(s.longestSeconds)}` : undefined} />

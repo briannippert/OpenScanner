@@ -55,7 +55,7 @@ export type RequestDelete = (log: CallLog, proceed: () => void) => void;
 export const DeleteContext = createContext<RequestDelete | null>(null);
 /**
  * Ops layout rows: 'line' is one dense line with Play shown and the other buttons on hover; 'touch' (no hover or a
- * narrow window, e.g. a phone) is two lines with the buttons always shown; false is the classic row.
+ * narrow window, e.g. a phone) is stacked, with Play and a menu always shown; false is the classic row.
  */
 export type DenseMode = false | 'line' | 'touch';
 export const DenseContext = createContext<DenseMode>(false);

@@ -1,5 +1,5 @@
 import { createTheme, alpha } from '@mui/material/styles';
-import { surface, accent, status, text, radius, typography, shadow, motion } from './tokens';
+import { surface, accent, status, text, radius, typography, shadow, motion, TOUCH } from './tokens';
 
 /**
  * Central MUI theme, built from design tokens. Dark-only by design (the app is a
@@ -146,6 +146,7 @@ function createAppTheme() {
         styleOverrides: {
           root: {
             borderRadius: radius.sm,
+            [TOUCH]: { minHeight: 44 },
             transition: `background-color ${motion.base} ${motion.easing}, border-color ${motion.base} ${motion.easing}`,
           },
           outlined: { borderColor: surface.borderStrong },
@@ -153,12 +154,17 @@ function createAppTheme() {
       },
       MuiIconButton: {
         styleOverrides: {
-          root: { transition: `background-color ${motion.fast} ${motion.easing}, color ${motion.fast} ${motion.easing}` },
+          root: {
+            transition: `background-color ${motion.fast} ${motion.easing}, color ${motion.fast} ${motion.easing}`,
+            minWidth: 24, minHeight: 24,
+            [TOUCH]: { minWidth: 44, minHeight: 44 },
+          },
         },
       },
       MuiChip: {
         styleOverrides: {
           root: { borderRadius: radius.sm, fontWeight: 600 },
+          clickable: { [TOUCH]: { minHeight: 36 } },
           outlined: { borderColor: surface.borderStrong },
         },
       },

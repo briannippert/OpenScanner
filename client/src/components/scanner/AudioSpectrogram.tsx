@@ -110,7 +110,7 @@ const AudioSpectrogram: React.FC<Props> = ({ analyser, height = 150 }) => {
                 position: 'absolute',
                 top: 5, right: 10,
                 color: 'rgba(255,255,255,0.5)',
-                fontSize: '10px',
+                fontSize: '11px',
                 fontFamily: 'monospace',
                 pointerEvents: 'none'
             }}>

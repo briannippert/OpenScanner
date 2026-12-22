@@ -5,7 +5,7 @@ import { SoloButton } from '../channels/Solo';
 import { SoloContext } from '../channels/SoloContext';
 /** Ops layout: one dense row per channel, with service filters, live state, 24h calls, Hold and Avoid. */
 import { memo, useContext, useMemo, useState } from 'react';
-import { Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, ButtonBase, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -14,15 +14,17 @@ import PanTool from '@mui/icons-material/PanTool';
 import Block from '@mui/icons-material/Block';
 import RadioIcon from '@mui/icons-material/Radio';
 import HearingIcon from '@mui/icons-material/Hearing';
+import Headphones from '@mui/icons-material/Headphones';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { canMonitor, MONITOR_SECONDS } from '../../hooks/useMonitor';
 import type { Channel } from '../../types';
 import { isOnRadio, receiverLabeler } from '../../lib/receivers';
 import { srcLabel, tgLabel, type NameFor } from '../../lib/aliasLabels';
-import { accent, status, surface, text, typography } from '../../theme/tokens';
+import { accent, status, surface, text, TOUCH, typography } from '../../theme/tokens';
 import EmptyState from '../common/EmptyState';
 import PanelSkeleton from '../common/PanelSkeleton';
 import { ago, channelService, SERVICE_COLOR, type ChannelActivity, type ChannelService } from './opsData';
-import { Label, Led, ModeChip, Panel, SignalBar } from './OpsParts';
+import { Label, ModeChip, Panel, SignalBar } from './OpsParts';
 
 interface Props {
   rows: ChannelActivity[];
@@ -88,13 +90,18 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
   const c = r.channel;
   const svc = channelService(c);
   const svcColor = SERVICE_COLOR[svc];
-  const soloed = useContext(SoloContext).solo?.id === c.id && c.id != null;
+  const { solo, toggleSolo } = useContext(SoloContext);
+  const soloed = solo?.id === c.id && c.id != null;
   const pinnedActions = soloed || r.active || r.held || c.avoid || c.effectiveMuted || monitoring;
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const choose = (action: () => void) => () => { setMenuAnchor(null); action(); };
+  const monitorable = onMonitor && !isOnRadio(c) && canMonitor(c.mode);
+  const talking = r.active && (r.live?.sourceID != null || r.live?.targetID != null);
 
   return (
     <Box data-testid="ops-channel" sx={{
       display: 'grid', gridTemplateColumns: '3px minmax(0, 1fr) auto', gap: 1, alignItems: 'center',
-      px: 1, py: 0.75, borderRadius: '8px', opacity: c.avoid ? 0.5 : 1,
+      px: 1, py: 0.75, borderRadius: '8px', opacity: c.avoid ? 0.6 : 1,
       border: '1px solid',
       borderColor: r.held ? alpha(status.warn, 0.35) : r.active ? alpha(accent.main, 0.28) : 'transparent',
       background: r.held
@@ -110,62 +117,81 @@ function ChannelRowInner({ r, receiver, nameFor, onHold, onToggleAvoid, monitori
 
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-          <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: r.held ? status.warn : text.primary, minWidth: 0 }} noWrap title={c.description || c.alphaTag}>
+          {/* Wraps rather than clips: names are long in some fonts, and fonts differ between devices. */}
+          <Typography data-channel-name title={c.description || c.alphaTag} sx={{
+            fontSize: '0.8rem', fontWeight: 600, lineHeight: 1.35, color: r.held ? status.warn : text.primary, minWidth: 0,
+            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere',
+          }}>
             {c.alphaTag}
           </Typography>
           <ModeChip mode={c.mode} />
-          <LinkQuality quality={r.live?.quality} />
         </Box>
-        <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', color: text.secondary }} noWrap>
-          {c.frequency.toFixed(4)}{receiver && ` · ${receiver}`}
-          {r.active && r.live?.sourceID != null ? (
-            <> · <span style={{ color: status.warn }}>{srcLabel(nameFor, r.live.sourceID, c.alphaTag, c.frequency)}</span>
-              {' → '}<span style={{ color: status.info }}>{tgLabel(nameFor, r.live.targetID, c.alphaTag, c.frequency)}</span></>
-          ) : r.held ? ' · held' : c.avoid ? ' · avoided' : r.count > 0 ? ` · ${r.count} calls / 24h` : null}
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+          <Tooltip title={r.active ? 'Receiving now' : `Last heard ${ago(r.lastHeard)} ago · ${r.count} calls in 24h`}>
+            <Typography component="div" sx={{ fontFamily: MONO, fontSize: '0.6875rem', color: text.secondary, flex: 1, minWidth: 0 }} noWrap>
+              <Box component="span" sx={r.active ? { color: accent.main, fontWeight: 700 } : undefined}>{r.active ? 'LIVE' : ago(r.lastHeard)}</Box>
+              {' · '}{c.frequency.toFixed(4)}{r.held ? ' · held' : c.avoid ? ' · avoided' : ''}{receiver && ` · ${receiver}`}
+            </Typography>
+          </Tooltip>
+          {r.live?.quality ? <LinkQuality quality={r.live.quality} /> : r.active ? <LiveBars /> : <SignalBar value={r.signal} width={32} />}
+        </Box>
+        {talking && (
+          <Typography sx={{ fontFamily: MONO, fontSize: '0.6875rem', color: text.secondary }} noWrap>
+            <span style={{ color: status.warn }}>{srcLabel(nameFor, r.live?.sourceID, c.alphaTag, c.frequency)}</span>
+            {' → '}<span style={{ color: status.info }}>{tgLabel(nameFor, r.live?.targetID, c.alphaTag, c.frequency)}</span>
+          </Typography>
+        )}
       </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
-          <Tooltip title={r.active ? 'Receiving now' : `Last heard ${ago(r.lastHeard)} ago · ${r.count} calls in 24h`}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              {r.active && <Led on color={accent.main} />}
-              <Typography sx={{ fontFamily: MONO, fontSize: '0.64rem', fontWeight: r.active ? 700 : 500, color: r.active ? accent.main : text.secondary, lineHeight: 1, whiteSpace: 'nowrap' }}>
-                {r.active ? 'LIVE' : ago(r.lastHeard)}
-              </Typography>
-            </Box>
-          </Tooltip>
-          {r.active ? <LiveBars /> : <SignalBar value={r.signal} width={44} />}
-        </Box>
-
-        <Box className="ch-actions" sx={{
-          display: 'flex',
-          opacity: pinnedActions ? 1 : 0.35,
-          transition: 'opacity 120ms ease',
-        }}>
-          {onMonitor && !isOnRadio(c) && canMonitor(c.mode) && (
-            <Tooltip title={monitoring ? 'Stop monitoring' : `Monitor: open the squelch for ${MONITOR_SECONDS}s (not recorded)`}>
-              <IconButton size="small" onClick={() => onMonitor(c)} sx={{ p: 0.35 }} aria-pressed={monitoring}
-                aria-label={`${monitoring ? 'Stop monitoring' : 'Monitor'} ${c.alphaTag}`}>
-                <HearingIcon sx={{ fontSize: 15, color: monitoring ? status.info : text.disabled }} />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip title={r.held ? 'Resume scanning' : 'Hold'}>
-            <IconButton size="small" onClick={() => onHold(c)} sx={{ p: 0.35 }} aria-pressed={r.held}
-              aria-label={`${r.held ? 'Resume scanning from' : 'Hold'} ${c.alphaTag}`}>
-              <PanTool sx={{ fontSize: 14, color: r.held ? status.warn : text.disabled }} />
+      <Box className="ch-actions" sx={{ display: 'flex', opacity: pinnedActions ? 1 : 0.7, transition: 'opacity 120ms ease', [TOUCH]: { opacity: 1 } }}>
+        {/* These live in the menu, but one that is on stays in view, so a click turns it off. */}
+        {monitoring && onMonitor && (
+          <Tooltip title="Stop monitoring">
+            <IconButton size="small" onClick={() => onMonitor(c)} sx={{ p: 0.35 }} aria-pressed aria-label={`Stop monitoring ${c.alphaTag}`}>
+              <HearingIcon sx={{ fontSize: 15, color: status.info }} />
             </IconButton>
           </Tooltip>
-          <SoloButton channel={c} />
-          <MuteButton channel={c} />
-          <Tooltip title={c.avoid ? 'Stop avoiding' : 'Avoid'}>
-            <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.35 }} aria-pressed={c.avoid}
-              aria-label={`${c.avoid ? 'Stop avoiding' : 'Avoid'} ${c.alphaTag}`}>
-              <Block sx={{ fontSize: 15, color: c.avoid ? status.error : text.disabled }} />
+        )}
+        {soloed && <SoloButton channel={c} />}
+        {c.avoid && (
+          <Tooltip title="Stop avoiding">
+            <IconButton size="small" onClick={() => onToggleAvoid(c)} sx={{ p: 0.35 }} aria-pressed aria-label={`Stop avoiding ${c.alphaTag}`}>
+              <Block sx={{ fontSize: 15, color: status.error }} />
             </IconButton>
           </Tooltip>
-        </Box>
+        )}
+        <Tooltip title={r.held ? 'Resume scanning' : 'Hold'}>
+          <IconButton size="small" onClick={() => onHold(c)} sx={{ p: 0.35 }} aria-pressed={r.held}
+            aria-label={`${r.held ? 'Resume scanning from' : 'Hold'} ${c.alphaTag}`}>
+            <PanTool sx={{ fontSize: 14, color: r.held ? status.warn : text.secondary }} />
+          </IconButton>
+        </Tooltip>
+        <MuteButton channel={c} />
+        <IconButton size="small" onClick={e => setMenuAnchor(e.currentTarget)} sx={{ p: 0.35 }} title="More"
+          aria-haspopup="menu" aria-expanded={!!menuAnchor} aria-label={`More actions for ${c.alphaTag}`}>
+          <MoreHorizIcon sx={{ fontSize: 17, color: text.secondary }} />
+        </IconButton>
+        {menuAnchor && (
+          <Menu anchorEl={menuAnchor} open onClose={() => setMenuAnchor(null)}>
+            {monitorable && (
+              <MenuItem onClick={choose(() => onMonitor(c))}>
+                <ListItemIcon><HearingIcon fontSize="small" /></ListItemIcon>
+                <ListItemText primary={monitoring ? 'Stop monitoring' : 'Monitor'}
+                  secondary={monitoring ? undefined : `Opens the squelch for ${MONITOR_SECONDS}s, not recorded`} />
+              </MenuItem>
+            )}
+            {c.id != null && (
+              <MenuItem onClick={choose(() => toggleSolo(c))}>
+                <ListItemIcon><Headphones fontSize="small" /></ListItemIcon>
+                <ListItemText primary={soloed ? 'Stop soloing' : 'Solo'} secondary={soloed ? undefined : 'Only you hear the change'} />
+              </MenuItem>
+            )}
+            <MenuItem onClick={choose(() => onToggleAvoid(c))}>
+              <ListItemIcon><Block fontSize="small" /></ListItemIcon>
+              <ListItemText primary={c.avoid ? 'Stop avoiding' : 'Avoid'} secondary={c.avoid ? undefined : 'Leaves the channel out of the scan'} />
+            </MenuItem>
+          </Menu>
+        )}
       </Box>
     </Box>
   );
@@ -229,10 +255,12 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
                   onClick={() => setSvcFilter(f.id)}
                   aria-pressed={selected}
                   sx={{
-                    fontSize: '0.68rem',
+                    fontSize: '0.6875rem',
                     fontWeight: 600,
                     px: 1,
                     py: 0.3,
+                    minHeight: 24,
+                    [TOUCH]: { minHeight: 36, px: 1.5 },
                     borderRadius: '6px',
                     color: selected ? text.primary : text.secondary,
                     bgcolor: selected ? surface.raised : 'transparent',
@@ -270,7 +298,7 @@ function OpsChannelList({ rows, loaded, nameFor, onHold, onToggleAvoid, onEdit, 
                   <Box sx={{ minWidth: 0, textAlign: 'left' }}>
                     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}>
                       <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 700 }}>{g.name}</Typography>
-                      <Typography sx={{ fontSize: '0.68rem', color: text.secondary }}>{members.length}</Typography>
+                      <Typography sx={{ fontSize: '0.6875rem', color: text.secondary }}>{members.length}</Typography>
                     </Box>
                     {onAir.length > 0 && (
                       <Typography id={liveId} noWrap sx={{ fontSize: '0.7rem', fontWeight: 600, color: accent.main }}>

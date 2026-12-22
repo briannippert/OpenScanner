@@ -214,7 +214,7 @@ const RfWaterfallDebug: React.FC<Props> = ({ data, height = 500 }) => {
                 position: 'absolute',
                 bottom: 10, right: 10,
                 color: 'rgba(0,255,0,0.5)',
-                fontSize: '10px',
+                fontSize: '11px',
                 fontFamily: 'monospace',
                 pointerEvents: 'none',
                 background: 'rgba(0,0,0,0.4)',

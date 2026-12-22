@@ -372,7 +372,7 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
                     <Chip
                       size="small"
                       label={`${count} calls`}
-                      sx={{ height: 18, fontSize: 10, fontWeight: 700, flexShrink: 0 }}
+                      sx={{ height: 18, fontSize: 11, fontWeight: 700, flexShrink: 0 }}
                       aria-label={`${count} calls about this incident`}
                     />
                   )}
@@ -467,7 +467,7 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
             label={connected ? 'LIVE' : 'OFFLINE'}
             color={connected ? 'primary' : 'default'}
             variant={connected ? 'filled' : 'outlined'}
-            sx={{ fontSize: 10, height: 20, fontWeight: 700 }}
+            sx={{ fontSize: 11, height: 20, fontWeight: 700 }}
           />
         </Stack>
 
