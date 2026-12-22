@@ -110,6 +110,14 @@ This starts a dedicated Vite server on port `15371`, mocks every API and WebSock
 
 The server exposes a REST API, documented with Swagger at `/swagger` on any running instance, for example `http://<your-device-ip>/swagger`.
 
+Requests that a browser sends from another website are refused with `403`, because the API has no login. Programs such as `curl`, the desktop app and the phone apps are not affected. To let a web page of your own use the API, list its origin in `config/appsettings.json` in the install directory, then restart OpenScanner:
+
+```json
+{ "AllowedOrigins": ["https://wall.example"] }
+```
+
+This does not replace a login: anyone who can reach the device on your network can still control it, so don't expose it to the internet.
+
 ## Releases
 
 Releases are cut manually: **Actions → Release → Run workflow** on `main`.

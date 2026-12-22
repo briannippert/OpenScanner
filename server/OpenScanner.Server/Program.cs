@@ -149,7 +149,9 @@ app.Services.GetRequiredService<OpenScanner.Server.Audio.AudioMixer>().SetStereo
     await app.Services.GetRequiredService<IDatabase>().GetSettingAsync("StereoLayout"));
 
 app.UseResponseCompression();
-app.UseCors(c => c.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+var allowedOrigins = SameOriginGuard.AllowedOrigins(app.Configuration);
+app.UseSameOriginGuard(allowedOrigins);
+app.UseCors(c => c.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader());
 app.UseWebSockets();
 app.UseOpenApi();
 app.UseSwaggerUi(config => 

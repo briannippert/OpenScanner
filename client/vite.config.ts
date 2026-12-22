@@ -49,26 +49,27 @@ export default defineConfig({
   ],
   server: {
     allowedHosts: true,
+    // Host is passed on unchanged: the server refuses requests whose Origin is not its own.
     proxy: {
       '/api': {
         target: 'http://localhost:5212',
-        changeOrigin: true,
+        changeOrigin: false,
         secure: false,
       },
       '/audio': {
         target: 'http://localhost:5212',
-        changeOrigin: true,
+        changeOrigin: false,
         secure: false,
       },
       '/swagger': {
         target: 'http://localhost:5212',
-        changeOrigin: true,
+        changeOrigin: false,
         secure: false,
       },
       '/ws': {
         target: 'ws://localhost:5212',
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
       }
     }
   },
