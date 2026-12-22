@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from '../test/fakeSocket';
-import { useAudioPipeline } from './useAudioPipeline';
+import { MUTED_GRACE_MS, useAudioPipeline } from './useAudioPipeline';
 
 const opus = vi.hoisted(() => ({ codec: 'pcm', create: vi.fn() }));
 vi.mock('../audio/opusStream', async (original) => ({
@@ -291,5 +291,74 @@ describe('live audio', () => {
     expect(FakeSocket.last().url).toContain('codec=pcm');
     hook.unmount();
     expect(FakeSocket.last().closed).toBe(true);
+  });
+});
+
+describe('muting', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const wait = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  async function open(volume: number) {
+    const hook = renderHook((p: { volume: number }) => useAudioPipeline(p.volume), { initialProps: { volume } });
+    await wait();
+    return { hook, setVolume: async (v: number) => { hook.rerender({ volume: v }); await wait(); } };
+  }
+
+  it('drops the live stream after a moment and brings it back at once', async () => {
+    const { setVolume } = await open(0.5);
+    await setVolume(0);
+    await wait(MUTED_GRACE_MS - 100);
+    expect(FakeSocket.last().closed).toBe(false);
+    await wait(200);
+    expect(FakeSocket.last().closed).toBe(true);
+    FakeSocket.last().drop();
+    await wait(60_000);
+    expect(FakeSocket.all).toHaveLength(1); // stays away while muted
+
+    await setVolume(0.5);
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(FakeSocket.last().closed).toBe(false);
+  });
+
+  it('keeps the stream when the volume only passes through zero', async () => {
+    const { setVolume } = await open(0.5);
+    await setVolume(0);
+    await wait(1000);
+    await setVolume(0.3);
+    await wait(MUTED_GRACE_MS * 2);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(FakeSocket.last().closed).toBe(false);
+  });
+
+  it('does not connect at all when the page opens muted', async () => {
+    const { setVolume } = await open(0);
+    await wait(60_000);
+    expect(FakeSocket.all).toHaveLength(0);
+    await setVolume(1);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('is not upset by the old connection closing late', async () => {
+    const { setVolume } = await open(0.5);
+    act(() => { window.dispatchEvent(new Event('click')); });
+    await wait();
+    const old = FakeSocket.last();
+    await setVolume(0);
+    await wait(MUTED_GRACE_MS);
+    await setVolume(0.5);
+    FakeSocket.last().message('AUDIO_FORMAT', { codec: 'pcm_s16le', channels: 2 });
+    old.drop();
+    old.raw(new Int16Array(4).buffer);
+    await wait(3000);
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(sources).toHaveLength(0);
+    FakeSocket.last().raw(new Int16Array(4).buffer);
+    expect(sources[0].buffer!.numberOfChannels).toBe(2);
+  });
+
+  it('still plays recordings', async () => {
+    const { hook } = await open(0);
+    await act(async () => { await hook.result.current.playRawAudio('c1', 'c1.wav'); });
+    expect(hook.result.current.playingId).toBe('c1');
   });
 });

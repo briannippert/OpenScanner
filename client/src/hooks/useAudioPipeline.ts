@@ -38,12 +38,16 @@ function computePeaks(buffer: AudioBuffer, buckets = 400): number[] {
   return max > 0 ? peaks.map(p => p / max) : peaks;
 }
 
+/** How long the volume stays at zero before the live stream is dropped, so dragging past zero doesn't reconnect. */
+export const MUTED_GRACE_MS = 5000;
+
 /**
  * Owns the Web Audio pipeline: the shared AudioContext, gain/filter/analyser
  * graph, live PCM streaming over the audio WebSocket, and recorded-clip
  * playback with a seekable transport (position, pause, rate) for the Now Playing bar.
  *
- * @param volume 0..1, driven by the header slider. Gain is smoothed toward it.
+ * @param volume 0..1, driven by the header slider. Gain is smoothed toward it. At zero the live stream is
+ *   disconnected after a moment to save bandwidth, and comes back as soon as the volume does.
  * @param options.live Stream live scanner audio (default true). The map page turns this
  *   off until the user asks for it, so it only plays recorded clips.
  * @param options.onEnded Called when a recording finishes (true) or can't be loaded (false). Returns whether it started
@@ -53,6 +57,15 @@ function computePeaks(buffer: AudioBuffer, buckets = 400): number[] {
 export function useAudioPipeline(volume: number, options: { live?: boolean; solo?: string | null; onEnded?: (ok: boolean) => boolean } = {}) {
   const live = options.live ?? true;
   const solo = options.solo ?? null;
+  const muted = volume === 0;
+  const [mutedLong, setMutedLong] = useState(muted);
+  if (!muted && mutedLong) setMutedLong(false);
+  useEffect(() => {
+    if (!muted) return;
+    const timer = setTimeout(() => setMutedLong(true), MUTED_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [muted]);
+  const streaming = live && !mutedLong;
   const [isAudioInitialized, setIsAudioInitialized] = useState(false);
   const [audioAnalyser, setAudioAnalyser] = useState<AnalyserNode | undefined>(undefined);
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
@@ -449,7 +462,7 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
   // Live audio WebSocket. The server sends whichever codec we ask for: Opus (~24 kbps) where the
   // browser can decode it, raw Int16 PCM (768 kbps) otherwise.
   useEffect(() => {
-    if (!live) return;
+    if (!streaming) return;
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsAudioBase = `${wsProtocol}//${window.location.host}/ws/audio`;
     let closed = false;
@@ -549,11 +562,14 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
         if (soloRef.current !== requested) ws.send(JSON.stringify({ type: 'SOLO', channel: soloRef.current }));
       };
       ws.onclose = () => {
+        // Closed on purpose, and already cleaned up. A new connection may be using the refs by now.
+        if (closed) return;
         closeDecoder();
         formatRef.current = null;
-        if (!closed) reconnectTimer = setTimeout(() => { void connectAudioWs(); }, 3000);
+        reconnectTimer = setTimeout(() => { void connectAudioWs(); }, 3000);
       };
       ws.onmessage = (event) => {
+        if (closed) return;
         if (typeof event.data === 'string') {
           const fmt = parseAudioFormat(event.data);
           if (fmt) applyFormat(fmt);
@@ -613,11 +629,14 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
       if (reconnectTimer) clearTimeout(reconnectTimer);
       window.removeEventListener('click', resumeAudio);
       closeDecoder();
+      formatRef.current = null;
+      workletNodeRef.current?.port.postMessage({ type: 'reset' });
       wsAudio.current?.close();
+      wsAudio.current = null;
     };
     // ensureCtx/ensureLiveGraph/pushSamples are stable (memoized with empty deps); listed to
     // satisfy exhaustive-deps without re-running the socket setup.
-  }, [live, ensureCtx, ensureLiveGraph, pushSamples]);
+  }, [streaming, ensureCtx, ensureLiveGraph, pushSamples]);
 
   return {
     isAudioInitialized,

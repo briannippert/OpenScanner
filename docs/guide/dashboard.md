@@ -81,7 +81,7 @@ read stored reports, including locations and text. Restrict access accordingly.
 | GPS | With a GPS receiver: satellites, position, altitude and speed. Hidden on small screens. |
 | **RESUME** | Shown while a channel is held. Click it to go back to scanning. |
 | **Solo** | Shown while you [solo a channel](channels.md#solo-a-channel). Click it to hear all channels again. |
-| Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
+| Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. After five seconds at zero, live audio stops being sent to this browser, which saves data; the level meter and spectrum in the classic layout go still until you turn it up again. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 
 The left navigation rail opens these views and tools. Select **Expand menu** at the bottom of the rail to show labels; your choice is saved in this browser. On phones, use the header's menu, which also holds the volume slider and shows **Update available** when there is a newer release:
