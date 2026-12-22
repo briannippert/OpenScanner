@@ -25,7 +25,7 @@ const update = (n: number, active: number[] = []): Update => ({
   payload: {
     ...scannerState, status: active.length ? 'RECEIVING' : 'SCANNING', signalStrength: n % 7, currentFrequency: null, currentChannel: null,
     parallelChannels: channels.map((channel, i) => ({
-      channel, isActive: active.includes(i), signalStrength: active.includes(i) ? -20 - (n % 5) * 3 : -55 + (n % 9) / 10,
+      channelId: channel.id, isActive: active.includes(i), signalStrength: active.includes(i) ? -20 - (n % 5) * 3 : -55 + (n % 9) / 10,
       isRecording: active.includes(i),
     })),
   },

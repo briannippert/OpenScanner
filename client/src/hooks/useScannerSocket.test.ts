@@ -106,6 +106,32 @@ describe('live messages', () => {
     expect(s().scannerState.devices![0].status).toBe('IDLE');
   });
 
+  it('fills in scanned channels from its own list, and fetches the list again once for one it lacks', async () => {
+    replies['GET /api/channels'] = { body: [channel()] };
+    const { s, ws } = await start();
+    const update = (signalStrength: number, ...ids: number[]) => act(() => ws().message('STATE_UPDATE', {
+      status: 'SCANNING', signalStrength, parallelChannels: ids.map(channelId => ({ channelId, isActive: true, signalStrength: -20, isRecording: false })),
+    }));
+    const names = () => s().scannerState.parallelChannels!.map(p => p.channel.alphaTag);
+    const fetches = () => gets.filter(u => u === '/api/channels').length;
+    expect(ws().url).toContain('?state=compact');
+    update(1, 1);
+    expect(names()).toEqual(['PD']);
+
+    replies['GET /api/channels'] = { body: [channel(), channel({ id: 2, frequency: 156, alphaTag: 'Fire' })] };
+    const before = fetches();
+    update(2, 1, 2, 3);
+    await settle();
+    expect(names()).toEqual(['PD', 'Fire']);
+    update(3, 1, 2, 3);
+    await settle();
+    const after = fetches();
+    update(4, 1, 2, 3);
+    await settle();
+    expect(after).toBeGreaterThan(before);
+    expect(fetches()).toBe(after);
+  });
+
   it('puts a new call first and updates one already listed in place', async () => {
     const { s, ws } = await start();
     act(() => ws().message('NEW_LOG', log('new')));

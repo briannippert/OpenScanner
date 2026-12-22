@@ -230,7 +230,7 @@ app.Map("/ws/control", async (HttpContext context) =>
     if (context.WebSockets.IsWebSocketRequest)
     {
         using var ws = await context.WebSockets.AcceptWebSocketAsync();
-        await wsBroadcaster.HandleControlConnection(ws);
+        await wsBroadcaster.HandleControlConnection(ws, CompactState.Parse(context.Request.Query["state"]));
     }
     else
     {
