@@ -18,7 +18,7 @@ import SegmentedControl from '../common/SegmentedControl';
 import ConfirmDialog from '../common/ConfirmDialog';
 import { transmissionQuery, useTransmissionPages, type PageStatus } from '../../hooks/useTransmissionPages';
 import {
-    AliasContext, DeleteContext, DenseContext, HideIncompleteRadioIdsContext, type DenseMode, HIGHLIGHT, HighlightContext,
+    AliasContext, DeleteContext, DenseContext, HideIncompleteRadioIdsContext, type DenseMode, HIGHLIGHT, HighlightContext, PlayFromContext,
     type HighlightRequest, type LogFilter, type LogNodeProps, type LogTab, type RequestDelete, denseGrid,
     filterParams, formatLogTime, matchesFilter, monoFont, rowBorder,
 } from './logShared';
@@ -33,6 +33,10 @@ interface Props {
     liveLogs: CallLog[];
     playingId: string | null;
     onPlay: (id: string, path: string, duration?: number, label?: string) => void;
+    /** Plays a call and every later one in the list. */
+    onPlayFrom?: (log: CallLog) => void;
+    /** Told which calls the list shows, newest first, so playback can move along them. */
+    onCallsShown?: (calls: readonly CallLog[]) => void;
     onDelete: (id: string) => void;
     highlight?: HighlightRequest | null;
     /** False while the initial history fetch is in flight (drives skeletons). */
@@ -50,7 +54,7 @@ interface Props {
 }
 
 const TransmissionLog: React.FC<Props> = ({
-    liveLogs, playingId, onPlay, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false,
+    liveLogs, playingId, onPlay, onPlayFrom, onCallsShown, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false,
     aiEnabled = false, incidentSummaries,
 }) => {
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
@@ -200,6 +204,11 @@ const TransmissionLog: React.FC<Props> = ({
         return [...live, ...rest];
     }, [liveLogs, filter, toneOutIds, olderAnchor, older.items]);
 
+    // The history tree and a search still loading have no list to play through; playback keeps the last one.
+    const searching = !!searchQuery.trim();
+    const shownCalls = searching ? (searchResults && !searchLoading ? searchResults : null) : tab === 'recent' ? recentLogs : null;
+    useEffect(() => { if (shownCalls) onCallsShown?.(shownCalls); }, [shownCalls, onCallsShown]);
+
     // Initial load of years
     useEffect(() => {
         fetch('/api/history/years')
@@ -222,6 +231,7 @@ const TransmissionLog: React.FC<Props> = ({
         <AliasContext.Provider value={nameFor ?? null}>
         <HighlightContext.Provider value={highlight ?? null}>
         <DeleteContext.Provider value={requestDelete}>
+        <PlayFromContext.Provider value={!searchResults && tab === 'browse' ? null : onPlayFrom ?? null}>
         <DenseContext.Provider value={denseMode}>
         <Box data-testid="transmission-log" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{
@@ -378,7 +388,7 @@ const TransmissionLog: React.FC<Props> = ({
                         )}
                     </List>
                 ) : tab === 'favorites' ? (
-                    <FavoritesList filter={filter} playingId={playingId} onPlay={onPlay} onDelete={onDelete} onFavoriteToggle={handleFavoriteToggle}
+                    <FavoritesList onCallsShown={onCallsShown} filter={filter} playingId={playingId} onPlay={onPlay} onDelete={onDelete} onFavoriteToggle={handleFavoriteToggle}
                         groupingActive={groupingActive} summaries={mergedSummaries} />
                 ) : (
                     <>
@@ -407,6 +417,7 @@ const TransmissionLog: React.FC<Props> = ({
             </ConfirmDialog>
         </Box>
         </DenseContext.Provider>
+        </PlayFromContext.Provider>
         </DeleteContext.Provider>
         </HighlightContext.Provider>
         </AliasContext.Provider>
@@ -416,11 +427,13 @@ const TransmissionLog: React.FC<Props> = ({
 
 // Fetched each time the Favorites tab opens (switching tabs unmounts it), one page at
 // a time. The tone-out filter runs on the server so it covers every starred recording.
-const FavoritesList = ({ filter, playingId, onPlay, onDelete, onFavoriteToggle, groupingActive, summaries }: {
+const FavoritesList = ({ filter, playingId, onPlay, onDelete, onFavoriteToggle, groupingActive, summaries, onCallsShown }: {
+    onCallsShown?: (calls: readonly CallLog[]) => void;
     filter: LogFilter; groupingActive: boolean; summaries?: ReadonlyMap<string, IncidentSummary>;
 } & LogNodeProps) => {
     const favorites = useTransmissionPages(transmissionQuery({ favorites: true, ...filterParams(filter) }));
-    const { remove } = favorites;
+    const { remove, items, status } = favorites;
+    useEffect(() => { if (items.length > 0 || status === 'loaded') onCallsShown?.(items); }, [items, status, onCallsShown]);
 
     const handleDelete = useCallback((id: string) => {
         remove(id);

@@ -59,7 +59,9 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
             dense
             liveLogs={scanner.callLog}
             playingId={audio.playingId}
-            onPlay={audio.playRawAudio}
+            onPlay={app.queue.playOne}
+            onPlayFrom={app.queue.playFrom}
+            onCallsShown={app.queue.setCalls}
             onDelete={scanner.deleteEntry}
             highlight={app.highlightLog}
             loaded={scanner.logLoaded}

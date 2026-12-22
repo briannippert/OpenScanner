@@ -69,7 +69,7 @@ test.describe('desktop', () => {
     await load(page);
     await page.getByRole('button', { name: 'Expand menu' }).click();
     await page.getByRole('button', { name: /Search commands/ }).click();
-    await page.getByPlaceholder('Search transcripts, channels, or commands…').fill('Orchard');
+    await page.getByPlaceholder('Search calls, channels, settings…').fill('Orchard');
     await expect(page.getByRole('button', { name: /County Fire Disp.*Orchard Lane/ }).first()).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `${ASSETS}/transcript-search.png` });

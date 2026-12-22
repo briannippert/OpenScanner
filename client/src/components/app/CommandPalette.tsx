@@ -18,8 +18,14 @@ import BugReportIcon from '@mui/icons-material/BugReport';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ArticleIcon from '@mui/icons-material/Article';
+import TuneIcon from '@mui/icons-material/Tune';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
 import type { CallLog, Channel } from '../../types';
+import { isDesktopApp } from '../../lib/desktop';
+import { SETTINGS_INDEX, SETTINGS_PAGES, type SettingsSection } from '../settings/settingsSections';
 import { sameFrequency } from '../../lib/frequency';
+
+const SETTINGS_SECTION = 'Settings';
 
 interface Command {
   id: string;
@@ -40,6 +46,11 @@ interface Props {
   onResume: () => void;
   onSkip: () => void;
   onOpenSettings: () => void;
+  /** Opens Settings on a page, pointing out one setting there if given. */
+  onOpenSettingsAt: (section: SettingsSection, setting?: string) => void;
+  /** False when the only receiver is a radio: Settings has no tuner page then. */
+  hasSdr?: boolean;
+  onOpenShortcuts: () => void;
   onOpenFireTones: () => void;
   onOpenChannels: () => void;
   onOpenAliases: () => void;
@@ -59,7 +70,7 @@ interface Props {
 
 const CommandPalette: React.FC<Props> = ({
   open, onClose, channels, manualHold, onHold, onResume, onSkip,
-  onOpenSettings, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenTransmission, onOpenMap, onOpenReport,
+  onOpenSettings, onOpenSettingsAt, hasSdr = true, onOpenShortcuts, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenTransmission, onOpenMap, onOpenReport,
 }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -106,14 +117,31 @@ const CommandPalette: React.FC<Props> = ({
       { id: 'systemDebug', label: 'System debug', section: 'Actions', icon: <BugReportIcon fontSize="small" />, keywords: 'system debug diagnostics cpu memory temperature services support package logs', run: run(onOpenSystemDebug) },
       { id: 'update', label: 'Software update', section: 'Actions', icon: <SystemUpdateIcon fontSize="small" />, keywords: 'software update upgrade version release beta stable about', run: run(onOpenUpdate) },
       { id: 'fullscreen', label: 'Toggle fullscreen', section: 'Actions', icon: <FullscreenIcon fontSize="small" />, keywords: 'fullscreen full screen', run: run(onToggleFullscreen) },
+      { id: 'shortcuts', label: 'Keyboard shortcuts', section: 'Actions', icon: <KeyboardIcon fontSize="small" />, keywords: 'keys help hotkeys', run: run(onOpenShortcuts) },
     ];
-    return [...actionCmds, ...channelCmds];
-  }, [channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenMap, onOpenReport, onClose]);
+    const settingCmds: Command[] = SETTINGS_INDEX
+      .filter(s => (hasSdr || s.section !== 'radios') && !(isDesktopApp() && s.section === 'power'))
+      .map(s => ({
+        id: `setting-${s.section}-${s.setting ?? ''}`,
+        label: s.setting ?? `${SETTINGS_PAGES[s.section]} settings`,
+        hint: s.setting && SETTINGS_PAGES[s.section],
+        section: SETTINGS_SECTION,
+        icon: <TuneIcon fontSize="small" />,
+        keywords: `${SETTINGS_PAGES[s.section]} settings ${s.keywords}`,
+        run: run(() => onOpenSettingsAt(s.section, s.setting)),
+      }));
+    return [...actionCmds, ...channelCmds, ...settingCmds];
+  }, [onOpenSettingsAt, hasSdr, onOpenShortcuts, channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenMap, onOpenReport, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter(c => (c.label + ' ' + c.keywords).toLowerCase().includes(q));
+    // Settings are many, so they appear only once something is typed.
+    if (!q) return commands.filter(c => c.section !== SETTINGS_SECTION);
+    const words = q.split(/\s+/);
+    return commands.filter(c => {
+      const text = `${c.label} ${c.keywords}`.toLowerCase();
+      return words.every(w => text.includes(w));
+    });
   }, [commands, query]);
 
   const searchTerm = query.trim();
@@ -194,7 +222,7 @@ const CommandPalette: React.FC<Props> = ({
           fullWidth
           variant="outlined"
           size="small"
-          placeholder="Search transcripts, channels, or commands…"
+          placeholder="Search calls, channels, settings…"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setActive(0); }}
           onKeyDown={onKeyDown}

@@ -170,12 +170,26 @@ Press ++ctrl+k++ (++cmd+k++ on a Mac), or click the search icon in the header, a
 
 - Hold a channel, or resume from it, by typing its name.
 - Find recorded transmissions by transcript text and open a result in Live Ops.
+- Find a setting by name, such as *gain* or *ntfy topic*. Settings opens on its page with that setting marked.
 - Resume scanning or skip the current transmission.
 - Open channel management, statistics, fire tone-outs, radio aliases, settings, software update, System Debug or the RF debug view.
 - Open the call map or daily report, when AI call analysis is on.
-- Toggle fullscreen.
+- Toggle fullscreen, or list the keyboard shortcuts.
 
 ![Transcript results in the header search](../assets/transcript-search.png){ .screenshot }
+
+## Keyboard shortcuts
+
+These work on the dashboard while you are not typing and no dialog or menu is open. Press ++question++ to see the list in the app.
+
+| Key | Action |
+| --- | --- |
+| ++h++ | Hold the current channel, or resume scanning |
+| ++s++ | Skip the current transmission |
+| ++m++ | Mute or unmute this browser |
+| ++k++ | Pause or continue the recording |
+| ++n++ / ++p++ | Play the next (newer) or previous (older) call. With nothing playing, both play the newest call |
+| ++question++ | Show the list |
 
 ## History
 

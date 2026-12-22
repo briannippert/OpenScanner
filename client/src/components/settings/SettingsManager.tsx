@@ -1,5 +1,5 @@
 import { calibration } from '../../lib/radios';
-import React, { memo, useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
+import React, { createContext, memo, use, useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import {
     Button, Switch,
     Box, CircularProgress, TextField,
@@ -30,7 +30,7 @@ import { useHideIncompleteRadioIds } from '../../hooks/useRadioIdVisibility';
 import FormDialog from '../common/FormDialog';
 import { apiBase, apiFetch, apiJson } from '../common/apiBase';
 import type { AiCapabilities, ScannerState, UpdateState } from '../../types';
-import type { SettingsSection } from './settingsSections';
+import { SETTINGS_PAGES, type SettingsFocus, type SettingsSection } from './settingsSections';
 import { isDesktopApp } from '../../lib/desktop';
 import NumberField from './NumberField';
 import RadiosSection from './RadiosSection';
@@ -155,6 +155,8 @@ interface Props {
     /** The page showing. Optional: without it Settings keeps track of the page itself. */
     section?: SettingsSection;
     onSectionChange?: (section: SettingsSection) => void;
+    /** A setting to scroll to and mark, when Settings was opened from a search for it. */
+    focus?: SettingsFocus | null;
     /** Marks the Software Update page while a newer release is waiting. */
     updateAvailable?: boolean;
     /** Live update console and state from the control WebSocket, for the Software Update page. */
@@ -214,17 +216,34 @@ const Section: React.FC<{ title?: string; children: React.ReactNode }> = ({ titl
     </Box>
 );
 
+const FocusContext = createContext<SettingsFocus | null>(null);
+// Rows remount while settings reload; scroll to a searched-for one only the first time.
+const scrolledTo = new WeakSet<SettingsFocus>();
+
 // One settings row: label + description on the left, control on the right.
 // On a narrow screen a wide control (a select, a text field) wraps under the label.
-const Row: React.FC<{ label: string; description?: string; control: React.ReactNode }> = ({ label, description, control }) => (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, py: 0.75 }}>
+const Row: React.FC<{ label: string; description?: string; control: React.ReactNode }> = ({ label, description, control }) => {
+    const focus = use(FocusContext);
+    const focused = focus?.setting === label;
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!focus || !focused || scrolledTo.has(focus)) return;
+        scrolledTo.add(focus);
+        ref.current?.scrollIntoView?.({ block: 'center' });
+    }, [focus, focused]);
+    return (
+    <Box ref={ref} data-focused={focused || undefined} sx={{
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, py: 0.75,
+        ...(focused && { mx: -1, px: 1, borderRadius: 1, bgcolor: 'action.selected', boxShadow: (t) => `inset 3px 0 0 ${t.palette.primary.main}` }),
+    }}>
         <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
             <Typography variant="body2" fontWeight={600}>{label}</Typography>
             {description && <Typography variant="caption" color="text.secondary">{description}</Typography>}
         </Box>
         <Box sx={{ flexShrink: 0, maxWidth: '100%' }}>{control}</Box>
     </Box>
-);
+    );
+};
 
 const BOOT_TIME_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
 
@@ -247,7 +266,7 @@ const UptimeRow: React.FC<{ bootedAt: number }> = ({ bootedAt }) => {
 
 const SettingsManager: React.FC<Props> = ({
     open, onClose, onRecordingsDeleted, scannerState, onOpenData, onOpenRfDebug, onOpenTenCodes, hasSdr = true,
-    section: sectionProp, onSectionChange, updateAvailable,
+    section: sectionProp, onSectionChange, focus = null, updateAvailable,
     updateLog = NO_LOG, updateState = 'idle', onSeedUpdate = noSeed, onDownloadSupport,
 }) => {
     // RF Spectrum Debug is a dialog of its own, so leave Settings before opening it.
@@ -530,16 +549,16 @@ const SettingsManager: React.FC<Props> = ({
     const hasRadios = !!sdrs.radios && sdrs.radios.devices.length > 0;
     type Page = { id: SettingsSection; label: string; icon: React.ReactElement; group: 'Settings' | 'System' };
     const allPages: Page[] = [
-        { id: 'audio', label: 'Audio', icon: <GraphicEqIcon />, group: 'Settings' },
-        { id: 'transcription', label: 'Transcription', icon: <SubtitlesIcon />, group: 'Settings' },
-        ...(hasSdr ? [{ id: 'radios' as const, label: hasRadios ? 'Radios' : 'SDR Tuning', icon: <SettingsInputAntennaIcon />, group: 'Settings' as const }] : []),
-        { id: 'notifications', label: 'Notifications', icon: <NotificationsIcon />, group: 'Settings' },
-        { id: 'calls', label: 'Call Information', icon: <CallIcon />, group: 'Settings' },
-        { id: 'storage', label: 'Recordings & Storage', icon: <StorageIcon />, group: 'Settings' },
-        { id: 'display', label: 'Display', icon: <DashboardIcon />, group: 'Settings' },
-        { id: 'update', label: 'Software Update', icon: <SystemUpdateIcon />, group: 'System' },
-        { id: 'diagnostics', label: 'Diagnostics', icon: <BugReportIcon />, group: 'System' },
-        { id: 'power', label: 'Power', icon: <PowerSettingsNewIcon />, group: 'System' },
+        { id: 'audio', label: SETTINGS_PAGES.audio, icon: <GraphicEqIcon />, group: 'Settings' },
+        { id: 'transcription', label: SETTINGS_PAGES.transcription, icon: <SubtitlesIcon />, group: 'Settings' },
+        ...(hasSdr ? [{ id: 'radios' as const, label: hasRadios ? 'Radios' : SETTINGS_PAGES.radios, icon: <SettingsInputAntennaIcon />, group: 'Settings' as const }] : []),
+        { id: 'notifications', label: SETTINGS_PAGES.notifications, icon: <NotificationsIcon />, group: 'Settings' },
+        { id: 'calls', label: SETTINGS_PAGES.calls, icon: <CallIcon />, group: 'Settings' },
+        { id: 'storage', label: SETTINGS_PAGES.storage, icon: <StorageIcon />, group: 'Settings' },
+        { id: 'display', label: SETTINGS_PAGES.display, icon: <DashboardIcon />, group: 'Settings' },
+        { id: 'update', label: SETTINGS_PAGES.update, icon: <SystemUpdateIcon />, group: 'System' },
+        { id: 'diagnostics', label: SETTINGS_PAGES.diagnostics, icon: <BugReportIcon />, group: 'System' },
+        { id: 'power', label: SETTINGS_PAGES.power, icon: <PowerSettingsNewIcon />, group: 'System' },
     ];
     const pages = allPages.filter(p => !isDesktopApp() || (p.id !== 'update' && p.id !== 'power'));
     const section: SettingsSection = updateBusy ? 'update'
@@ -1328,7 +1347,7 @@ const SettingsManager: React.FC<Props> = ({
                         </Box>
                     ) : (
                         <Suspense fallback={<Box display="flex" justifyContent="center" p={4}><CircularProgress /></Box>}>
-                            {renderPage()}
+                            <FocusContext value={focus}>{renderPage()}</FocusContext>
                         </Suspense>
                     )}
                 </Box>

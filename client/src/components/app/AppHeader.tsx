@@ -30,6 +30,7 @@ import type { AppView } from '../../hooks/useAppView';
 import { accent, surface, text, typography } from '../../theme/tokens';
 import StatusChip from '../common/StatusChip';
 import { SoloChip } from '../channels/Solo';
+import { paletteShortcut } from '../../lib/shortcuts';
 
 type Gps = ScannerState['gps'];
 
@@ -46,6 +47,7 @@ interface Props {
   gps?: Gps;
   volume: number;
   onVolumeChange: (v: number) => void;
+  onToggleMute: () => void;
   manualHold?: number;
   onResume: () => void;
   isFullscreen: boolean;
@@ -64,7 +66,6 @@ interface Props {
 }
 
 const MONO = typography.mono;
-const PRE_MUTE_KEY = 'scannerVolumeBeforeMute';
 const gpsMono = { fontFamily: MONO, color: 'text.primary' } as const;
 
 /** Wall clock. Owns its one-second timer so the tick re-renders only this text. */
@@ -79,31 +80,20 @@ const Clock = () => {
 
 const AppHeader: React.FC<Props> = ({
   view, onOpenLiveOps,
-  isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, manualHold, onResume,
+  isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, onToggleMute, manualHold, onResume,
   isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
   onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const hasFix = gps?.time && gps.fix >= 2;
 
-  // Mute remembers the level to come back to, across reloads too (volume itself is persisted).
   const muted = volume === 0;
-  const toggleMute = () => {
-    if (!muted) {
-      try { localStorage.setItem(PRE_MUTE_KEY, String(volume)); } catch { /* storage unavailable */ }
-      onVolumeChange(0);
-      return;
-    }
-    let previous = NaN;
-    try { previous = parseFloat(localStorage.getItem(PRE_MUTE_KEY) ?? ''); } catch { /* storage unavailable */ }
-    onVolumeChange(previous > 0 && previous <= 1 ? previous : 1);
-  };
 
   // Mobile overflow menu retains every action so small viewports without AppRail stay complete.
-  const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
+  const searchKeys = paletteShortcut();
   const actions = [
     ...(updateAvailable ? [{ label: 'Update available', icon: <SystemUpdateIcon color="warning" />, onClick: onOpenUpdate }] : []),
-    { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
+    { label: `Search commands (${searchKeys})`, icon: <SearchIcon />, onClick: onOpenPalette },
     ...(view !== 'live' ? [{ label: 'Live Ops', icon: <DashboardIcon />, onClick: onOpenLiveOps }] : []),
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon />, onClick: onOpenMap }] : []),
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
@@ -166,7 +156,7 @@ const AppHeader: React.FC<Props> = ({
         <Box sx={{ flexGrow: 1, display: { xs: 'none', sm: 'flex' }, justifyContent: 'center', minWidth: 0, px: 1 }}>
           <ButtonBase
             onClick={onOpenPalette}
-            aria-label={`Search commands (${paletteShortcut})`}
+            aria-label={`Search commands (${searchKeys})`}
             sx={{
               width: '100%',
               maxWidth: 400,
@@ -187,7 +177,7 @@ const AppHeader: React.FC<Props> = ({
           >
             <SearchIcon sx={{ fontSize: 15, flexShrink: 0 }} />
             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Search transcripts, channels, or commands…
+              Search calls, channels, settings…
             </Box>
             <Box
               component="kbd"
@@ -206,7 +196,7 @@ const AppHeader: React.FC<Props> = ({
                 flexShrink: 0,
               }}
             >
-              {paletteShortcut}
+              {searchKeys}
             </Box>
           </ButtonBase>
         </Box>
@@ -299,7 +289,7 @@ const AppHeader: React.FC<Props> = ({
           <Tooltip title={muted ? 'Unmute' : 'Mute'}>
             <IconButton
               size="small"
-              onClick={toggleMute}
+              onClick={onToggleMute}
               aria-label={muted ? 'Unmute' : 'Mute'}
               aria-pressed={muted}
               sx={{ color: muted ? 'warning.main' : 'text.secondary', flexShrink: 0 }}

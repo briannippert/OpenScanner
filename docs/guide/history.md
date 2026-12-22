@@ -20,9 +20,16 @@ Type in **Search logs…** to search by transcript text, channel name or frequen
 
 Click play on any entry. A player bar appears at the bottom with:
 
+- **Previous call** and **Next call**. Next is the newer one. On a phone only Next is shown.
 - Play / pause and a seek bar. With the seek bar focused, the arrow keys move 5 seconds and ++home++ / ++end++ jump to the start or end.
 - **Playback speed**.
 - **Download**, to save the recording.
+
+### Catching up on missed calls
+
+**Play all from here** plays a call and then every newer one, in the order they were heard. The player bar counts how many are left. It is among the buttons on each entry, or in the entry's **⋮** menu on a phone.
+
+It plays what the list shows, so choose a filter such as **Tone-outs**, open **Favorites** or search first to hear only those. Calls that arrive while it plays are added at the end. A recording that can't be loaded is passed over. Entries under **Browse** are played one at a time.
 
 Each entry also has its own **Download** and **Delete** buttons. Delete asks for confirmation first: it removes the audio file as well as the entry, and cannot be undone.
 
