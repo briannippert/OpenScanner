@@ -1,1 +1,0 @@
-SELECT DISTINCT strftime('%Y', timestamp, 'localtime') FROM transmissions ORDER BY 1 DESC

@@ -138,8 +138,8 @@ public partial class Database
     public async Task<IEnumerable<AliasCandidate>> GetAliasCandidatesAsync(int days)
     {
         using var conn = GetConnection();
-        var window = $"-{Math.Max(1, days)} days";
-        return await conn.QueryAsync<AliasCandidate>(SqlLoader.GetSql("Aliases/Candidates.sql"), new { Window = window });
+        var since = DateTime.UtcNow.AddDays(-Math.Max(1, days)).ToString("o");
+        return await conn.QueryAsync<AliasCandidate>(SqlLoader.GetSql("Aliases/Candidates.sql"), new { Since = since });
     }
 
     /// <inheritdoc />
