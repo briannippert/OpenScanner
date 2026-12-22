@@ -12,7 +12,7 @@ import { accent, status, surface, text } from '../../theme/tokens';
 import { channelColor } from '../ops/opsData';
 import TenCodeText from './TenCodeText';
 import {
-    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext, PlayFromContext,
+    AliasContext, DeleteContext, DenseContext, GOLD, HIGHLIGHT, HideIncompleteRadioIdsContext, HighlightContext, LAY_OUT_ALL, PlayFromContext,
     type LogNodeProps, denseGrid, formatLogTime, indent, monoFont,
 } from './logShared';
 
@@ -24,6 +24,11 @@ type LogItemProps = { log: CallLog; tree?: boolean } & LogNodeProps;
  * overflow-hidden ancestors, pushing the fire tone-out panel out of view with no way back.
  */
 function centerInScrollers(el: HTMLElement) {
+    // Rows out of view have a guessed height until they are laid out (see logRowSkipping). Lay them all out for two
+    // frames: that gives the right position now, and the browser remembers the heights afterwards.
+    const list = el.closest('[data-log-scroll]');
+    list?.setAttribute(LAY_OUT_ALL, '');
+    requestAnimationFrame(() => requestAnimationFrame(() => list?.removeAttribute(LAY_OUT_ALL)));
     let top = el.getBoundingClientRect().top;
     for (let box = el.parentElement; box; box = box.parentElement) {
         const room = box.scrollHeight - box.clientHeight;
@@ -250,6 +255,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             return (
                 <ListItem
                     ref={itemRef}
+                data-log-row
                     disablePadding
                     sx={{
                         ...(tree ? indent(5) : { pl: 1.25 }), pr: 0.5, py: 0.6, display: 'flex', alignItems: 'center', gap: 1,
@@ -294,6 +300,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         return (
             <ListItem
                 ref={itemRef}
+                data-log-row
                 disablePadding
                 sx={{
                     ...denseGrid,
@@ -355,6 +362,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
         <React.Fragment>
             <ListItem
                 ref={itemRef}
+                data-log-row
                 sx={{
                     // Flat contexts (Recent/Favorites/Search) left-justify; only the
                     // history tree indents rows to sit under their channel node.
