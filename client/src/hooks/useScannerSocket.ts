@@ -121,7 +121,7 @@ export function useScannerSocket() {
     return () => window.removeEventListener(groupsChanged, refreshChannels);
   }, [refreshChannels]);
 
-  const changeMute = async (target?: Channel | string | number) => {
+  const changeMute = useCallback(async (target?: Channel | string | number) => {
     if (typeof target === 'number') {
       const muted = !scanMutes.find(g => g.id === target)?.muted;
       if (await request('Changing scan group mute', '/api/scan-groups/' + target + '/mute', { method: 'PUT', ...jsonBody({ muted }) }))
@@ -133,7 +133,7 @@ export function useScannerSocket() {
     const body = group ? { tag: target, muted: !mutedGroups.includes(target) } : { muted: !target?.muted };
     if (await request('Changing live audio mute', url, target ? { method: 'PUT', ...jsonBody(body) } : { method: 'DELETE' }))
       refreshChannels();
-  };
+  }, [scanMutes, mutedGroups, request, refreshChannels]);
 
   const refreshFireTones = useCallback(() => {
     fetch('/api/firetones')
@@ -273,7 +273,9 @@ export function useScannerSocket() {
             pendingRefresh = setTimeout(refreshChannels, 50);
           } else if (message.type === 'STATE_UPDATE') {
             const newState = message.payload as ScannerState;
-            setScannerState(newState);
+            // Every update brings a new copy of the radio list. Keep the old one while it says the same.
+            setScannerState(old => JSON.stringify(old.devices) === JSON.stringify(newState.devices)
+              ? { ...newState, devices: old.devices } : newState);
           } else if (message.type === 'NEW_LOG') {
             const newEntry = message.payload as CallLog;
             setCallLog(log => {

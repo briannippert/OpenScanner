@@ -2,7 +2,7 @@ import { MuteContext } from './components/channels/MuteContext';
 import { SoloChip } from './components/channels/Solo';
 import { SoloContext } from './components/channels/SoloContext';
 import { TenCodeContext } from './components/history/TenCodeContext';
-import { lazy, memo, Suspense, useEffect } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo } from 'react';
 import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
 import AppRail from './components/app/AppRail';
@@ -50,13 +50,17 @@ function App() {
   } = app;
   const stopAudio = app.queue.stop;
 
+  // Not `scanner` itself: that is a new object on every scanner update, and would redraw every mute button.
+  const { channels, scanMutes, mutedGroups, changeMute } = scanner;
+  const mutes = useMemo(() => ({ channels, scanMutes, mutedGroups, changeMute }), [channels, scanMutes, mutedGroups, changeMute]);
+
   useEffect(() => {
     stopAudio();
     if (view === 'live') document.title = 'OpenScanner';
   }, [view, stopAudio]);
 
   return (
-    <MuteContext.Provider value={scanner}>
+    <MuteContext.Provider value={mutes}>
     <SoloContext.Provider value={app.soloing}>
     <TenCodeContext.Provider value={app.tenCodes.meaningFor}>
       <Box sx={{

@@ -133,7 +133,7 @@ public class WebSocketBroadcaster
         var session = new SocketSession(socket);
 
         // Queued before registering, so the initial state is the first thing the client receives.
-        var initialState = new { type = "STATE_UPDATE", payload = _radio.GetState() };
+        var initialState = new { type = "STATE_UPDATE", payload = ForClients(_radio.GetState()) };
         session.Outbox.TryEnqueue(TextMessage(OutboundKind.State, initialState));
 
         _controlSessions.TryAdd(session.Id, session);
@@ -410,6 +410,13 @@ public class WebSocketBroadcaster
         if (toSend != null) SendLatestState();
     }
 
+    /// <summary>
+    /// The spectrum is more than half of a state update, sent up to ten times a second, and only the
+    /// RF debug view draws it. That view puts a radio in DEBUG; <c>GET /api/scanner</c> always has it.
+    /// </summary>
+    private static ScannerState ForClients(ScannerState state) =>
+        state is null or { Status: "DEBUG" } ? state! : state with { RfSpectrum = null };
+
     private readonly object _stateSendLock = new();
 
     /// <summary>
@@ -424,7 +431,7 @@ public class WebSocketBroadcaster
         {
             ScannerState? latest;
             lock (_stateLock) latest = _lastSentState;
-            if (latest != null) BroadcastJson(new { type = "STATE_UPDATE", payload = latest }, OutboundKind.State);
+            if (latest != null) BroadcastJson(new { type = "STATE_UPDATE", payload = ForClients(latest) }, OutboundKind.State);
         }
     }
 

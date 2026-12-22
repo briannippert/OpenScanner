@@ -149,7 +149,7 @@ public class WebSocketBroadcasterStalledClientTests
         // Alternating status makes every update "critical", which bypasses the 100 ms throttle.
         for (int i = 0; i < 2000; i++)
         {
-            var state = new ScannerState(i % 2 == 0 ? "SCANNING" : "RECEIVING", 0, RfSpectrum: spectrum);
+            var state = new ScannerState(i % 2 == 0 ? "DEBUG" : "RECEIVING", 0, RfSpectrum: spectrum);
             radio.Raise(r => r.OnStateChanged += null, state);
         }
         await Task.Delay(100);
