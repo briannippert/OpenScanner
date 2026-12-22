@@ -84,7 +84,7 @@ read stored reports, including locations and text. Restrict access accordingly.
 | Volume | Live audio volume for this browser. Click the speaker icon to mute; click again to return to the previous level. |
 | <span class="chip chip--warn">UPDATE</span> | A newer release is available. See [Updating](../updating.md). |
 
-The left navigation rail opens these views and tools. Select **Expand menu** at the bottom of the rail to show labels; your choice is saved in this browser. On phones, use the header's menu:
+The left navigation rail opens these views and tools. Select **Expand menu** at the bottom of the rail to show labels; your choice is saved in this browser. On phones, use the header's menu, which also holds the volume slider and shows **Update available** when there is a newer release:
 
 - **Search transcripts, channels, and commands** — the [command palette](#command-palette).
 - **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md) open in the pane beside the navigation rail. Select **Live Ops** to return to the dashboard. Shown only when AI call analysis is on.
@@ -108,7 +108,7 @@ Every channel gets one row:
 - **Hold** (hand icon): stay on this channel and stop scanning. Press again to resume.
 - **Avoid** (circle icon): leave the channel out of the scan until you turn avoid off again.
 
-In Ops, use the circle icon beside a [scan group](channels.md#scan-groups) to skip or resume the entire group. The service filters only change which rows you see. A group action also affects members hidden by a filter.
+In Ops, use the circle icon beside a [scan group](channels.md#scan-groups) to skip or resume the entire group. The service filters only change which rows you see. A group action also affects members hidden by a filter. While a member is receiving, the group's header says how many are live and, when collapsed, which ones. The groups you open stay open in this browser.
 
 A held channel is outlined in amber, and an avoided one is dimmed. The edit button opens **Manage Channels**. See [Channels](channels.md).
 
@@ -120,7 +120,7 @@ It also shows badges: <span class="chip chip--error">! EMERGENCY</span> when a r
 
 ### Call log
 
-Each call shows its time, channel, **SRC → TG**, transcript and duration. Long transcripts wrap. With [AI call analysis](map.md#turning-on-ai-call-analysis) on, a call with a summary shows the summary and address instead; click **message** to read the transcript. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Hover over a row to show its buttons: favorite, play, download and delete. On a touch screen each call takes two lines and the buttons are always shown.
+Each call shows its time, channel, **SRC → TG**, transcript and duration. Long transcripts wrap. With [AI call analysis](map.md#turning-on-ai-call-analysis) on, a call with a summary shows the summary and address instead; click **message** to read the transcript. Tone-outs, emergencies, AI call types and favorites are marked at the start of the transcript. Click the play icon to listen. Hover over a row for the other buttons: favorite, download and delete. On a touch screen or in a narrow window each call is stacked and the buttons are always shown.
 
 Search, **Recent / Favorites / Browse** and the **Tone-outs / Emergencies** filters work as in [History and playback](history.md).
 

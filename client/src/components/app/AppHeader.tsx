@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState } from 'react';
 import {
-  AppBar, Toolbar, Typography, Box, IconButton, Slider, Tooltip, Menu, MenuItem, ListItemIcon, ListItemText, ButtonBase,
+  AppBar, Badge, Toolbar, Typography, Box, IconButton, Slider, Tooltip, Menu, MenuItem, ListItemIcon, ListItemText, ButtonBase,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -102,6 +102,7 @@ const AppHeader: React.FC<Props> = ({
   // Mobile overflow menu retains every action so small viewports without AppRail stay complete.
   const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
   const actions = [
+    ...(updateAvailable ? [{ label: 'Update available', icon: <SystemUpdateIcon color="warning" />, onClick: onOpenUpdate }] : []),
     { label: `Search commands (${paletteShortcut})`, icon: <SearchIcon />, onClick: onOpenPalette },
     ...(view !== 'live' ? [{ label: 'Live Ops', icon: <DashboardIcon />, onClick: onOpenLiveOps }] : []),
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon />, onClick: onOpenMap }] : []),
@@ -118,6 +119,29 @@ const AppHeader: React.FC<Props> = ({
       ? `${gps.sats}${gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS · NO FIX`
       : `${gps.sats}${gps.satsVisible ? `/${gps.satsVisible}` : ''} SATS · ${gps.lat.toFixed(4)}, ${gps.lon.toFixed(4)} · ALT ${Math.round(gps.alt * 3.28084)}ft · ${Math.round(gps.speed * 2.23694)} mph`
     : undefined;
+
+  const volumeSlider = (
+    <Slider
+      size="small"
+      value={volume}
+      min={0}
+      max={1}
+      step={0.01}
+      onChange={(_, value) => onVolumeChange(value as number)}
+      aria-label="Volume"
+      sx={{
+        color: accent.main,
+        '& .MuiSlider-thumb': {
+          width: 11,
+          height: 11,
+          bgcolor: '#fff',
+          border: `2px solid ${accent.main}`,
+          '&:hover, &.Mui-focusVisible': { boxShadow: `0 0 0 6px ${alpha(accent.main, 0.2)}` },
+        },
+        '& .MuiSlider-rail': { opacity: 0.3 },
+      }}
+    />
+  );
 
   return (
     <AppBar position="static">
@@ -168,6 +192,7 @@ const AppHeader: React.FC<Props> = ({
             <Box
               component="kbd"
               sx={{
+                display: { xs: 'none', md: 'block' },
                 ml: 'auto',
                 fontFamily: MONO,
                 fontSize: '0.62rem',
@@ -202,7 +227,7 @@ const AppHeader: React.FC<Props> = ({
         {gps && (
           <Tooltip title={gpsTitle}>
             <Box sx={{
-              display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1.25, px: 1.25, py: 0.45,
+              display: { xs: 'none', lg: 'flex' }, alignItems: 'center', gap: 1.25, px: 1.25, py: 0.45,
               bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
               flexShrink: 0,
             }}>
@@ -236,7 +261,8 @@ const AppHeader: React.FC<Props> = ({
 
         {/* Clock / GPS time */}
         <Box sx={{
-          px: { xs: 1, sm: 1.25 }, py: 0.45, display: 'flex', alignItems: 'center', gap: 0.75,
+          // No room for the clock beside RESUME on a phone, or beside the search box on a small tablet.
+          px: { xs: 1, sm: 1.25 }, py: 0.45, display: { xs: manualHold ? 'none' : 'flex', sm: 'none', md: 'flex' }, alignItems: 'center', gap: 0.75,
           bgcolor: 'surface.base', borderRadius: 1.5, border: '1px solid', borderColor: 'surface.border',
           flexShrink: 0,
         }}>
@@ -252,23 +278,23 @@ const AppHeader: React.FC<Props> = ({
 
         {manualHold && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
-            <StatusChip label="HOLD" tone="warn" variant="filled" icon={<PauseIcon />} sx={{ display: { xs: 'none', sm: 'flex' } }} />
+            <StatusChip label="HOLD" tone="warn" variant="filled" icon={<PauseIcon />} sx={{ display: { xs: 'none', md: 'flex' } }} />
             <StatusChip label="RESUME" tone="live" variant="filled" icon={<PlayArrowIcon />} onClick={onResume} />
           </Box>
         )}
 
         {updateAvailable && (
           <Tooltip title="A new version is available — click to update">
-            <Box sx={{ flexShrink: 0 }}>
+            <Box sx={{ display: { xs: 'none', sm: manualHold ? 'none' : 'block', md: 'block' }, flexShrink: 0 }}>
               <StatusChip label="UPDATE" tone="warn" variant="filled" icon={<SystemUpdateIcon />} onClick={onOpenUpdate} />
             </Box>
           </Tooltip>
         )}
 
-        {/* Phones have no room here; App shows it below the header instead. */}
-        <Box sx={{ display: { xs: 'none', sm: 'flex' }, minWidth: 0 }}><SoloChip /></Box>
+        {/* Small screens have no room here; App shows it below the header instead. */}
+        <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0 }}><SoloChip /></Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: { xs: 90, sm: 118, md: 136 }, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, width: { xs: 'auto', sm: 118, md: 136 }, flexShrink: 0 }}>
           <Tooltip title={muted ? 'Unmute' : 'Mute'}>
             <IconButton
               size="small"
@@ -280,32 +306,13 @@ const AppHeader: React.FC<Props> = ({
               {muted ? <VolumeOffIcon sx={{ fontSize: 19 }} /> : <VolumeUpIcon sx={{ fontSize: 19 }} />}
             </IconButton>
           </Tooltip>
-          <Slider
-            size="small"
-            value={volume}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(_, value) => onVolumeChange(value as number)}
-            aria-label="Volume"
-            sx={{
-              color: accent.main,
-              '& .MuiSlider-thumb': {
-                width: 11,
-                height: 11,
-                bgcolor: '#fff',
-                border: `2px solid ${accent.main}`,
-                '&:hover, &.Mui-focusVisible': { boxShadow: `0 0 0 6px ${alpha(accent.main, 0.2)}` },
-              },
-              '& .MuiSlider-rail': { opacity: 0.3 },
-            }}
-          />
+          <Box sx={{ display: { xs: 'none', sm: 'flex' }, flexGrow: 1, minWidth: 0 }}>{volumeSlider}</Box>
         </Box>
 
         {/* Mobile: overflow menu so these actions remain reachable without the desktop rail */}
         <Box sx={{ display: { xs: 'flex', sm: 'none' } }}>
           <IconButton color="inherit" aria-label="More actions" onClick={(e) => setMenuAnchor(e.currentTarget)}>
-            <MoreVertIcon />
+            <Badge variant="dot" color="warning" invisible={!updateAvailable}><MoreVertIcon /></Badge>
           </IconButton>
           <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
             {actions.map((a) => (
@@ -317,6 +324,12 @@ const AppHeader: React.FC<Props> = ({
                 <ListItemText>{a.label}</ListItemText>
               </MenuItem>
             ))}
+            {/* Not a menu item: its arrow keys move the slider, not the menu's focus. */}
+            <Box component="li" role="none" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+              sx={{ display: 'flex', alignItems: 'center', gap: 2.5, pl: 2, pr: 3, py: 1 }}>
+              <VolumeUpIcon sx={{ color: 'text.secondary' }} />
+              {volumeSlider}
+            </Box>
           </Menu>
         </Box>
       </Toolbar>

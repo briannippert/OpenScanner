@@ -98,33 +98,35 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
     };
 
     const playing = playingId === log.id;
-    const actions = (
+    const favoriteButton = (
+        <IconButton size="small" onClick={handleFavoriteClick} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
+            {isFavorite
+                ? <Star sx={{ color: GOLD, fontSize: 18 }} />
+                : <StarBorder sx={{ color: 'text.disabled', fontSize: 18 }} />
+            }
+        </IconButton>
+    );
+    const playButton = log.audio_path && (
+        <IconButton size="small" onClick={() => onPlay(log.id, log.audio_path!, log.duration, log.alphaTag)} aria-label={playing ? 'Stop playback' : 'Play recording'}>
+            {playing
+                ? <StopCircle sx={{ color: 'error.main', fontSize: 20 }} />
+                : <PlayCircleOutline sx={{ color: 'primary.main', fontSize: 20 }} />
+            }
+        </IconButton>
+    );
+    const fileButtons = (
         <>
-            <IconButton size="small" onClick={handleFavoriteClick} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
-                {isFavorite
-                    ? <Star sx={{ color: GOLD, fontSize: 18 }} />
-                    : <StarBorder sx={{ color: 'text.disabled', fontSize: 18 }} />
-                }
-            </IconButton>
             {log.audio_path && (
-                <>
-                    <IconButton size="small" onClick={() => onPlay(log.id, log.audio_path!, log.duration, log.alphaTag)} aria-label={playing ? 'Stop playback' : 'Play recording'}>
-                        {playing
-                            ? <StopCircle sx={{ color: 'error.main', fontSize: 20 }} />
-                            : <PlayCircleOutline sx={{ color: 'primary.main', fontSize: 20 }} />
-                        }
-                    </IconButton>
-                    <IconButton
-                        size="small"
-                        component="a"
-                        href={`/audio/${log.audio_path}`}
-                        download={log.audio_path.split('/').pop() || 'recording.wav'}
-                        aria-label="Download recording"
-                        title="Download recording"
-                    >
-                        <Download sx={{ color: 'primary.main', fontSize: 20, opacity: 0.7 }} />
-                    </IconButton>
-                </>
+                <IconButton
+                    size="small"
+                    component="a"
+                    href={`/audio/${log.audio_path}`}
+                    download={log.audio_path.split('/').pop() || 'recording.wav'}
+                    aria-label="Download recording"
+                    title="Download recording"
+                >
+                    <Download sx={{ color: 'primary.main', fontSize: 20, opacity: 0.7 }} />
+                </IconButton>
             )}
             <IconButton
                 size="small"
@@ -136,6 +138,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
             </IconButton>
         </>
     );
+    const actions = <>{favoriteButton}{playButton}{fileButtons}</>;
 
     if (dense) {
         const emergency = log.detectedTone === 'EMRG';
@@ -257,6 +260,7 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                     animation: 'rowEnter 220ms ease',
                     '&:hover': { bgcolor: 'surface.raised' },
                     '&:hover .row-actions, &:focus-within .row-actions': { opacity: 1 },
+                    '&:hover .row-duration, &:focus-within .row-duration': { opacity: 0 },
                 }}
             >
                 <Typography sx={{ ...monoFont, fontSize: '0.72rem', color: 'text.secondary', whiteSpace: 'nowrap' }}>
@@ -286,20 +290,18 @@ const LogItemInner = ({ log, tree, playingId, onPlay, onDelete, onFavoriteToggle
                         </>
                     )}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.6 }}>
-                    {log.audio_path && (
-                        <PlayCircleOutline sx={{ fontSize: 13, color: playing ? accent.main : text.disabled, opacity: playing ? 1 : 0.65 }} />
-                    )}
-                    <Typography sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', textAlign: 'right' }}>
+                {/* The other buttons take the duration's place on hover, so they never cover the transcript. */}
+                <Box sx={{
+                    position: 'relative', alignSelf: 'start', height: 22, display: 'flex', alignItems: 'center',
+                    '& .MuiIconButton-root': { width: 24, height: 24, p: 0 },
+                }}>
+                    {playButton}
+                    <Typography className="row-duration" sx={{ ...monoFont, fontSize: '0.7rem', color: 'text.secondary', ml: 'auto', transition: 'opacity 120ms' }}>
                         {log.duration ? `${log.duration.toFixed(1)}s` : ''}
                     </Typography>
-                </Box>
-                <Box className="row-actions" sx={{
-                    position: 'absolute', right: 52, top: 2, display: 'flex',
-                    opacity: playing ? 1 : 0, transition: 'opacity 120ms',
-                    bgcolor: 'surface.raised', borderRadius: 1.5, pl: 1, boxShadow: `-14px 0 12px ${surface.raised}`,
-                }}>
-                    {actions}
+                    <Box className="row-actions" sx={{ position: 'absolute', right: 0, display: 'flex', opacity: 0, transition: 'opacity 120ms' }}>
+                        {favoriteButton}{fileButtons}
+                    </Box>
                 </Box>
             </ListItem>
         );

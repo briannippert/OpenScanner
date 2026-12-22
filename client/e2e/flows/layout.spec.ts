@@ -1,0 +1,74 @@
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../screenshots/demo';
+
+/** Load the dashboard and dismiss the "enable live audio" prompt, which lies over the header. */
+async function load(page: Page) {
+  await page.goto('/');
+  const prompt = page.getByText('Click anywhere to enable live audio');
+  await prompt.click();
+  await expect(prompt).toBeHidden();
+}
+
+/** Make the demo's scanner state one that holds a channel, which adds HOLD and RESUME to the header. */
+async function holdChannel(page: Page) {
+  await page.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text, reviver) => {
+      const value = parse(text, reviver);
+      if (value?.type === 'STATE_UPDATE') value.payload.manualHoldFrequency = 155.0325;
+      return value;
+    };
+  });
+}
+
+/** The busy demo state (update available, two live channels) at the sizes that used to break. */
+for (const held of [false, true]) for (const width of [320, 390, 600, 820, 900, 1200, 1280]) {
+  test(`header controls stay on screen at ${width}px${held ? ' while holding' : ''}`, async ({ page }) => {
+    if (held) await holdChannel(page);
+    await page.setViewportSize({ width, height: 844 });
+    await load(page);
+    await expect(page.getByText('County PD Disp').first()).toBeVisible();
+    const header = page.locator('header');
+    const last = width < 600 ? header.getByRole('button', { name: 'More actions' }) : header.locator('.MuiSlider-root:visible');
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(header.getByRole('button', { name: 'Mute' })).toBeInViewport({ ratio: 1 });
+
+    if (held) await expect(header.getByText('RESUME')).toBeInViewport({ ratio: 1 });
+    if (width < 600) {
+      await last.click();
+      await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('menu').locator('.MuiSlider-root')).toBeInViewport({ ratio: 1 });
+      await page.getByRole('menuitem', { name: 'Update available' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    }
+  });
+}
+
+test('a call row plays from its icon and keeps its transcript uncovered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route(/\/audio\/d04\.wav/, route => route.fulfill({ status: 404, body: '' }));
+  await load(page);
+  const row = page.getByTestId('transmission-log').getByRole('listitem').filter({ hasText: 'Medic 31 en route' });
+  await row.hover();
+  const favorite = row.getByRole('button', { name: 'Add to favorites' });
+  await expect(favorite).toBeInViewport({ ratio: 1 });
+  const transcript = (await row.getByText('Medic 31 en route').boundingBox())!;
+  expect((await favorite.boundingBox())!.x).toBeGreaterThanOrEqual(transcript.x + transcript.width);
+
+  const requested = page.waitForRequest(/\/audio\/d04\.wav/);
+  await row.getByRole('button', { name: 'Play recording' }).click();
+  await requested;
+});
+
+test('a collapsed group shows which of its channels are live', async ({ page }) => {
+  await load(page);
+  await expect(page.getByRole('button', { name: 'Expand Law enforcement' })).toContainText('1 live: County PD Disp');
+  await expect(page.getByRole('button', { name: 'Expand Fire and EMS' })).toContainText('1 live: Fireground 1');
+});
+
+test('a narrow window with a mouse keeps transcripts readable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load(page);
+  const transcript = page.getByTestId('transmission-log').getByText('Engine 31 on scene');
+  expect((await transcript.boundingBox())!.width).toBeGreaterThan(180);
+});
