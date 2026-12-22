@@ -123,7 +123,7 @@ const parallel = (chId: number, active: boolean, strength: number, extra: object
 });
 
 /** A busy moment: dispatch talking, the fireground active, everything else watched. */
-const scannerState = {
+export const scannerState = {
   status: 'RECEIVING',
   isHardwareConnected: true,
   deviceName: 'RTL2838UHIDIR',

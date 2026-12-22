@@ -7,6 +7,22 @@ import { defineConfig, devices } from '@playwright/test';
 // import dotenv from 'dotenv';
 // dotenv.config({ path: path.resolve(__dirname, '.env') });
 
+// The tests run against built pages: the dev server sends every module separately, which made each page
+// load slow enough for tests to time out. Neither port is the dev server's, so one left running is never
+// tested by mistake.
+const serve = (mode: 'development' | 'production', port: number) => {
+  const out = `node_modules/.e2e-${mode}`;
+  return {
+    command: `npx vite build --mode ${mode} --outDir ${out} --emptyOutDir && npx vite preview --outDir ${out} --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
+    env: { NODE_ENV: mode },
+    reuseExistingServer: false,
+    timeout: 120_000,
+  };
+};
+const TEST_PORT = 4173;
+const PERFORMANCE_PORT = 4174;
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -25,7 +41,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${TEST_PORT}`,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -35,7 +51,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: 'performance.spec.ts',
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'performance',
+      testMatch: 'performance.spec.ts',
+      use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${PERFORMANCE_PORT}` },
     },
     // {
     //   name: 'firefox',
@@ -47,10 +69,7 @@ export default defineConfig({
     // },
   ],
 
-  /* Run your local dev server before starting the tests */
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
-  },
+  /* Production leaves out the icon names many tests find buttons by, but the performance budgets need the
+     code that ships. */
+  webServer: [serve('development', TEST_PORT), serve('production', PERFORMANCE_PORT)],
 });
