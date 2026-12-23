@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { clearScopeFromUrl, scopeFromUrl, scopeToSearch, type CallScope } from '../lib/callScope';
 
 export type AppView = 'live' | 'map' | 'report' | 'stats' | 'p25-data' | 'dmr-data';
 
@@ -14,9 +15,15 @@ function viewFromPath(): AppView {
 
 export function useAppView() {
   const [view, setView] = useState<AppView>(viewFromPath);
+  // The slice of the call list another page asked for (see callScope.ts).
+  const [callScope, setCallScope] = useState<CallScope | null>(() => (viewFromPath() === 'live' ? scopeFromUrl() : null));
 
   useEffect(() => {
-    const onPopState = () => setView(viewFromPath());
+    const onPopState = () => {
+      const next = viewFromPath();
+      setView(next);
+      setCallScope(next === 'live' ? scopeFromUrl() : null);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -27,8 +34,21 @@ export function useAppView() {
     setView(next);
   }, []);
 
+  /** Opens the call list on a slice, as a new history entry so Back returns to the page that asked. */
+  const openCalls = useCallback((scope: CallScope) => {
+    window.history.pushState(null, '', `/${scopeToSearch(scope)}`);
+    setCallScope(scope);
+    setView('live');
+  }, []);
+
+  const clearCallScope = useCallback(() => {
+    clearScopeFromUrl();
+    setCallScope(null);
+  }, []);
+
   return {
     view,
+    callScope, openCalls, clearCallScope,
     openLiveOps: useCallback(() => navigate('live'), [navigate]),
     openMap: useCallback(() => navigate('map'), [navigate]),
     openReport: useCallback(() => navigate('report'), [navigate]),

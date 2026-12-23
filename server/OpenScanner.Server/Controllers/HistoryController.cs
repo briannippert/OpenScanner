@@ -70,22 +70,51 @@ public class HistoryController : ControllerBase
     }
 
     /// <summary>
-    /// Aggregate statistics over the last <paramref name="days"/> days: headline
-    /// totals and the busiest channels, talkgroups, source radios and tone sets.
+    /// Aggregate statistics over the last <paramref name="days"/> days, or between
+    /// <paramref name="from"/> and <paramref name="to"/>: headline totals and the busiest
+    /// channels, talkgroups, source radios and tone sets.
     /// </summary>
-    /// <param name="days">Window length in days (1–90, default 7).</param>
+    /// <param name="days">Window length in days (1–90, default 7). Ignored when from and to are given.</param>
     /// <param name="top">How many of each ranked list to return (1–500, default 10). The dashboard
     /// asks for more so every channel gets its own count.</param>
+    /// <param name="from">Start of a custom window (ISO 8601; UTC if it has no offset).</param>
+    /// <param name="to">End of a custom window, exclusive. At most <see cref="MaxCustomStatsDays"/> days after from.</param>
+    /// <param name="detail">Also return the previous window's totals, hourly series, per-channel
+    /// series, length buckets, services and call types (for the statistics page).</param>
     [HttpGet("stats")]
     [ProducesResponseType(typeof(TransmissionStats), StatusCodes.Status200OK)]
-    public async Task<TransmissionStats> GetStats([FromQuery] int days = 7, [FromQuery] int top = 10)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TransmissionStats>> GetStats(
+        [FromQuery] int days = 7, [FromQuery] int top = 10,
+        [FromQuery] string? from = null, [FromQuery] string? to = null, [FromQuery] bool detail = false)
     {
-        days = Math.Clamp(days, 1, 90);
         top = Math.Clamp(top, 1, 500);
-        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-days), top);
+        DateTime since, until;
+        if (!string.IsNullOrWhiteSpace(from) || !string.IsNullOrWhiteSpace(to))
+        {
+            if (!ApiDates.TryParseUtc(from ?? string.Empty, out since) || !ApiDates.TryParseUtc(to ?? string.Empty, out until))
+                return BadRequest(new { error = "from and to must both be ISO 8601 date/times." });
+            if (until <= since) return BadRequest(new { error = "to must be after from." });
+            if ((until - since).TotalDays > MaxCustomStatsDays)
+                return BadRequest(new { error = $"A custom range can cover at most {MaxCustomStatsDays} days." });
+            days = (int)Math.Ceiling((until - since).TotalDays);
+        }
+        else
+        {
+            days = Math.Clamp(days, 1, 90);
+            until = DateTime.UtcNow;
+            since = until.AddDays(-days);
+        }
+
+        var stats = await _db.GetTransmissionStatsAsync(since, until, top, detail);
         stats.Days = days;
+        stats.From = since.ToString("o");
+        stats.To = until.ToString("o");
         return stats;
     }
+
+    /// <summary>The longest custom range the statistics page can ask for, in days.</summary>
+    public const int MaxCustomStatsDays = 366;
 
     /// <summary>
     /// Gets all years for which transmission data exists.

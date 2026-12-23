@@ -49,12 +49,12 @@ public class HistoryControllerTests
     [InlineData(5000, 500)]
     public async Task GetStats_ClampsTheTopLimit(int requestedTop, int expectedTop)
     {
-        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), expectedTop))
+        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), expectedTop, false))
             .ReturnsAsync(new TransmissionStats());
 
         await _controller.GetStats(1, requestedTop);
 
-        _dbMock.Verify(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), expectedTop), Times.Once);
+        _dbMock.Verify(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), expectedTop, false), Times.Once);
     }
 
     [Theory]
@@ -63,16 +63,49 @@ public class HistoryControllerTests
     [InlineData(400, 90)]
     public async Task GetStats_ClampsTheWindowAndReportsIt(int requestedDays, int expectedDays)
     {
-        DateTime? since = null;
-        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), 10))
-            .Callback<DateTime, int>((d, _) => since = d)
+        DateTime? since = null, until = null;
+        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 10, false))
+            .Callback<DateTime, DateTime, int, bool>((s, u, _, _) => { since = s; until = u; })
             .ReturnsAsync(new TransmissionStats { Summary = new StatsSummary { Transmissions = 5 } });
 
-        var result = await _controller.GetStats(requestedDays);
+        var result = (await _controller.GetStats(requestedDays)).Value!;
 
         Assert.Equal(expectedDays, result.Days);
         Assert.Equal(5, result.Summary.Transmissions);
         Assert.InRange((DateTime.UtcNow - since!.Value).TotalDays, expectedDays - 0.01, expectedDays + 0.01);
+        Assert.InRange((DateTime.UtcNow - until!.Value).TotalSeconds, 0, 5);
+        Assert.Equal(since.Value.ToString("o"), result.From);
+        Assert.Equal(until.Value.ToString("o"), result.To);
+    }
+
+    [Fact]
+    public async Task GetStats_UsesACustomRangeAndPassesDetail()
+    {
+        DateTime? since = null, until = null;
+        _dbMock.Setup(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 10, true))
+            .Callback<DateTime, DateTime, int, bool>((s, u, _, _) => { since = s; until = u; })
+            .ReturnsAsync(new TransmissionStats());
+
+        var result = (await _controller.GetStats(days: 7, from: "2026-03-01T05:00:00Z", to: "2026-03-03T17:00:00-05:00", detail: true)).Value!;
+
+        Assert.Equal(new DateTime(2026, 3, 1, 5, 0, 0, DateTimeKind.Utc), since);
+        Assert.Equal(new DateTime(2026, 3, 3, 22, 0, 0, DateTimeKind.Utc), until);
+        Assert.Equal(3, result.Days);   // 2 days 17 hours, rounded up
+        Assert.Equal("2026-03-01T05:00:00.0000000Z", result.From);
+    }
+
+    [Theory]
+    [InlineData("2026-03-01", null)]
+    [InlineData("nonsense", "2026-03-02")]
+    [InlineData("2026-03-02", "2026-03-01")]
+    [InlineData("2026-03-01", "2026-03-01")]
+    [InlineData("2025-01-01", "2026-03-01")]
+    public async Task GetStats_RejectsABadCustomRange(string? from, string? to)
+    {
+        var result = await _controller.GetStats(from: from, to: to);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        _dbMock.Verify(db => db.GetTransmissionStatsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<bool>()), Times.Never);
     }
 
     [Fact]

@@ -196,11 +196,14 @@ public interface IDatabase
     Task<IEnumerable<ActivityBucket>> GetTransmissionHourlyCountsAsync(DateTime sinceUtc);
 
     /// <summary>
-    /// Aggregates transmissions since <paramref name="sinceUtc"/>: headline totals
-    /// plus the <paramref name="top"/> busiest channels, talkgroups, source radios
-    /// and fire tone sets. <see cref="TransmissionStats.Days"/> is left for the caller.
+    /// Aggregates transmissions in [<paramref name="sinceUtc"/>, <paramref name="untilUtc"/>):
+    /// headline totals plus the <paramref name="top"/> busiest channels, talkgroups, source
+    /// radios and fire tone sets. With <paramref name="detail"/> it also fills the previous
+    /// window's totals, the hourly series, per-channel series, length buckets, services and
+    /// call types (the statistics page wants them; the dashboard, polling, does not).
+    /// <see cref="TransmissionStats.Days"/>, From and To are left for the caller.
     /// </summary>
-    Task<TransmissionStats> GetTransmissionStatsAsync(DateTime sinceUtc, int top);
+    Task<TransmissionStats> GetTransmissionStatsAsync(DateTime sinceUtc, DateTime untilUtc, int top, bool detail = false);
 
     // Fire Tones
     

@@ -96,11 +96,13 @@ public partial class Database
     }
 
     /// <inheritdoc />
-    public async Task<TransmissionStats> GetTransmissionStatsAsync(DateTime sinceUtc, int top)
+    public async Task<TransmissionStats> GetTransmissionStatsAsync(DateTime sinceUtc, DateTime untilUtc, int top, bool detail = false)
     {
         using var conn = GetConnection();
-        var args = new { Since = sinceUtc.ToUniversalTime().ToString("o"), Limit = top };
-        return new TransmissionStats
+        var since = sinceUtc.ToUniversalTime();
+        var until = untilUtc.ToUniversalTime();
+        var args = new { Since = since.ToString("o"), Until = until.ToString("o"), Limit = top, ChannelLimit = Math.Min(top, StatsChannelSeriesLimit) };
+        var stats = new TransmissionStats
         {
             Summary = await conn.QuerySingleAsync<StatsSummary>(SqlLoader.GetSql("Stats/Summary.sql"), args),
             Channels = (await conn.QueryAsync<ChannelStat>(SqlLoader.GetSql("Stats/Channels.sql"), args)).ToList(),
@@ -108,7 +110,34 @@ public partial class Database
             Sources = (await conn.QueryAsync<RadioIdStat>(SqlLoader.GetSql("Stats/Sources.sql"), args)).ToList(),
             Tones = (await conn.QueryAsync<ToneStat>(SqlLoader.GetSql("Stats/Tones.sql"), args)).ToList(),
         };
+        if (!detail) return stats;
+
+        // The window of the same length just before this one, for the change on each tile.
+        var prior = new { Since = (since - (until - since)).ToString("o"), Until = args.Since };
+        stats.Previous = await conn.QuerySingleAsync<StatsSummary>(SqlLoader.GetSql("Stats/Summary.sql"), prior);
+        stats.Series = (await conn.QueryAsync<StatsHour>(SqlLoader.GetSql("Stats/Series.sql"), args)).ToList();
+        stats.PreviousSeries = (await conn.QueryAsync<StatsHour>(SqlLoader.GetSql("Stats/Series.sql"), prior)).ToList();
+        stats.ChannelSeries = (await conn.QueryAsync<ChannelHour>(SqlLoader.GetSql("Stats/ChannelSeries.sql"), args)).ToList();
+        stats.Services = (await conn.QueryAsync<NamedCount>(SqlLoader.GetSql("Stats/Services.sql"), args)).ToList();
+        stats.CallTypes = (await conn.QueryAsync<NamedCount>(SqlLoader.GetSql("Stats/CallTypes.sql"), args)).ToList();
+
+        // Every bucket, even an empty one, so the histogram keeps its shape.
+        var counts = (await conn.QueryAsync<DurationBucket>(SqlLoader.GetSql("Stats/Durations.sql"), args))
+            .ToDictionary(b => b.MinSeconds, b => b.Count);
+        stats.Durations = DurationBounds.Select((min, i) => new DurationBucket
+        {
+            MinSeconds = min,
+            MaxSeconds = i + 1 < DurationBounds.Length ? DurationBounds[i + 1] : null,
+            Count = counts.GetValueOrDefault(min),
+        }).ToList();
+        return stats;
     }
+
+    /// <summary>Lower bounds of the transmission length buckets, in seconds; they must match Stats/Durations.sql.</summary>
+    private static readonly int[] DurationBounds = { 0, 5, 15, 30, 60, 120 };
+
+    /// <summary>How many of the busiest channels get an hourly series.</summary>
+    private const int StatsChannelSeriesLimit = 10;
 
     /// <inheritdoc />
     public async Task<CallLog?> GetTransmissionByIdAsync(string id)
@@ -239,6 +268,16 @@ public partial class Database
             {
                 where.Add("ABS(t.frequency - @Frequency) < 0.0005");
                 p.Add("Frequency", freq);
+            }
+            if (query.Talkgroup is { } tg)
+            {
+                where.Add("t.targetID = @Talkgroup");
+                p.Add("Talkgroup", tg);
+            }
+            if (query.Source is { } src)
+            {
+                where.Add("t.sourceID = @Source");
+                p.Add("Source", src);
             }
             if (!string.IsNullOrWhiteSpace(query.Search))
             {

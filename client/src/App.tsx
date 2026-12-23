@@ -20,6 +20,7 @@ import { useDashboardLayout } from './hooks/useDashboardLayout';
 import OpsDashboard from './components/ops/OpsDashboard';
 import type { AppView } from './hooks/useAppView';
 import type { NameFor } from './lib/aliasLabels';
+import type { CallScope } from './lib/callScope';
 
 const RadioDataPage = lazy(() => import('./pages/RadioDataPage'));
 const MapPage = lazy(() => import('./pages/MapPage'));
@@ -27,14 +28,16 @@ const ReportPage = lazy(() => import('./pages/ReportPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 
 // Scanner telemetry updates often; the selected page only needs to render for its own data.
-const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor }: { view: Exclude<AppView, 'live'>; nameFor: NameFor }) {
+const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor, onOpenCalls }: {
+  view: Exclude<AppView, 'live'>; nameFor: NameFor; onOpenCalls: (scope: CallScope) => void;
+}) {
   return (
     <Suspense fallback={null}>
       {view === 'p25-data' || view === 'dmr-data'
         ? <RadioDataPage key={view} protocol={view === 'p25-data' ? 'P25' : 'DMR'} nameFor={nameFor} />
         : view === 'map' ? <MapPage embedded nameFor={nameFor} />
         : view === 'report' ? <ReportPage embedded />
-        : <StatsPage nameFor={nameFor} />}
+        : <StatsPage nameFor={nameFor} onOpenCalls={onOpenCalls} />}
     </Suspense>
   );
 });
@@ -120,7 +123,7 @@ function App() {
 
           <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
             {view !== 'live' ? (
-              <AuxiliaryPane view={view} nameFor={scanner.nameFor} />
+              <AuxiliaryPane view={view} nameFor={scanner.nameFor} onOpenCalls={app.openCalls} />
             ) : layout === 'ops' ? (
             <Box sx={{
               flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' },
@@ -178,6 +181,8 @@ function App() {
                       nameFor={scanner.nameFor}
                       aiEnabled={mapAvailable}
                       incidentSummaries={scanner.incidentSummaries}
+                      scope={app.callScope}
+                      onClearScope={app.clearCallScope}
                     />
                   </Paper>
                 </Grid>

@@ -1,226 +1,117 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Typography, Tooltip, Alert } from '@mui/material';
+import { Box, Typography, Alert } from '@mui/material';
 import InsightsIcon from '@mui/icons-material/Insights';
 import SectionCard from '../components/common/SectionCard';
 import SegmentedControl from '../components/common/SegmentedControl';
 import EmptyState from '../components/common/EmptyState';
 import ActivityHeatmap from '../components/history/ActivityHeatmap';
 import { apiJson } from '../components/common/apiBase';
-import { accent, surface } from '../theme/tokens';
-import type { ActivityBucket } from '../lib/activityGrid';
+import StatTile from '../components/stats/StatTile';
+import ColumnChart, { type Column } from '../components/stats/ColumnChart';
+import RankedBars, { type RankedRow } from '../components/stats/RankedBars';
+import ChartCard from '../components/stats/ChartCard';
+import ChartTable from '../components/stats/ChartTable';
+import RangePicker from '../components/stats/RangePicker';
+import { Legend } from '../components/stats/chartParts';
+import { plural } from '../components/stats/chartFormat';
+import { accent, text } from '../theme/tokens';
 import type { NameFor } from '../lib/aliasLabels';
+import type { CallScope } from '../lib/callScope';
+import { callTypeLabel } from '../lib/callTypes';
+import { PRESETS, customWindow, dayKey, type RangeKey } from '../lib/statsRange';
 import {
-  formatCount, formatDuration, niceMax, toTimeSeries,
-  type SeriesPoint, type TransmissionStats,
+  binHours, durationBucketLabel, formatCount, formatDuration, isHourly, makeSlots, percentChange,
+  type StatsSummary, type TransmissionStats,
 } from '../lib/stats';
 
 interface Props {
   /** Resolves per-channel display names for talkgroups and source radios. */
   nameFor?: NameFor;
+  /** Opens the call list on a channel, talkgroup or radio in the selected range. */
+  onOpenCalls?: (scope: CallScope) => void;
 }
 
-type WindowKey = '1' | '7' | '28';
-const WINDOWS: { value: WindowKey; label: string; phrase: string }[] = [
-  { value: '1', label: '24 hours', phrase: 'the last 24 hours' },
-  { value: '7', label: '7 days', phrase: 'the last 7 days' },
-  { value: '28', label: '4 weeks', phrase: 'the last 4 weeks' },
-];
+type Metric = 'count' | 'airtime';
+type IdRow = TransmissionStats['talkgroups'][number];
 
-const MONO = '"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
-
-/* ------------------------------------------------------------------------- */
-/* Stat tile                                                                  */
-/* ------------------------------------------------------------------------- */
-
-const StatTile: React.FC<{ label: string; value: string; detail?: string }> = ({ label, value, detail }) => (
-  <Box sx={{ p: 2, bgcolor: 'surface.surface', border: '1px solid', borderColor: 'surface.border', borderRadius: 2, minWidth: 0 }}>
-    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }} noWrap>{label}</Typography>
-    <Typography sx={{ fontSize: { xs: '1.25rem', sm: '1.6rem' }, fontWeight: 600, lineHeight: 1.25, color: 'text.primary' }} noWrap>{value}</Typography>
-    <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block', minHeight: '1.4em' }} noWrap>{detail ?? ''}</Typography>
-  </Box>
-);
-
-/* ------------------------------------------------------------------------- */
-/* Column chart: transmissions over time                                      */
-/* ------------------------------------------------------------------------- */
-
-const CHART_HEIGHT = 160;
-
-const TimeChart: React.FC<{ points: SeriesPoint[]; hourly: boolean }> = ({ points, hourly }) => {
-  const max = Math.max(0, ...points.map(p => p.count));
-  const top = niceMax(max);
-  const peak = points.findIndex(p => p.count === max);
-
-  const slotLabel = (p: SeriesPoint) => hourly
-    ? `${p.start.toLocaleDateString([], { weekday: 'short' })} ${String(p.start.getHours()).padStart(2, '0')}:00`
-    : p.start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-  const tickLabel = (p: SeriesPoint) => hourly
-    ? String(p.start.getHours()).padStart(2, '0')
-    : p.start.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  // Label about four slots along the axis (few enough to fit a phone), always
-  // including the last one.
-  const every = Math.max(1, Math.ceil(points.length / 4));
-  const showTick = (i: number) => (points.length - 1 - i) % every === 0;
-
-  return (
-    <Box
-      role="img"
-      aria-label={`Transmissions per ${hourly ? 'hour' : 'day'}. Peak ${plural(max, 'transmission')} on ${peak >= 0 ? slotLabel(points[peak]) : 'no day'}.`}
-      sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1 }}
-    >
-      {/* Y axis: top, middle, zero */}
-      <Box sx={{ height: CHART_HEIGHT, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        {[top, top / 2, 0].map(v => (
-          <Typography key={v} variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', lineHeight: 1, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
-            {formatCount(v)}
-          </Typography>
-        ))}
-      </Box>
-
-      <Box sx={{ position: 'relative', height: CHART_HEIGHT }}>
-        {/* Recessive gridlines; the baseline is the bottom one. */}
-        {[0, 50, 100].map(pct => (
-          <Box key={pct} sx={{ position: 'absolute', left: 0, right: 0, top: `${pct}%`, borderTop: '1px solid', borderColor: 'surface.border' }} />
-        ))}
-        <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'stretch', gap: '2px' }}>
-          {points.map((p, i) => (
-            <Tooltip key={p.start.getTime()} title={`${slotLabel(p)} — ${plural(p.count, 'transmission')}`} arrow placement="top">
-              {/* The whole slot is the hover target, not just the bar. */}
-              <Box sx={{
-                flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center',
-                '&:hover > .bar': { bgcolor: accent.bright },
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.03)' },
-              }}>
-                {i === peak && max > 0 && (
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.6875rem', lineHeight: 1.3, fontFamily: MONO }}>
-                    {formatCount(p.count)}
-                  </Typography>
-                )}
-                <Box
-                  className="bar"
-                  sx={{
-                    width: '100%', maxWidth: 24,
-                    height: `${(p.count / top) * 100}%`,
-                    // Keep a non-zero slot visible even when it is tiny next to the peak.
-                    minHeight: p.count > 0 ? 2 : 0,
-                    bgcolor: accent.main,
-                    borderRadius: '4px 4px 0 0',
-                  }}
-                />
-              </Box>
-            </Tooltip>
-          ))}
-        </Box>
-      </Box>
-
-      {/* X axis */}
-      <Box />
-      <Box sx={{ display: 'flex', gap: '2px', mt: 0.5 }}>
-        {points.map((p, i) => (
-          // A label is wider than its slot, so it overhangs both sides — except the
-          // last, which is pinned to the right edge so it never leaves the chart.
-          <Box key={p.start.getTime()} sx={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: i === points.length - 1 ? 'flex-end' : 'center' }}>
-            {showTick(i) && (
-              <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.6875rem', whiteSpace: 'nowrap', fontFamily: MONO }}>
-                {tickLabel(p)}
-              </Typography>
-            )}
-          </Box>
-        ))}
-      </Box>
-    </Box>
-  );
-};
-
-/* ------------------------------------------------------------------------- */
-/* Ranked horizontal bars                                                     */
-/* ------------------------------------------------------------------------- */
-
-interface RankedRow {
-  key: string;
-  name: string;
-  /** Smaller text under the name (e.g. the channel a talkgroup was heard on). */
-  sub?: string;
-  count: number;
-  /** Extra figure shown after the count (e.g. airtime). */
-  detail?: string;
-}
-
-const RankedBars: React.FC<{ rows: RankedRow[]; empty: string }> = ({ rows, empty }) => {
-  if (rows.length === 0) return <Typography variant="caption" color="text.secondary">{empty}</Typography>;
-  const max = Math.max(...rows.map(r => r.count));
-  return (
-    <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      {rows.map(r => (
-        <Tooltip
-          key={r.key}
-          title={`${r.name}${r.sub ? ` · ${r.sub}` : ''} — ${plural(r.count, 'transmission')}${r.detail ? `, ${r.detail}` : ''}`}
-          arrow placement="top-start"
-        >
-          <Box component="li" sx={{ minWidth: 0, '&:hover .bar': { bgcolor: accent.bright } }}>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5 }}>
-              <Typography variant="body2" sx={{ color: 'text.primary', minWidth: 0, flexShrink: 1 }} noWrap>{r.name}</Typography>
-              {/* Gives up its width long before the name does. */}
-              {r.sub && <Typography variant="caption" sx={{ color: 'text.disabled', minWidth: 0, flexShrink: 1000 }} noWrap>{r.sub}</Typography>}
-              <Box sx={{ flexGrow: 1 }} />
-              <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap', fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
-                {r.count.toLocaleString('en-US')}{r.detail ? ` · ${r.detail}` : ''}
-              </Typography>
-            </Box>
-            <Box sx={{ height: 8, bgcolor: surface.raised, borderRadius: '0 4px 4px 0' }}>
-              <Box className="bar" sx={{ height: '100%', width: `${(r.count / max) * 100}%`, minWidth: 2, bgcolor: accent.main, borderRadius: '0 4px 4px 0' }} />
-            </Box>
-          </Box>
-        </Tooltip>
-      ))}
-    </Box>
-  );
-};
-
-/* ------------------------------------------------------------------------- */
-/* The page                                                                   */
-/* ------------------------------------------------------------------------- */
+/** Categorical slots for the channels chart, validated in this order on the dark surface; then "Other". */
+const CHANNEL_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'];
+const OTHER_COLOR = '#5b6678';
 
 const channelName = (alphaTag: string, frequency: number) => alphaTag || `${frequency} MHz`;
+const channelKey = (alphaTag: string, frequency: number) => `${alphaTag}|${frequency}`;
+const idKey = (r: IdRow) => `${r.alphaTag}|${r.frequency}|${r.id}`;
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const StatsPage: React.FC<Props> = ({ nameFor }) => {
+const lastHeard = (iso?: string | null) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (isNaN(t)) return undefined;
+  const d = new Date(t);
+  const day = d.toDateString() === new Date().toDateString() ? '' : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} `;
+  return `Last heard ${day}${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+const StatsPage: React.FC<Props> = ({ nameFor, onOpenCalls }) => {
   useEffect(() => { document.title = 'Statistics · OpenScanner'; }, []);
-  const [windowKey, setWindowKey] = useState<WindowKey>('7');
-  const [stats, setStats] = useState<TransmissionStats | null>(null);
-  const [buckets, setBuckets] = useState<ActivityBucket[] | null>(null);
+  const [range, setRange] = useState<RangeKey>('7');
+  const [start, setStart] = useState(() => dayKey(new Date(Date.now() - 6 * 86_400_000)));
+  const [end, setEnd] = useState(() => dayKey(new Date()));
+  const [metric, setMetric] = useState<Metric>('count');
+  const [loaded, setLoaded] = useState<{ key: string; stats: TransmissionStats } | null>(null);
   const [failed, setFailed] = useState(false);
-  const days = Number(windowKey);
 
-  // Load on mount and whenever the window changes. Previous figures stay on
-  // screen while the new ones load, so switching windows does not flash empty.
+  const custom = range === 'custom' ? customWindow(start, end) : null;
+  const customError = custom && 'error' in custom ? custom.error : undefined;
+  const query = range !== 'custom'
+    ? `days=${range}`
+    : custom && 'from' in custom ? `from=${encodeURIComponent(custom.from.toISOString())}&to=${encodeURIComponent(custom.to.toISOString())}` : null;
+
+  // Load on mount and whenever the range changes. Previous figures stay on screen
+  // while the new ones load, so switching ranges does not flash empty.
   useEffect(() => {
+    if (!query) return;
     let cancelled = false;
-    void Promise.all([
-      apiJson<TransmissionStats>(`/api/history/stats?days=${days}`),
-      apiJson<ActivityBucket[]>(`/api/history/activity?days=${days}`),
-    ]).then(([s, b]) => {
+    void apiJson<TransmissionStats>(`/api/history/stats?${query}&detail=true`).then(s => {
       if (cancelled) return;
       setFailed(s === null);
-      if (s) setStats(s);
-      setBuckets(b ?? []);
+      if (s) setLoaded({ key: query, stats: s });
     });
     return () => { cancelled = true; };
-  }, [days]);
+  }, [query]);
 
-  // Only show figures that belong to the selected window.
-  const current = stats && stats.days === days ? stats : null;
-  const series = useMemo(() => (current && buckets ? toTimeSeries(buckets, days) : []), [current, buckets, days]);
-  const phrase = WINDOWS.find(w => w.value === windowKey)!.phrase;
-  const sum = current?.summary;
+  // Only show figures that belong to the selected range.
+  const current = loaded && loaded.key === query ? loaded.stats : null;
+  const view = useMemo(() => (current ? buildView(current) : null), [current]);
+  const preset = PRESETS.find(p => p.value === range);
+  const phrase = preset?.phrase ?? `${start} to ${end}`;
+  const before = preset?.before ?? (view ? `the ${plural(view.spanDays, 'day')} before` : 'the period before');
 
-  const idRows = (rows: TransmissionStats['talkgroups'], kind: 'TG' | 'SRC'): RankedRow[] => rows.map(r => ({
-    key: `${r.alphaTag}|${r.frequency}|${r.id}`,
+  const scopeFor = (label: string, part: Omit<CallScope, 'label' | 'since' | 'until'>): CallScope =>
+    ({ label: `${label} · ${phrase}`, since: view?.from.toISOString(), until: view?.to.toISOString(), ...part });
+
+  const idRows = (rows: IdRow[], kind: 'TG' | 'SRC'): RankedRow[] => rows.map(r => ({
+    key: idKey(r),
     name: nameFor?.(kind, r.id, r.alphaTag, r.frequency) ?? String(r.id),
     sub: channelName(r.alphaTag, r.frequency),
     count: r.count,
     detail: formatDuration(r.airtimeSeconds),
   }));
+  const openId = (rows: IdRow[], kind: 'TG' | 'SRC') => onOpenCalls && ((row: RankedRow) => {
+    const r = rows.find(x => idKey(x) === row.key);
+    if (!r) return;
+    onOpenCalls(scopeFor(`${kind === 'TG' ? 'Talkgroup' : 'Radio'} ${row.name} on ${row.sub}`, {
+      channel: r.alphaTag || undefined, frequency: r.frequency, ...(kind === 'TG' ? { talkgroup: r.id } : { source: r.id }),
+    }));
+  });
+
+  const sum = current?.summary;
+  const prev = current?.previous ?? null;
+  /** The change against the previous window, for a tile. */
+  const change = (pick: (s: StatsSummary) => number, fmt: (n: number) => string = formatCount) => ({
+    change: sum ? percentChange(pick(sum), prev && pick(prev)) : null,
+    previousValue: prev ? fmt(pick(prev)) : undefined,
+    previousLabel: before,
+  });
 
   return (
     <Box sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
@@ -230,63 +121,160 @@ const StatsPage: React.FC<Props> = ({ nameFor }) => {
           <Typography variant="h5" component="h1">Statistics</Typography>
         </Box>
         {/* Filters: one row, above everything they scope. */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          <SegmentedControl<WindowKey>
-            aria-label="Time range"
-            size="small"
-            segments={WINDOWS.map(({ value, label }) => ({ value, label }))}
-            value={windowKey}
-            onChange={setWindowKey}
-          />
-          <Typography variant="caption" color="text.secondary">Times are shown in your local time zone.</Typography>
-        </Box>
+        <RangePicker value={range} onChange={setRange} start={start} end={end} onStartChange={setStart} onEndChange={setEnd} error={customError} />
 
         {failed && <Alert severity="error">Could not load statistics from the server.</Alert>}
 
-        {!current ? (
-          !failed && <Typography variant="body2" color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>Loading…</Typography>
-        ) : sum!.transmissions === 0 ? (
+        {!current || !view || !sum ? (
+          !failed && !customError && <Typography variant="body2" color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>Loading…</Typography>
+        ) : sum.transmissions === 0 ? (
           <EmptyState icon={<InsightsIcon />} title="Nothing recorded yet" hint={`No transmissions in ${phrase}.`} />
         ) : (
           <>
-            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)', lg: 'repeat(6, 1fr)' } }}>
-              <StatTile label="Transmissions" value={formatCount(sum!.transmissions)} detail={days === 1 ? `${formatCount(sum!.transmissions / 24)} per hour` : `${formatCount(sum!.transmissions / days)} per day`} />
-              <StatTile label="Airtime" value={formatDuration(sum!.airtimeSeconds)} detail={`${((sum!.airtimeSeconds / (days * 86400)) * 100).toFixed(1)}% of the time`} />
-              <StatTile label="Average length" value={formatDuration(sum!.airtimeSeconds / sum!.transmissions)} detail={`longest ${formatDuration(sum!.longestSeconds)}`} />
-              <StatTile label="Active channels" value={formatCount(sum!.activeChannels)} />
-              <StatTile label="Transcribed" value={`${Math.round((sum!.transcribed / sum!.transmissions) * 100)}%`} detail={`${formatCount(sum!.transcribed)} of ${formatCount(sum!.transmissions)}`} />
-              <StatTile label="Fire tone-outs" value={formatCount(sum!.toneOuts)} />
+            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' } }}>
+              <StatTile label="Transmissions" value={formatCount(sum.transmissions)} {...change(s => s.transmissions)}
+                detail={view.hourly ? `${formatCount(sum.transmissions / Math.max(1, view.spanHours))} per hour` : `${formatCount(sum.transmissions / view.spanDays)} per day`} />
+              <StatTile label="Airtime" value={formatDuration(sum.airtimeSeconds)} {...change(s => s.airtimeSeconds, formatDuration)}
+                detail={`${((sum.airtimeSeconds / (view.spanHours * 3600)) * 100).toFixed(1)}% of the time`} />
+              <StatTile label="Average length" value={formatDuration(sum.airtimeSeconds / sum.transmissions)}
+                {...change(s => (s.transmissions ? s.airtimeSeconds / s.transmissions : 0), formatDuration)}
+                detail={`longest ${formatDuration(sum.longestSeconds)}`} />
+              <StatTile label="Active channels" value={formatCount(sum.activeChannels)} {...change(s => s.activeChannels)}
+                detail={sum.activeTalkgroups || sum.activeRadios ? `${plural(sum.activeTalkgroups ?? 0, 'talkgroup')} · ${plural(sum.activeRadios ?? 0, 'radio')}` : undefined} />
+              <StatTile label="Transcribed" value={`${Math.round((sum.transcribed / sum.transmissions) * 100)}%`}
+                detail={`${formatCount(sum.transcribed)} of ${formatCount(sum.transmissions)}`} />
+              <StatTile label="Fire tone-outs" value={formatCount(sum.toneOuts)} {...change(s => s.toneOuts)} />
+              <StatTile label="Emergencies" value={formatCount(sum.emergencies ?? 0)} {...change(s => s.emergencies ?? 0)} />
+              <StatTile label="Incidents" value={formatCount(sum.incidents ?? 0)} {...change(s => s.incidents ?? 0)}
+                detail={sum.incidents ? undefined : 'from AI analysis'} />
             </Box>
 
-            <SectionCard title={days === 1 ? 'Transmissions per hour' : 'Transmissions per day'}>
-              <TimeChart points={series} hourly={days === 1} />
-            </SectionCard>
+            <ChartCard
+              title={`${metric === 'count' ? 'Transmissions' : 'Airtime'} per ${view.hourly ? 'hour' : 'day'}`}
+              controls={
+                <SegmentedControl<Metric>
+                  aria-label="Measure" size="small" value={metric} onChange={setMetric}
+                  segments={[{ value: 'count', label: 'Count' }, { value: 'airtime', label: 'Airtime' }]}
+                />
+              }
+              table={
+                <ChartTable
+                  caption={`Transmissions and airtime per ${view.hourly ? 'hour' : 'day'}`}
+                  columns={[view.hourly ? 'Hour' : 'Day', 'Transmissions', 'Airtime', `Transmissions, ${before}`]}
+                  rows={view.slots.map((s, i) => [view.slotLabel(s), view.counts[i], formatDuration(view.airtime[i]), view.prevCounts[i]])}
+                />
+              }
+            >
+              {prev && (
+                <Box sx={{ mb: 1.5 }}>
+                  <Legend items={[
+                    { key: 'now', name: capitalize(phrase.replace(/^the /, '')), color: accent.main },
+                    { key: 'before', name: capitalize(before), color: text.secondary, dashed: true },
+                  ]} />
+                </Box>
+              )}
+              <ColumnChart
+                columns={view.slots.map((s, i): Column => {
+                  const value = metric === 'count' ? view.counts[i] : view.airtime[i];
+                  const previous = prev ? (metric === 'count' ? view.prevCounts[i] : view.prevAirtime[i]) : undefined;
+                  const fmt = (v: number) => (metric === 'count' ? plural(v, 'transmission') : formatDuration(v));
+                  return {
+                    key: String(s.getTime()), value, previous, tick: view.tickLabel(s),
+                    tooltip: `${view.slotLabel(s)}: ${fmt(value)}${previous !== undefined ? ` (${fmt(previous)} in ${before})` : ''}`,
+                  };
+                })}
+                format={metric === 'count' ? formatCount : formatDuration}
+                ariaLabel={`${metric === 'count' ? 'Transmissions' : 'Airtime'} per ${view.hourly ? 'hour' : 'day'} over ${phrase}.`}
+              />
+            </ChartCard>
+
+            {view.channelColumns && (
+              <ChartCard
+                title={`Busiest channels per ${view.hourly ? 'hour' : 'day'}`}
+                table={
+                  <ChartTable
+                    caption="Transmissions per channel"
+                    columns={[view.hourly ? 'Hour' : 'Day', ...view.channelLegend.map(l => l.name)]}
+                    rows={view.slots.map((s, i) => [view.slotLabel(s), ...(view.channelColumns![i].segments ?? []).map(x => x.value)])}
+                  />
+                }
+              >
+                <Box sx={{ mb: 1.5 }}><Legend items={view.channelLegend} /></Box>
+                <ColumnChart
+                  columns={view.channelColumns} format={formatCount} labelPeak={false}
+                  ariaLabel={`Transmissions per ${view.hourly ? 'hour' : 'day'} for the ${view.channelLegend.length - 1} busiest channels and all others.`}
+                />
+              </ChartCard>
+            )}
 
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
               <SectionCard title="Busiest channels">
                 <RankedBars
                   empty="No channel activity."
-                  rows={current.channels.map(c => ({
-                    key: `${c.alphaTag}|${c.frequency}`,
-                    name: channelName(c.alphaTag, c.frequency),
-                    sub: c.alphaTag ? `${c.frequency} MHz` : undefined,
-                    count: c.count,
-                    detail: formatDuration(c.airtimeSeconds),
-                  }))}
+                  onSelect={onOpenCalls && (row => {
+                    const c = current.channels.find(x => channelKey(x.alphaTag, x.frequency) === row.key);
+                    if (c) onOpenCalls(scopeFor(row.name, { channel: c.alphaTag || undefined, frequency: c.frequency }));
+                  })}
+                  rows={current.channels.map(c => {
+                    const key = channelKey(c.alphaTag, c.frequency);
+                    return {
+                      key,
+                      name: channelName(c.alphaTag, c.frequency),
+                      sub: c.alphaTag ? `${c.frequency} MHz` : undefined,
+                      count: c.count,
+                      detail: formatDuration(c.airtimeSeconds),
+                      note: lastHeard(c.lastHeard),
+                      trend: view.channelTrends.get(key),
+                      color: view.channelColorOf.get(key),
+                    };
+                  })}
                 />
+              </SectionCard>
+              {view.durations.length > 0 && (
+                <ChartCard
+                  title="Transmission length"
+                  table={
+                    <ChartTable caption="Transmissions by length" columns={['Length', 'Transmissions']}
+                      rows={view.durations.map(d => [durationBucketLabel(d.minSeconds, d.maxSeconds), d.count])} />
+                  }
+                >
+                  <ColumnChart
+                    everyTick height={140} format={formatCount}
+                    columns={view.durations.map(d => {
+                      const label = durationBucketLabel(d.minSeconds, d.maxSeconds);
+                      return {
+                        key: String(d.minSeconds), value: d.count, tick: label,
+                        tooltip: `${label}: ${plural(d.count, 'transmission')} (${Math.round((d.count / sum.transmissions) * 100)}%)`,
+                      };
+                    })}
+                    ariaLabel="How many transmissions fall in each length range."
+                  />
+                </ChartCard>
+              )}
+              <SectionCard title="Busiest talkgroups">
+                <RankedBars empty="No talkgroup IDs were received." rows={idRows(current.talkgroups, 'TG')} onSelect={openId(current.talkgroups, 'TG')} />
+              </SectionCard>
+              <SectionCard title="Most active radios">
+                <RankedBars empty="No radio IDs were received." rows={idRows(current.sources, 'SRC')} onSelect={openId(current.sources, 'SRC')} />
               </SectionCard>
               <SectionCard title="Fire tone-outs">
                 <RankedBars
-                  empty={`No tone-outs in ${phrase}.`}
+                  empty={`No tone-outs in ${phrase}.`} unit="tone-out"
                   rows={current.tones.map(t => ({ key: t.name, name: t.name, count: t.count }))}
                 />
               </SectionCard>
-              <SectionCard title="Busiest talkgroups">
-                <RankedBars empty="No talkgroup IDs were received." rows={idRows(current.talkgroups, 'TG')} />
-              </SectionCard>
-              <SectionCard title="Most active radios">
-                <RankedBars empty="No radio IDs were received." rows={idRows(current.sources, 'SRC')} />
-              </SectionCard>
+              {(current.callTypes?.length ?? 0) > 0 && (
+                <SectionCard title="Incident types">
+                  <RankedBars empty="" unit="incident"
+                    rows={current.callTypes!.map(t => ({ key: t.name, name: callTypeLabel(t.name), count: t.count }))} />
+                </SectionCard>
+              )}
+              {(current.services?.length ?? 0) > 0 && (
+                <SectionCard title="Calls by service">
+                  <RankedBars empty=""
+                    rows={current.services!.map(t => ({ key: t.name, name: t.name.length <= 3 ? t.name.toUpperCase() : capitalize(t.name), count: t.count }))} />
+                </SectionCard>
+              )}
             </Box>
           </>
         )}
@@ -300,5 +288,76 @@ const StatsPage: React.FC<Props> = ({ nameFor }) => {
     </Box>
   );
 };
+
+/** Everything the charts need from one response, worked out once per response. */
+function buildView(s: TransmissionStats) {
+  const to = s.to ? new Date(s.to) : new Date();
+  const from = s.from ? new Date(s.from) : new Date(to.getTime() - s.days * 86_400_000);
+  const spanMs = to.getTime() - from.getTime();
+  const hourly = isHourly(from, to);
+  const slots = makeSlots(from, to);
+  const series = s.series ?? [];
+  const previous = s.previousSeries ?? [];
+
+  const slotLabel = (d: Date) => hourly
+    ? `${d.toLocaleDateString([], { weekday: 'short' })} ${String(d.getHours()).padStart(2, '0')}:00`
+    : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const tickLabel = (d: Date) => hourly
+    ? String(d.getHours()).padStart(2, '0')
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+  const counts = binHours(slots, series, b => b.count);
+
+  // Each channel's activity per slot, for its sparkline and the stacked chart.
+  const channelTrends = new Map<string, number[]>();
+  for (const c of s.channels) {
+    const key = channelKey(c.alphaTag, c.frequency);
+    const hours = (s.channelSeries ?? []).filter(h => channelKey(h.alphaTag, h.frequency) === key);
+    if (hours.length > 0) channelTrends.set(key, binHours(slots, hours, h => h.count));
+  }
+
+  // The busiest channels, each with its own color in rank order; the rest fold into "Other".
+  const stacked = s.channels.slice(0, CHANNEL_COLORS.length).filter(c => channelTrends.has(channelKey(c.alphaTag, c.frequency)));
+  const channelColorOf = new Map(stacked.map((c, i) => [channelKey(c.alphaTag, c.frequency), CHANNEL_COLORS[i]]));
+  const channelLegend = [
+    ...stacked.map(c => {
+      const key = channelKey(c.alphaTag, c.frequency);
+      return { key, name: channelName(c.alphaTag, c.frequency), color: channelColorOf.get(key)! };
+    }),
+    { key: 'other', name: 'Other channels', color: OTHER_COLOR },
+  ];
+  const nameOf = new Map(channelLegend.map(l => [l.key, l.name]));
+  // One channel stacked on "Other" says nothing the chart above does not.
+  const channelColumns: Column[] | null = stacked.length < 2 ? null : slots.map((slot, i) => {
+    const parts = stacked.map(c => {
+      const key = channelKey(c.alphaTag, c.frequency);
+      return { key, value: channelTrends.get(key)![i], color: channelColorOf.get(key)! };
+    });
+    const other = Math.max(0, counts[i] - parts.reduce((n, p) => n + p.value, 0));
+    const segments = [...parts, { key: 'other', value: other, color: OTHER_COLOR }];
+    return {
+      key: String(slot.getTime()), value: counts[i], segments, tick: tickLabel(slot),
+      tooltip: (
+        <Box>
+          <Box sx={{ fontWeight: 600, mb: 0.25 }}>{slotLabel(slot)}: {plural(counts[i], 'transmission')}</Box>
+          {segments.filter(x => x.value > 0).map(x => <Box key={x.key}>{nameOf.get(x.key)}: {x.value.toLocaleString('en-US')}</Box>)}
+        </Box>
+      ),
+    };
+  });
+
+  return {
+    from, to, hourly, slots, slotLabel, tickLabel,
+    spanHours: spanMs / 3_600_000,
+    spanDays: Math.max(1, Math.round(spanMs / 86_400_000)),
+    counts,
+    airtime: binHours(slots, series, b => b.airtimeSeconds),
+    prevCounts: binHours(slots, previous, b => b.count, spanMs),
+    prevAirtime: binHours(slots, previous, b => b.airtimeSeconds, spanMs),
+    channelColorOf: channelColumns ? channelColorOf : new Map<string, string>(),
+    channelTrends, channelLegend, channelColumns,
+    durations: s.durations ?? [],
+  };
+}
 
 export default StatsPage;
