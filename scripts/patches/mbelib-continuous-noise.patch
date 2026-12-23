@@ -1,22 +1,22 @@
 diff --git a/mbelib.c b/mbelib.c
-index d43dd7c..72c496f 100644
+index d43dd7c..36828ba 100644
 --- a/mbelib.c
 +++ b/mbelib.c
-@@ -41,6 +41,29 @@ mbe_rand_phase()
+@@ -41,6 +41,50 @@ mbe_rand_phase()
    return mbe_rand() * (((float)M_PI) * 2.0F) - ((float)M_PI);
  }
  
 +/**
-+ * Starting phase of one sinusoid of an unvoiced band, between [-pi, +pi].
++ * Random number between [0.0, 1.0] that is always the same for the same seed and i.
 + *
 + * An unvoiced band sounds for two frames: it fades in over one and out over the
-+ * next. Both have to use the same phases, or the waveform jumps at the frame
++ * next. Both have to use the same sinusoids, or the waveform jumps at the frame
 + * boundary, where the band is at full level, and clicks every 20 ms. PHIl is only
 + * used by voiced bands, so an unvoiced one keeps a random value there, which
-+ * travels to the next frame with the other parameters. The phases are hashed from it.
++ * travels to the next frame with the other parameters. The sinusoids are hashed from it.
 + */
 +static float
-+mbe_unvoiced_phase (float seed, int i)
++mbe_unvoiced_rand (float seed, int i)
 +{
 +  union { float f; unsigned int u; } bits;
 +  unsigned int h;
@@ -26,13 +26,42 @@ index d43dd7c..72c496f 100644
 +  h = ((h ^ (h >> 16)) * 0x85EBCA6BU) & 0xFFFFFFFFU;
 +  h = ((h ^ (h >> 13)) * 0xC2B2AE35U) & 0xFFFFFFFFU;
 +  h ^= h >> 16;
-+  return ((float) h / 4294967296.0F) * (((float) M_PI) * 2.0F) - ((float) M_PI);
++  return (float) h / 4294967296.0F;
++}
++
++/**
++ * Starting phase of sinusoid i of an unvoiced band, between [-pi, +pi].
++ */
++static float
++mbe_unvoiced_phase (float seed, int i)
++{
++  return mbe_unvoiced_rand (seed, i) * (((float) M_PI) * 2.0F) - ((float) M_PI);
++}
++
++/**
++ * Frequency of sinusoid i of unvoiced band l, in multiples of w0.
++ *
++ * Each sinusoid gets a random place in its share of the band. Evenly spaced ones
++ * line up across the bands, and steady noise then hums at the spacing (w0 / uvquality).
++ */
++static float
++mbe_unvoiced_freq (float seed, int l, int i, float uvstep, float uvoffset)
++{
++  return (float) l + ((float) i * uvstep) - uvoffset + ((mbe_unvoiced_rand (seed, i + 64) - 0.5F) * uvstep);
 +}
 +
  void
  mbe_printVersion (char *str)
  {
-@@ -318,13 +341,17 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+@@ -228,6 +272,7 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+   float uvstep, uvoffset;
+   float qfactor;
+   float rphase[64], rphase2[64];
++  float ufreq[64], ufreq2[64];
+ 
+   const int N = 160;
+ 
+@@ -318,13 +363,18 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
      {
        cw0l = (cw0 * (float) l);
        pw0l = (pw0 * (float) l);
@@ -44,46 +73,86 @@ index d43dd7c..72c496f 100644
          {
            Ss = aout_buf;
 -          // init random phase
-+          // init phase
++          // init frequency and phase
            for (i = 0; i < uvquality; i++)
              {
 -              rphase[i] = mbe_rand_phase();
++              ufreq[i] = mbe_unvoiced_freq (cur_mp->PHIl[l], l, i, uvstep, uvoffset);
 +              rphase[i] = mbe_unvoiced_phase (cur_mp->PHIl[l], i);
              }
            for (n = 0; n < N; n++)
              {
-@@ -349,10 +376,11 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+@@ -335,7 +385,7 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+               // unvoiced multisine mix
+               for (i = 0; i < uvquality; i++)
+                 {
+-                  C3 = C3 + cosf ((cw0 * (float) n * ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
++                  C3 = C3 + cosf ((cw0 * (float) n * ufreq[i]) + rphase[i]);
+                   if (cw0l > uvthreshold)
+                     {
+                       C3 = C3 + ((cw0l - uvthreshold) * uvrand * mbe_rand());
+@@ -349,10 +399,12 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
        else if ((cur_mp->Vl[l] == 1) && (prev_mp->Vl[l] == 0))
          {
            Ss = aout_buf;
 -          // init random phase
-+          // init phase
++          // init frequency and phase
            for (i = 0; i < uvquality; i++)
              {
 -              rphase[i] = mbe_rand_phase();
++              ufreq[i] = mbe_unvoiced_freq (prev_mp->PHIl[l], l, i, uvstep, uvoffset);
 +              // carry on from the end of the previous frame
-+              rphase[i] = mbe_unvoiced_phase (prev_mp->PHIl[l], i) + (pw0 * (float) N * ((float) l + ((float) i * uvstep) - uvoffset));
++              rphase[i] = mbe_unvoiced_phase (prev_mp->PHIl[l], i) + (pw0 * (float) N * ufreq[i]);
              }
            for (n = 0; n < N; n++)
              {
-@@ -414,15 +442,16 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+@@ -363,7 +415,7 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+               // unvoiced multisine mix
+               for (i = 0; i < uvquality; i++)
+                 {
+-                  C3 = C3 + cosf ((pw0 * (float) n * ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
++                  C3 = C3 + cosf ((pw0 * (float) n * ufreq[i]) + rphase[i]);
+                   if (pw0l > uvthreshold)
+                     {
+                       C3 = C3 + ((pw0l - uvthreshold) * uvrand * mbe_rand());
+@@ -414,15 +466,18 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
        else
          {
            Ss = aout_buf;
 -          // init random phase
-+          // init phase
++          // init frequency and phase
            for (i = 0; i < uvquality; i++)
              {
 -              rphase[i] = mbe_rand_phase();
++              ufreq[i] = mbe_unvoiced_freq (prev_mp->PHIl[l], l, i, uvstep, uvoffset);
 +              // carry on from the end of the previous frame
-+              rphase[i] = mbe_unvoiced_phase (prev_mp->PHIl[l], i) + (pw0 * (float) N * ((float) l + ((float) i * uvstep) - uvoffset));
++              rphase[i] = mbe_unvoiced_phase (prev_mp->PHIl[l], i) + (pw0 * (float) N * ufreq[i]);
              }
 -          // init random phase
-+          // init phase
++          // init frequency and phase
            for (i = 0; i < uvquality; i++)
              {
 -              rphase2[i] = mbe_rand_phase();
++              ufreq2[i] = mbe_unvoiced_freq (cur_mp->PHIl[l], l, i, uvstep, uvoffset);
 +              rphase2[i] = mbe_unvoiced_phase (cur_mp->PHIl[l], i);
              }
            for (n = 0; n < N; n++)
              {
+@@ -430,7 +485,7 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+               // unvoiced multisine mix
+               for (i = 0; i < uvquality; i++)
+                 {
+-                  C3 = C3 + cosf ((pw0 * (float) n * ((float) l + ((float) i * uvstep) - uvoffset)) + rphase[i]);
++                  C3 = C3 + cosf ((pw0 * (float) n * ufreq[i]) + rphase[i]);
+                   if (pw0l > uvthreshold)
+                     {
+                       C3 = C3 + ((pw0l - uvthreshold) * uvrand * mbe_rand());
+@@ -441,7 +496,7 @@ mbe_synthesizeSpeechf (float *aout_buf, mbe_parms * cur_mp, mbe_parms * prev_mp,
+               // unvoiced multisine mix
+               for (i = 0; i < uvquality; i++)
+                 {
+-                  C4 = C4 + cosf ((cw0 * (float) n * ((float) l + ((float) i * uvstep) - uvoffset)) + rphase2[i]);
++                  C4 = C4 + cosf ((cw0 * (float) n * ufreq2[i]) + rphase2[i]);
+                   if (cw0l > uvthreshold)
+                     {
+                       C4 = C4 + ((cw0l - uvthreshold) * uvrand * mbe_rand());
