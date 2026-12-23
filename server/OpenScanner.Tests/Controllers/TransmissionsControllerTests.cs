@@ -23,8 +23,8 @@ public class TransmissionsControllerTests
 
     private Task<IActionResult> Get(int? limit = null, string? cursor = null, string? since = null, string? until = null,
         string? channel = null, string? q = null, bool favorites = false, bool tones = false, string? ids = null,
-        bool emergencies = false) =>
-        _controller.Get(limit, cursor, since, until, channel, null, q, favorites, tones, false, ids, emergencies);
+        bool emergencies = false, long? talkgroup = null, long? source = null) =>
+        _controller.Get(limit, cursor, since, until, channel, null, talkgroup, source, q, favorites, tones, false, ids, emergencies);
 
     [Theory]
     [InlineData(null, 50)]
@@ -75,9 +75,11 @@ public class TransmissionsControllerTests
     [Fact]
     public async Task Filters_ArePassedThrough()
     {
-        await Get(channel: "FD Dispatch", q: "  engine ", favorites: true, tones: true, emergencies: true);
+        await Get(channel: "FD Dispatch", q: "  engine ", favorites: true, tones: true, emergencies: true, talkgroup: 4021, source: 101);
 
         Assert.Equal("FD Dispatch", _captured!.Channel);
+        Assert.Equal(4021, _captured.Talkgroup);
+        Assert.Equal(101, _captured.Source);
         Assert.Equal("engine", _captured.Search);
         Assert.True(_captured.FavoritesOnly);
         Assert.True(_captured.TonesOnly);

@@ -26,7 +26,7 @@ const PRE_MUTE_KEY = 'scannerVolumeBeforeMute';
  * pipeline, dialog state, and the commands built on them.
  */
 export function useScannerApp() {
-  const { view, openLiveOps, openMap, openReport, openData, openStats } = useAppView();
+  const { view, openLiveOps, openMap, openReport, openData, openStats, callScope, openCalls, clearCallScope } = useAppView();
   const [volume, setVolume] = useState<number>(() => {
     const saved = localStorage.getItem('scannerVolume');
     return saved !== null ? parseFloat(saved) : 1.0;
@@ -303,6 +303,7 @@ export function useScannerApp() {
     settingsSection, setSettingsSection, settingsFocus, openSettingsAt, closeSettings, openUpdate, openSystemDebug,
     audio, queue, soloing, scanner, scannerState, manualHold, tenCodes,
     mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
+    callScope, openCalls, clearCallScope,
     updateAvailable,
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug: receiver.hasSdr ? openDebug : undefined, closeDebug,

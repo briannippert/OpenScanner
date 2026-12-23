@@ -28,6 +28,12 @@ public record TransmissionQuery
     /// <summary>Frequency in MHz, matched to within half a kHz.</summary>
     public double? Frequency { get; init; }
 
+    /// <summary>Talkgroup (target) ID.</summary>
+    public long? Talkgroup { get; init; }
+
+    /// <summary>Source radio ID.</summary>
+    public long? Source { get; init; }
+
     /// <summary>Text matched against transcription, description, alpha tag and frequency.</summary>
     public string? Search { get; init; }
 

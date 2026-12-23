@@ -6,10 +6,11 @@ import {
 import { alpha } from '@mui/material/styles';
 import {
     Folder, Search, Star, StarBorder, History as HistoryIcon,
-    Link as LinkIcon, SearchOff, Inbox, Campaign, Close, ReportProblem, Layers,
+    Link as LinkIcon, SearchOff, Inbox, Campaign, Close, ReportProblem, Layers, FilterAlt,
 } from '@mui/icons-material';
 import type { CallLog, IncidentSummary, MapCall } from '../../types';
 import { type NameFor } from '../../lib/aliasLabels';
+import { scopeParams, type CallScope } from '../../lib/callScope';
 import { useNarrow } from '../../hooks/useNarrow';
 import { useHideIncompleteRadioIds } from '../../hooks/useRadioIdVisibility';
 import { apiJson } from '../common/apiBase';
@@ -52,11 +53,15 @@ interface Props {
     aiEnabled?: boolean;
     /** Live INCIDENT_SUMMARY updates keyed by incidentId. */
     incidentSummaries?: ReadonlyMap<string, IncidentSummary>;
+    /** Shows only this slice of the history (opened from the Statistics page), until cleared. */
+    scope?: CallScope | null;
+    /** Goes back to every call. */
+    onClearScope?: () => void;
 }
 
 const TransmissionLog: React.FC<Props> = ({
     liveLogs, playingId, onPlay, onPlayFrom, onCallsShown, onDelete, highlight, loaded = true, toneOutIds, nameFor, dense = false,
-    aiEnabled = false, incidentSummaries,
+    aiEnabled = false, incidentSummaries, scope = null, onClearScope,
 }) => {
     // Touch rows when there is no hover, or any coarse pointer (a touch laptop
     // reports hover, but a tap there could hit the hidden row buttons).
@@ -126,6 +131,13 @@ const TransmissionLog: React.FC<Props> = ({
         setTab('recent');
         setSearchQuery('');
     }
+    // A call opened from an event or a link is shown in Recent, so it leaves any slice.
+    // An effect, as the slice is the parent's state. Not for a highlight already there
+    // when the list mounts: that one came with the page, before any slice was chosen.
+    const firstHighlightSeq = useRef(highlight?.seq);
+    useEffect(() => {
+        if (highlight && highlight.seq !== firstHighlightSeq.current) onClearScope?.();
+    }, [highlight, onClearScope]);
 
     // The target recording may not be in the live "Recent Activity" list — e.g.
     // an older tone-out whose recording has scrolled out of the recent window,
@@ -170,8 +182,12 @@ const TransmissionLog: React.FC<Props> = ({
         const timer = setTimeout(() => setDebouncedQuery(q), q ? 500 : 0);
         return () => clearTimeout(timer);
     }, [searchQuery]);
-    const search = useTransmissionPages(debouncedQuery ? transmissionQuery({ q: debouncedQuery }) : null);
-    const searchResults = searchQuery.trim() && debouncedQuery ? search.items : null;
+    // A slice pages through the server the same way, and a search narrows it.
+    const search = useTransmissionPages(
+        scope ? transmissionQuery({ ...scopeParams(scope), q: debouncedQuery })
+            : debouncedQuery ? transmissionQuery({ q: debouncedQuery }) : null,
+    );
+    const searchResults = scope ? search.items : searchQuery.trim() && debouncedQuery ? search.items : null;
     const searchLoading = !!searchResults && search.status === 'loading' && search.items.length === 0;
 
     // Older history below the live window. The first "Load older" pins the current live
@@ -208,7 +224,7 @@ const TransmissionLog: React.FC<Props> = ({
     }, [liveLogs, filter, toneOutIds, olderAnchor, older.items]);
 
     // The history tree and a search still loading have no list to play through; playback keeps the last one.
-    const searching = !!searchQuery.trim();
+    const searching = !!searchQuery.trim() || !!scope;
     const shownCalls = searching ? (searchResults && !searchLoading ? searchResults : null) : tab === 'recent' ? recentLogs : null;
     useEffect(() => { if (shownCalls) onCallsShown?.(shownCalls); }, [shownCalls, onCallsShown]);
 
@@ -245,7 +261,7 @@ const TransmissionLog: React.FC<Props> = ({
                     fullWidth={!dense}
                     variant="outlined"
                     size="small"
-                    placeholder="Search logs…"
+                    placeholder={scope ? 'Search these calls…' : 'Search logs…'}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape' && searchQuery) { e.stopPropagation(); setSearchQuery(''); } }}
@@ -324,6 +340,20 @@ const TransmissionLog: React.FC<Props> = ({
                 )}
             </Box>
 
+            {scope && (
+                <Box role="status" sx={{
+                    display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75,
+                    borderBottom: '1px solid', borderColor: 'surface.border', bgcolor: 'surface.raised',
+                }}>
+                    <FilterAlt sx={{ fontSize: 18, color: 'info.main' }} />
+                    <Typography variant="body2" sx={{ minWidth: 0, flex: 1 }} noWrap title={scope.label}>
+                        <Box component="span" sx={{ color: 'text.secondary' }}>Showing </Box>{scope.label}
+                    </Typography>
+                    <Button size="small" onClick={onClearScope} startIcon={<Close fontSize="small" />} sx={{ flexShrink: 0 }}>
+                        All calls
+                    </Button>
+                </Box>
+            )}
             {denseMode === 'line' && (searchResults || tab !== 'browse') && (
                 <Box aria-hidden sx={{
                     ...denseGrid, px: 1.5, py: 0.6, ...monoFont, fontSize: '0.6875rem', letterSpacing: '0.1em', color: 'text.disabled',
@@ -338,7 +368,9 @@ const TransmissionLog: React.FC<Props> = ({
                 {searchResults ? (
                     <List dense>
                         {searchResults.length === 0 && search.status === 'loaded' && (
-                            <EmptyState icon={<SearchOff />} title="No results found" hint="Try a different search term." />
+                            scope && !debouncedQuery
+                                ? <EmptyState icon={<Inbox />} title="No calls" hint="Nothing in this slice was found. It may have been deleted." />
+                                : <EmptyState icon={<SearchOff />} title="No results found" hint="Try a different search term." />
                         )}
                         {(groupingActive ? groupCallLogs(searchResults, mergedSummaries) : searchResults.map(log => ({ kind: 'single' as const, log }))).map(entry =>
                             entry.kind === 'incident' ? (

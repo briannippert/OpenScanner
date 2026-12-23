@@ -472,4 +472,38 @@ describe('TransmissionLog dense (Ops layout)', () => {
         expect(within(card).getByText('Fireground 1')).toBeInTheDocument();
         expect(within(card).getByText('County Fire')).toBeInTheDocument();
     });
+
+    it('shows only a slice opened from the statistics page, narrowed by a search, until cleared', async () => {
+        const mockOnPlay = vi.fn(), mockOnDelete = vi.fn();
+        const mockLogs: CallLog[] = [
+            { id: '1', frequency: 155, timestamp: '2023-10-27T10:00:00Z', audio_path: 'a1.wav', alphaTag: 'Police Dispatch', description: 'Main Dispatch', duration: 5.5 },
+            { id: '2', frequency: 156, timestamp: '2023-10-27T10:05:00Z', audio_path: 'a2.wav', alphaTag: 'Fire Dispatch', description: 'Fireground 1', duration: 3.2 },
+        ];
+        fetchMock.mockImplementation((url: string) => {
+            if (url.startsWith('/api/transmissions?')) {
+                return Promise.resolve({ ok: true, json: async () => ({ items: [{ ...mockLogs[1], id: 'tg1', alphaTag: 'Talkgroup call' }], nextCursor: null }) });
+            }
+            return Promise.resolve({ json: async () => [] });
+        });
+        const onClearScope = vi.fn();
+        const scope = { label: 'Talkgroup 4021 on Fire Dispatch · the last 7 days', channel: 'Fire Dispatch', frequency: 156, talkgroup: 4021, since: '2023-10-20T10:00:00.000Z', until: '2023-10-27T10:00:00.000Z' };
+        render(<TransmissionLog liveLogs={mockLogs} playingId={null} onPlay={mockOnPlay} onDelete={mockOnDelete} scope={scope} onClearScope={onClearScope} />);
+
+        expect(await screen.findByText('Talkgroup call')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Talkgroup 4021 on Fire Dispatch');
+        // The live list is not shown while a slice is.
+        expect(screen.queryByText('Police Dispatch')).not.toBeInTheDocument();
+        const first = String(fetchMock.mock.calls.find(([u]) => String(u).startsWith('/api/transmissions?'))![0]);
+        const qs = new URLSearchParams(first.split('?')[1]);
+        expect(qs.get('channel')).toBe('Fire Dispatch');
+        expect(qs.get('talkgroup')).toBe('4021');
+        expect(qs.get('since')).toBe(scope.since);
+        expect(qs.get('until')).toBe(scope.until);
+
+        fireEvent.change(screen.getByPlaceholderText('Search these calls…'), { target: { value: 'engine' } });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('talkgroup=4021') && String(u).includes('q=engine'))).toBe(true), { timeout: 2000 });
+
+        fireEvent.click(screen.getByRole('button', { name: 'All calls' }));
+        expect(onClearScope).toHaveBeenCalled();
+    });
 });

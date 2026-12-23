@@ -108,7 +108,7 @@ test.describe('desktop', () => {
   });
 
   test('statistics', async ({ page }) => {
-    await page.setViewportSize({ width: 1200, height: 1900 });
+    await page.setViewportSize({ width: 1200, height: 2700 });
     await load(page);
     await page.getByRole('button', { name: 'Expand menu' }).click();
     await page.getByRole('button', { name: 'Statistics', exact: true }).click();

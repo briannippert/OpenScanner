@@ -36,6 +36,8 @@ public class TransmissionsController : ControllerBase
     /// <param name="until">Only transmissions before this time (ISO 8601; UTC if no offset).</param>
     /// <param name="channel">Exact channel alpha tag.</param>
     /// <param name="frequency">Frequency in MHz.</param>
+    /// <param name="talkgroup">Talkgroup (target) ID.</param>
+    /// <param name="source">Source radio ID.</param>
     /// <param name="q">Text to find in the transcription, description, alpha tag or frequency.</param>
     /// <param name="favorites">Only starred transmissions.</param>
     /// <param name="tones">Only fire tone-outs.</param>
@@ -53,6 +55,8 @@ public class TransmissionsController : ControllerBase
         [FromQuery] string? until,
         [FromQuery] string? channel,
         [FromQuery] double? frequency,
+        [FromQuery] long? talkgroup,
+        [FromQuery] long? source,
         [FromQuery] string? q,
         [FromQuery] bool favorites = false,
         [FromQuery] bool tones = false,
@@ -103,6 +107,8 @@ public class TransmissionsController : ControllerBase
             UntilUtc = untilUtc,
             Channel = string.IsNullOrWhiteSpace(channel) ? null : channel,
             Frequency = frequency,
+            Talkgroup = talkgroup,
+            Source = source,
             Search = string.IsNullOrWhiteSpace(q) ? null : q.Trim(),
             FavoritesOnly = favorites,
             TonesOnly = tones,

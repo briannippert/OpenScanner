@@ -69,6 +69,8 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
             nameFor={scanner.nameFor}
             aiEnabled={app.mapAvailable}
             incidentSummaries={scanner.incidentSummaries}
+            scope={app.callScope}
+            onClearScope={app.clearCallScope}
           />
         </Box>
       </Box>

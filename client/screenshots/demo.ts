@@ -232,9 +232,37 @@ function activity(days: number) {
 function stats(days: number) {
   const scale = days / 7;
   const n = (x: number) => Math.round(x * scale);
+  const to = new Date(NOW);
+  const from = new Date(NOW.getTime() - days * 86_400_000);
+  const current = activity(days).map(({ hour, count }) => ({ hour, count, airtimeSeconds: count * 7.2 }));
+  // The window before, a little quieter, shifted back by the window's length.
+  const previous = current.map(({ hour, count }, i) => {
+    const c = Math.round(count * (0.82 + ((i * 31) % 9) / 40));
+    return { hour: new Date(Date.parse(hour) - days * 86_400_000).toISOString(), count: c, airtimeSeconds: c * 7 };
+  });
+  const shares: [string, number, number][] = [['County PD Disp', 155.0325, 0.36], ['County Fire Disp', 154.43, 0.2], ['City PD', 460.425, 0.155], ['EMS Ops', 155.16, 0.114], ['Fireground 1', 154.28, 0.07]];
   return {
     days,
-    summary: { transmissions: n(4120), airtimeSeconds: n(29_870), longestSeconds: 94, transcribed: n(4093), toneOuts: n(37), activeChannels: 8 },
+    from: from.toISOString(),
+    to: to.toISOString(),
+    summary: {
+      transmissions: n(4120), airtimeSeconds: n(29_870), longestSeconds: 94, transcribed: n(4093), toneOuts: n(37), emergencies: n(2),
+      activeChannels: 8, activeTalkgroups: 4, activeRadios: 23, incidents: n(64),
+    },
+    previous: {
+      transmissions: n(3790), airtimeSeconds: n(27_100), longestSeconds: 81, transcribed: n(3700), toneOuts: n(41), emergencies: 0,
+      activeChannels: 8, activeTalkgroups: 4, activeRadios: 21, incidents: n(58),
+    },
+    series: current,
+    previousSeries: previous,
+    channelSeries: shares.flatMap(([alphaTag, frequency, share], k) => current.map(({ hour, count }, i) => ({
+      alphaTag, frequency, hour, count: Math.max(0, Math.round(count * share * (0.7 + (((i + k * 5) * 13) % 11) / 18))),
+    }))),
+    durations: [[0, 5, 1310], [5, 15, 1640], [15, 30, 760], [30, 60, 310], [60, 120, 84], [120, null, 16]]
+      .map(([minSeconds, maxSeconds, count]) => ({ minSeconds, maxSeconds, count: n(count as number) })),
+    services: [{ name: 'police', count: n(1210) }, { name: 'fire', count: n(640) }, { name: 'ems', count: n(410) }],
+    callTypes: [['traffic_stop', 18], ['medical', 14], ['traffic_collision', 9], ['alarm', 7], ['suspicious_activity', 6], ['fire', 4]]
+      .map(([name, count]) => ({ name, count: n(count as number) })),
     channels: [
       ['County PD Disp', 155.0325, 1480], ['County Fire Disp', 154.43, 820], ['City PD', 460.425, 640], ['EMS Ops', 155.16, 470],
       ['Fireground 1', 154.28, 290], ['Public Works', 453.2125, 240], ['Schools Bus', 151.1, 120], ['Mutual Aid', 155.8875, 60],

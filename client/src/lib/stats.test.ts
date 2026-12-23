@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCount, formatDuration, niceMax, toTimeSeries } from './stats';
+import { binHours, durationBucketLabel, formatCount, formatDuration, isHourly, makeSlots, niceMax, percentChange } from './stats';
 
 describe('formatDuration', () => {
   it.each([
@@ -24,41 +24,62 @@ describe('niceMax', () => {
   });
 });
 
-describe('toTimeSeries', () => {
+describe('makeSlots', () => {
   // Local-time constructors throughout, so the test holds in any time zone.
-  const now = new Date(2026, 0, 14, 15, 30);
-  const hourBucket = (y: number, m: number, d: number, h: number, count: number) =>
+  it('gives one slot per local day, oldest first, including the partial first and last days', () => {
+    const slots = makeSlots(new Date(2026, 0, 7, 15, 30), new Date(2026, 0, 14, 15, 30));
+    expect(slots).toHaveLength(8);
+    expect(slots[0]).toEqual(new Date(2026, 0, 7));
+    expect(slots[7]).toEqual(new Date(2026, 0, 14));
+  });
+
+  it('gives hourly slots for a window of two days or less', () => {
+    const slots = makeSlots(new Date(2026, 0, 13, 15, 30), new Date(2026, 0, 14, 15, 30));
+    expect(slots).toHaveLength(25);
+    expect(slots[0]).toEqual(new Date(2026, 0, 13, 15));
+    expect(slots[24]).toEqual(new Date(2026, 0, 14, 15));
+    expect(isHourly(new Date(2026, 0, 1), new Date(2026, 0, 3))).toBe(true);
+    expect(isHourly(new Date(2026, 0, 1), new Date(2026, 0, 3, 1))).toBe(false);
+  });
+
+  it('adds no empty slot when the window ends on a boundary', () => {
+    const slots = makeSlots(new Date(2026, 0, 1), new Date(2026, 0, 4));
+    expect(slots).toEqual([new Date(2026, 0, 1), new Date(2026, 0, 2), new Date(2026, 0, 3)]);
+  });
+});
+
+describe('binHours', () => {
+  const at = (y: number, m: number, d: number, h: number, count: number) =>
     ({ hour: new Date(y, m, d, h).toISOString(), count });
+  const slots = makeSlots(new Date(2026, 0, 7, 15, 30), new Date(2026, 0, 14, 15, 30));
 
-  it('gives one slot per day, oldest first, ending today, with empty days kept', () => {
-    const series = toTimeSeries([
-      hourBucket(2026, 0, 14, 9, 3),
-      hourBucket(2026, 0, 14, 13, 2),
-      hourBucket(2026, 0, 12, 23, 7),
-    ], 7, now);
-
-    // Today plus the seven days before it: the window starts partway through the first.
-    expect(series).toHaveLength(8);
-    expect(series[0].start).toEqual(new Date(2026, 0, 7));
-    expect(series[7].start).toEqual(new Date(2026, 0, 14));
-    expect(series.map(p => p.count)).toEqual([0, 0, 0, 0, 0, 7, 0, 5]);
+  it('adds hours into their day, keeping empty days as zeros', () => {
+    const counts = binHours(slots, [at(2026, 0, 14, 9, 3), at(2026, 0, 14, 13, 2), at(2026, 0, 12, 23, 7)], b => b.count);
+    expect(counts).toEqual([0, 0, 0, 0, 0, 7, 0, 5]);
   });
 
-  it('gives hourly slots for a one-day window', () => {
-    const series = toTimeSeries([
-      hourBucket(2026, 0, 14, 15, 4),
-      hourBucket(2026, 0, 13, 16, 1),
-    ], 1, now);
-
-    expect(series).toHaveLength(25);
-    expect(series[24].start).toEqual(new Date(2026, 0, 14, 15));
-    expect(series[24].count).toBe(4);
-    expect(series[0].start).toEqual(new Date(2026, 0, 13, 15));
-    expect(series[1].count).toBe(1);
+  it('drops buckets outside the slots', () => {
+    const counts = binHours(slots, [at(2025, 11, 1, 0, 50), at(2026, 0, 16, 0, 9)], b => b.count);
+    expect(counts.reduce((n, c) => n + c, 0)).toBe(0);
   });
 
-  it('drops buckets outside the window', () => {
-    const series = toTimeSeries([hourBucket(2025, 11, 1, 0, 50)], 7, now);
-    expect(series.reduce((n, p) => n + p.count, 0)).toBe(0);
+  it('shifts the previous window onto the current one', () => {
+    const week = 7 * 86_400_000;
+    const counts = binHours(slots, [at(2026, 0, 5, 12, 4)], b => b.count, week);
+    expect(counts[5]).toBe(4);   // 5 Jan + 7 days = 12 Jan
   });
+});
+
+describe('percentChange', () => {
+  it.each([[120, 100, 20], [50, 100, -50], [100, 100, 0], [5, 0, null], [5, undefined, null], [5, null, null]])(
+    '%s vs %s → %s', (cur, prev, expected) => {
+      expect(percentChange(cur as number, prev as number | null | undefined)).toBe(expected);
+    });
+});
+
+describe('durationBucketLabel', () => {
+  it.each([[0, 5, 'Under 5s'], [5, 15, '5–15s'], [30, 60, '30s–1m'], [60, 120, '1–2m'], [120, null, '2m+']])(
+    '%d–%s → %s', (min, max, expected) => {
+      expect(durationBucketLabel(min as number, max as number | null)).toBe(expected);
+    });
 });

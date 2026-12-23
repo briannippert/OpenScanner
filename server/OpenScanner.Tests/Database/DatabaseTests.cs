@@ -395,7 +395,11 @@ public class DatabaseTests : IDisposable
         // Before the window: must not appear anywhere.
         await _db.SaveTransmissionAsync(new CallLog("s5", "2026-03-01T00:00:00.0000000Z", 460.1, "Old", "d", null, null, null, 99.0, "old", 999, 999) { DetectedTone = "Old Tone" });
 
-        var stats = await _db.GetTransmissionStatsAsync(new DateTime(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc), top: 10);
+        // After the window: must not appear anywhere either.
+        await _db.SaveTransmissionAsync(new CallLog("s6", "2026-03-20T00:00:00.0000000Z", 460.1, "Later", "d", null, null, null, 99.0, "later", 999, 999));
+
+        var stats = await _db.GetTransmissionStatsAsync(
+            new DateTime(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 3, 11, 0, 0, 0, DateTimeKind.Utc), top: 10);
 
         Assert.Equal(4, stats.Summary.Transmissions);
         Assert.Equal(65.0, stats.Summary.AirtimeSeconds);
@@ -403,6 +407,12 @@ public class DatabaseTests : IDisposable
         Assert.Equal(2, stats.Summary.Transcribed);   // an empty transcript does not count
         Assert.Equal(1, stats.Summary.ToneOuts);
         Assert.Equal(2, stats.Summary.ActiveChannels);
+        Assert.Equal(1, stats.Summary.ActiveTalkgroups);
+        Assert.Equal(2, stats.Summary.ActiveRadios);
+        // Without detail the extra figures are left out.
+        Assert.Null(stats.Previous);
+        Assert.Empty(stats.Series);
+        Assert.Empty(stats.Durations);
 
         Assert.Equal(new[] { ("PD", 3, 35.0), ("Fire", 1, 30.0) }, stats.Channels.Select(c => (c.AlphaTag, c.Count, c.AirtimeSeconds)));
         Assert.All(stats.Channels, c => Assert.Equal(inWindow, c.LastHeard));
@@ -414,12 +424,69 @@ public class DatabaseTests : IDisposable
     [Fact]
     public async Task GetTransmissionStats_OnAnEmptyWindow_ReturnsZeros()
     {
-        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-7), top: 10);
+        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, top: 10, detail: true);
 
         Assert.Equal(0, stats.Summary.Transmissions);
         Assert.Equal(0, stats.Summary.AirtimeSeconds);
+        Assert.Equal(0, stats.Summary.Incidents);
         Assert.Empty(stats.Channels);
         Assert.Empty(stats.Tones);
+        Assert.Equal(0, stats.Previous!.Transmissions);
+        Assert.Empty(stats.Series);
+        Assert.Empty(stats.ChannelSeries);
+        Assert.Empty(stats.Services);
+        Assert.Empty(stats.CallTypes);
+        // Every length bucket is there even with nothing in it.
+        Assert.Equal(new[] { 0, 5, 15, 30, 60, 120 }, stats.Durations.Select(d => d.MinSeconds));
+        Assert.All(stats.Durations, d => Assert.Equal(0, d.Count));
+    }
+
+    [Fact]
+    public async Task GetTransmissionStats_WithDetail_FillsTheExtraFigures()
+    {
+        var since = new DateTime(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc);
+        var until = since.AddDays(1);
+        string At(double hours) => since.AddHours(hours).ToString("o");
+        await _db.SaveTransmissionAsync(new CallLog("a", At(14.1), 155.0, "PD", "d", null, null, null, 3.0, null, 101, 4021));
+        await _db.SaveTransmissionAsync(new CallLog("b", At(14.5), 155.0, "PD", "d", null, null, null, 20.0, null, 101, 4021));
+        await _db.SaveTransmissionAsync(new CallLog("c", At(15.2), 154.43, "Fire", "d", null, null, null, 150.0, null, null, null) { DetectedTone = "Station 4" });
+        await _db.SaveTransmissionAsync(new CallLog("d", At(16.0), 155.0, "PD", "d", null, null, null, 4.0, null, 202, 4021) { DetectedTone = "EMRG" });
+        // The day before: only in the previous window's figures.
+        await _db.SaveTransmissionAsync(new CallLog("p", At(-2), 155.0, "PD", "d", null, null, null, 8.0, null, 101, 4021));
+        // Two calls about one incident count once; a lone incident counts on its own.
+        var first = Incident("a", "traffic_stop", "police");
+        first.IncidentId = "a";
+        var second = Incident("b", "traffic_stop", "police");
+        second.IncidentId = "a";
+        await _db.SaveInsightAsync(first);
+        await _db.SaveInsightAsync(second);
+        await _db.SaveInsightAsync(Incident("c", "fire", "fire"));
+
+        var stats = await _db.GetTransmissionStatsAsync(since, until, top: 10, detail: true);
+
+        // An emergency is not a tone-out, and not a tone set.
+        Assert.Equal(1, stats.Summary.ToneOuts);
+        Assert.Equal(1, stats.Summary.Emergencies);
+        Assert.Equal(new[] { "Station 4" }, stats.Tones.Select(t => t.Name));
+        Assert.Equal(2, stats.Summary.Incidents);
+
+        Assert.Equal(1, stats.Previous!.Transmissions);
+        Assert.Equal(8.0, stats.Previous.AirtimeSeconds);
+        Assert.Equal(new[] { ("2026-03-09T22:00:00Z", 1) }, stats.PreviousSeries.Select(h => (h.Hour, h.Count)));
+
+        Assert.Equal(
+            new[] { ("2026-03-10T14:00:00Z", 2, 23.0), ("2026-03-10T15:00:00Z", 1, 150.0), ("2026-03-10T16:00:00Z", 1, 4.0) },
+            stats.Series.Select(h => (h.Hour, h.Count, h.AirtimeSeconds)));
+        Assert.Equal(
+            new[] { ("PD", "2026-03-10T14:00:00Z", 2), ("Fire", "2026-03-10T15:00:00Z", 1), ("PD", "2026-03-10T16:00:00Z", 1) },
+            stats.ChannelSeries.Select(h => (h.AlphaTag, h.Hour, h.Count)));
+
+        Assert.Equal(new[] { (0, 2), (5, 0), (15, 1), (30, 0), (60, 0), (120, 1) }, stats.Durations.Select(d => (d.MinSeconds, d.Count)));
+        Assert.Null(stats.Durations[^1].MaxSeconds);
+        Assert.Equal(5, stats.Durations[0].MaxSeconds);
+
+        Assert.Equal(new[] { ("police", 2), ("fire", 1) }, stats.Services.Select(s => (s.Name, s.Count)));
+        Assert.Equal(new[] { ("fire", 1), ("traffic_stop", 1) }, stats.CallTypes.Select(s => (s.Name, s.Count)));
     }
 
     [Fact]
@@ -429,7 +496,7 @@ public class DatabaseTests : IDisposable
         for (var i = 0; i < 5; i++)
             await _db.SaveTransmissionAsync(new CallLog($"t{i}", now, 150.0 + i, $"Ch{i}", "d", null, null, null, 1.0, null, null, null));
 
-        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-1), top: 3);
+        var stats = await _db.GetTransmissionStatsAsync(DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddMinutes(1), top: 3);
 
         Assert.Equal(3, stats.Channels.Count);
         Assert.Equal(5, stats.Summary.ActiveChannels);
@@ -1090,7 +1157,7 @@ public class DatabaseTests : IDisposable
     public async Task QueryTransmissions_AppliesEachFilter()
     {
         var t0 = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
-        await _db.SaveTransmissionAsync(new CallLog("a", t0.ToString("o"), 154.43, "FD Dispatch", "", null, null, "a.raw", 3, "Engine 2 respond to Main"));
+        await _db.SaveTransmissionAsync(new CallLog("a", t0.ToString("o"), 154.43, "FD Dispatch", "", null, null, "a.raw", 3, "Engine 2 respond to Main", 101, 4021));
         await _db.SaveTransmissionAsync(new CallLog("b", t0.AddHours(1).ToString("o"), 155.61, "PD Dispatch", "", null, null, "b.raw", 3, "Traffic stop on Elm") { DetectedTone = "Station 1" });
         await _db.SaveTransmissionAsync(new CallLog("c", t0.AddHours(2).ToString("o"), 154.43, "FD Dispatch", "", null, null, "c.raw", 3, "Box alarm"));
         await _db.SaveTransmissionAsync(new CallLog("d", t0.AddHours(3).ToString("o"), 155.61, "PD Dispatch", "", null, null, "d.raw", 3, "Clear") { DetectedTone = "EMRG" });
@@ -1113,6 +1180,9 @@ public class DatabaseTests : IDisposable
         // Emergencies are their own filter and are not tone-outs.
         Assert.Equal(new[] { "d" }, await Ids(new() { EmergenciesOnly = true }));
         Assert.Equal(new[] { "c" }, await Ids(new() { Channel = "FD Dispatch", FavoritesOnly = true }));
+        Assert.Equal(new[] { "a" }, await Ids(new() { Talkgroup = 4021 }));
+        Assert.Equal(new[] { "a" }, await Ids(new() { Source = 101 }));
+        Assert.Empty(await Ids(new() { Source = 4021 }));
 
         var batch = await _db.QueryTransmissionsAsync(new TransmissionQuery { Ids = new[] { "a", "d", "missing" }, Limit = 1 });
         Assert.Equal(new[] { "d", "a" }, batch.Items.Select(l => l.Id));
