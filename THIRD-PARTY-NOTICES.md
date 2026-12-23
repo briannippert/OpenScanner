@@ -42,7 +42,8 @@ attach this notice:
 > source code.
 
 For that reason OpenScanner does **not** ship mbelib binaries. `install.sh`
-downloads the source and compiles it on your device.
+downloads the source and compiles it on your device. OpenScanner ships a source patch for it,
+`scripts/patches/mbelib-continuous-noise.patch`, which is applied before compiling.
 
 ### DSD-FME
 [dsd-fme](https://github.com/lwvmobile/dsd-fme) is ISC licensed with several

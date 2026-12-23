@@ -180,6 +180,10 @@ if ! command -v dsd-fme &> /dev/null; then
 else
     log_success "Radio dependencies found: $(command -v dsd-fme)"
 fi
+# Stops the crackle in digital voice.
+{ bash "$PROJECT_ROOT/scripts/patch_mbelib.sh" build "$PROJECT_ROOT/build_deps" \
+    && sudo env "PATH=$PATH" bash "$PROJECT_ROOT/scripts/patch_mbelib.sh" install "$PROJECT_ROOT/build_deps"; } \
+    || log_warn "Could not patch mbelib; digital voice may crackle."
 
 if [ "$DEPS_ONLY" = true ]; then
     log_success "Dependencies installed. Skipping build (--deps-only)."

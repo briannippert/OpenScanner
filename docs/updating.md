@@ -11,6 +11,8 @@ When a newer release is available, an <span class="chip chip--warn">UPDATE</span
 
 OpenScanner downloads the release, verifies its SHA-256 checksum, swaps it in and restarts. The page reconnects by itself, usually within a minute.
 
+An update that changes the patch for the digital voice library (mbelib) also rebuilds that library on your device, which takes a little longer. If that fails, the rest of the update still goes ahead and the next one tries again.
+
 You can open **Settings → Software Update** at any time and check for a release on demand; OpenScanner also checks every 30 minutes.
 
 ## Stable and beta

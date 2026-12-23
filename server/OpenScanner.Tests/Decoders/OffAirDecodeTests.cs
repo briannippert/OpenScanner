@@ -232,10 +232,10 @@ public partial class OffAirDecodeTests
         List<string> Encrypted, byte[] Pcm)
     {
         /// <summary>dsd-fme only emits audio for decoded voice frames; pauses between words are quiet.</summary>
-        public void AssertVoice(double minAudioSeconds)
+        public void AssertVoice(double minAudioSeconds, double minLoudSeconds = 1.0)
         {
             Assert.True(AudioSeconds >= minAudioSeconds, $"only {AudioSeconds:F1}s of decoded audio");
-            Assert.True(LoudSeconds >= 1.0, $"audio is near-silent ({LoudSeconds:F1}s above the silence floor)");
+            Assert.True(LoudSeconds >= minLoudSeconds, $"audio is near-silent ({LoudSeconds:F1}s above the silence floor)");
         }
     }
 

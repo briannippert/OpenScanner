@@ -73,6 +73,19 @@ sudo test -f "$HOME_DIR/data/openscanner.db" || fail "Database was not created u
 sudo test -x "$HOME_DIR/app/whisper/bin/whisper-cli" || fail "whisper-cli is missing from the install."
 log_success "Data lives outside the app directory."
 
+# The library dsd-fme loads must be the one the patch script installed.
+MBELIB_MARKER="$HOME_DIR/build_deps/mbelib-patched.installed"
+assert_patched() {
+    local lib
+    lib=$(ldd "$(command -v dsd-fme)" | awk '/libmbe/ { print $3 }')
+    [ "$(sudo cut -d' ' -f2 "$MBELIB_MARKER")" = "$(sha256sum "$lib" | cut -d' ' -f1)" ] || fail "$1: dsd-fme does not load the patched mbelib."
+}
+assert_patched "After install"
+log_success "mbelib is patched."
+# Put the original back, as on a device installed before the patch: the update must fix it.
+sudo cp "$HOME_DIR/build_deps/mbelib-original/libmbe.so.1.3" /usr/local/lib/libmbe.so.1.3
+sudo rm "$MBELIB_MARKER"
+
 # ---------------------------------------------------------------
 log_info "Step 3: Update (same swap the in-app updater performs)..."
 stage_release() {
@@ -86,6 +99,7 @@ sudo bash "$HOME_DIR/staging/openscanner/scripts/apply_update.sh" "$HOME_DIR/sta
     || fail "apply_update.sh failed on a good release."
 assert_active "After update"
 running_version > /dev/null || fail "Server did not answer after the update."
+assert_patched "After update"
 sudo test -d "$HOME_DIR/app.prev" || fail "Previous version was not kept for rollback."
 sudo test -f "$HOME_DIR/data/marker" || fail "Update touched the data directory."
 log_success "Update swapped in and kept data."

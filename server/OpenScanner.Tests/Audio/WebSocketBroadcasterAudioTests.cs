@@ -113,7 +113,7 @@ public class WebSocketBroadcasterAudioTests
 
         var live = Pcm(4096);
         RaiseAudio(radio, AudioChunk.Mono48k(live));
-        await Task.Delay(50);
+        await WaitForFrames(socket, f => f.Count >= 3);
         await Drain(socket, session);
 
         var frames = socket.Snapshot();
@@ -129,7 +129,7 @@ public class WebSocketBroadcasterAudioTests
 
         var live = Pcm(4096);
         RaiseAudio(radio, AudioChunk.Mono48k(live));
-        await Task.Delay(50);
+        await WaitForFrames(socket, f => f.Any(x => x.Type == WebSocketMessageType.Binary));
         await Drain(socket, session);
 
         var frames = socket.Snapshot();
@@ -151,7 +151,7 @@ public class WebSocketBroadcasterAudioTests
 
         // 10 chunks of 4096 bytes = 20480 samples = 21 complete 960-sample frames.
         for (int i = 0; i < 10; i++) RaiseAudio(radio, AudioChunk.Mono48k(Pcm(4096)));
-        await Task.Delay(100);
+        await WaitForFrames(socket, f => f.Count >= 22);
         await Drain(socket, session);
 
         var frames = socket.Snapshot();
@@ -226,7 +226,8 @@ public class WebSocketBroadcasterAudioTests
 
         var live = Pcm(3840);
         RaiseAudio(radio, AudioChunk.Mono48k(live));
-        await Task.Delay(50);
+        await WaitForFrames(pcmSocket, f => f.Count >= 1);
+        await WaitForFrames(opusSocket, f => f.Count >= 3);
         await Drain(pcmSocket, pcmSession);
         await Drain(opusSocket, opusSession);
 

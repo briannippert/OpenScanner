@@ -5,11 +5,15 @@ on:
     branches: [ "main" ]
     paths:
       - 'server/**'
+      - 'scripts/patch_mbelib.sh'
+      - 'scripts/patches/**'
       - '.github/workflows/dotnet.yml'
   pull_request:
     branches: [ "main" ]
     paths:
       - 'server/**'
+      - 'scripts/patch_mbelib.sh'
+      - 'scripts/patches/**'
       - '.github/workflows/dotnet.yml'
 
 permissions:
@@ -59,6 +63,12 @@ jobs:
         make
         sudo make install
         sudo ldconfig
+
+    # Decode with the library devices run.
+    - name: Patch mbelib
+      run: |
+        scripts/patch_mbelib.sh build "$RUNNER_TEMP/deps"
+        sudo scripts/patch_mbelib.sh install "$RUNNER_TEMP/deps"
 
     - name: Restore dependencies
       run: dotnet restore server/OpenScanner.slnx
