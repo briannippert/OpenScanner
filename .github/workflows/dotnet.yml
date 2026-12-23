@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request makes the run for the previous one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     # Named so it's distinguishable from the frontend job in the checks list —
@@ -44,13 +49,14 @@ jobs:
 
     # The runner's CMake 4 rejects these projects' cmake_minimum_required (< 3.5);
     # the policy floor lets them configure as before.
+    # mbelib's own tests take longer to compile than the library.
     - name: Build and Install mbelib
       run: |
         git clone https://github.com/szechyjs/mbelib.git
         cd mbelib
         mkdir build && cd build
-        cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ..
-        make
+        cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DDISABLE_TEST=ON ..
+        make -j"$(nproc)"
         sudo make install
         sudo ldconfig
 
@@ -60,7 +66,7 @@ jobs:
         cd dsd-fme
         mkdir build && cd build
         cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ..
-        make
+        make -j"$(nproc)"
         sudo make install
         sudo ldconfig
 
@@ -74,9 +80,16 @@ jobs:
       run: dotnet restore server/OpenScanner.slnx
 
     - name: Build
+      id: build
       # Skip the frontend build here — the client is built and validated by the
       # Frontend workflow, so building it again in the .NET job is redundant.
       run: dotnet build server/OpenScanner.slnx --no-restore -p:SkipFrontendBuild=true
 
     - name: Test
-      run: dotnet test server/OpenScanner.slnx --no-build --verbosity normal
+      run: dotnet test server/OpenScanner.slnx --no-build --verbosity normal --filter "FullyQualifiedName!~TrunkedSystemTests"
+
+    # These decode several channels at once in real time, and lose calls when anything else is busy,
+    # including what earlier tests leave running in the same process.
+    - name: Test trunking
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      run: dotnet test server/OpenScanner.slnx --no-build --verbosity normal --filter "FullyQualifiedName~TrunkedSystemTests"

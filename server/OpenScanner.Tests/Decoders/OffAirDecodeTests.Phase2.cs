@@ -4,11 +4,11 @@ using Xunit;
 namespace OpenScanner.Tests.Decoders;
 
 /// <summary>P25 Phase 2 through the real pipeline and dsd-fme; see <see cref="Phase2Fixture"/>.</summary>
-public partial class OffAirDecodeTests
+public abstract class Phase2OffAirDecodeTests : OffAirDecodeTests
 {
-    private static readonly Phase2Fixture.Call First = new(1201, 4001001), Second = new(1302, 4002002);
+    private protected static readonly Phase2Fixture.Call First = new(1201, 4001001), Second = new(1302, 4002002);
 
-    private static Channel Phase2Channel(int? slot = null, bool ids = true, string? demodulation = "auto") => new()
+    protected static Channel Phase2Channel(int? slot = null, bool ids = true, string? demodulation = "auto") => new()
     {
         Frequency = ChannelMhz, Mode = "P25", AlphaTag = "Phase 2", P25Phase = 2, P25Demodulation = demodulation,
         P25Slot = slot,
@@ -16,8 +16,12 @@ public partial class OffAirDecodeTests
         Tone = ids ? Phase2Fixture.Nac : "",
     };
 
-    private static Task<PipelineResult> RunPhase2(Channel channel, byte[] iq) => RunPipeline("", channel, iq);
+    protected static Task<PipelineResult> RunPhase2(Channel channel, byte[] iq) => RunPipeline("", channel, iq);
+}
 
+/// <summary>Clear Phase 2 calls.</summary>
+public class Phase2VoiceOffAirDecodeTests : Phase2OffAirDecodeTests
+{
     [Theory]
     [InlineData("auto", false, 0)]
     [InlineData("auto", true, 0)]
@@ -39,7 +43,11 @@ public partial class OffAirDecodeTests
         Assert.True(VoicedFraction(r.Pcm) > 0.2, $"only {VoicedFraction(r.Pcm):P0} of the audio is voiced, so it isn't speech");
         Assert.True(r.AudioSeconds < 4.8, $"{r.AudioSeconds:F1}s of audio from 4.3 s of voice");
     }
+}
 
+/// <summary>Which of the two slots is heard.</summary>
+public class Phase2SlotOffAirDecodeTests : Phase2OffAirDecodeTests
+{
     /// <summary>Two calls at once. A selected slot must keep out the other one; with no slot set both are heard.</summary>
     [Theory]
     [InlineData(null)]
@@ -84,7 +92,11 @@ public partial class OffAirDecodeTests
 
         Assert.Contains(r.Activity, a => a == (Second.Source, Second.Talkgroup, "EMRG"));
     }
+}
 
+/// <summary>What must not be played: encrypted calls, unknown systems and idle channels.</summary>
+public class Phase2IdleOffAirDecodeTests : Phase2OffAirDecodeTests
+{
     /// <summary>An encrypted call is reported and silent. A clear call in the other slot is still heard.</summary>
     [Theory]
     [InlineData(false)]

@@ -49,8 +49,12 @@ running_version() {
 
 # ---------------------------------------------------------------
 log_info "Step 1: Building the release tarball ($RID)..."
-"$SCRIPT_DIR/build_whisper.sh" "$WORK/whisper"
-"$SCRIPT_DIR/package_release.sh" "$RID" "$WORK/out" --whisper-dir "$WORK/whisper"
+# WHISPER_DIR can name an earlier output of build_whisper.sh, to save compiling it.
+if [ -z "${WHISPER_DIR:-}" ]; then
+    WHISPER_DIR="$WORK/whisper"
+    "$SCRIPT_DIR/build_whisper.sh" "$WHISPER_DIR"
+fi
+"$SCRIPT_DIR/package_release.sh" "$RID" "$WORK/out" --whisper-dir "$WHISPER_DIR"
 [ -f "$TARBALL" ] || fail "package_release.sh did not produce $TARBALL."
 log_success "Built $(basename "$TARBALL")."
 

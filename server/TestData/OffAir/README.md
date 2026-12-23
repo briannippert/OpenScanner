@@ -1,7 +1,7 @@
 # Off-air test captures
 
 Real transmissions recorded with an RTL-SDR (R820T) on 2026-11-27 (P25, DMR), 2026-12-05 (NFM) and 2026-12-06 (encrypted DMR).
-They are used by `OpenScanner.Tests/Decoders/OffAirDecodeTests.cs` and `OffAirAnalogTests.cs`.
+They are used by `OpenScanner.Tests/Decoders/OffAirDecodeTests*.cs` and `OffAirAnalogTests.cs`.
 
 | File | Signal |
 |---|---|

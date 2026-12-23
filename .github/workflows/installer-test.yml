@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request makes the run for the previous one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test-installer:
     name: Installer
@@ -45,5 +50,24 @@ jobs:
         cache: 'npm'
         cache-dependency-path: client/package-lock.json
 
+    # Compiling whisper-cli takes a minute and its source is pinned, so it is built again only when
+    # the build script or the runner's OS changes.
+    - name: Get the runner's OS version
+      id: os
+      run: echo "version=$(. /etc/os-release && echo "$ID-$VERSION_ID")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache whisper-cli
+      id: whisper
+      uses: actions/cache@v4
+      with:
+        path: whisper-out
+        key: whisper-${{ steps.os.outputs.version }}-${{ runner.arch }}-${{ hashFiles('scripts/build_whisper.sh') }}
+
+    - name: Build whisper-cli
+      if: steps.whisper.outputs.cache-hit != 'true'
+      run: scripts/build_whisper.sh whisper-out
+
     - name: Run Installer Test
+      env:
+        WHISPER_DIR: ${{ github.workspace }}/whisper-out
       run: ./scripts/test_installer.sh
