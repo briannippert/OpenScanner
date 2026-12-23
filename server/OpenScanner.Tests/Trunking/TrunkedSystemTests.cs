@@ -14,9 +14,17 @@ using Xunit;
 namespace OpenScanner.Tests.Trunking;
 
 /// <summary>
+/// Runs the tests on their own. They decode several channels at once in real time, and lose calls when
+/// other tests keep the processor busy.
+/// </summary>
+[CollectionDefinition(nameof(TrunkedSystemCollection), DisableParallelization = true)]
+public class TrunkedSystemCollection;
+
+/// <summary>
 /// A whole trunked system through the production code: only the dongle is replaced, by a program that
 /// plays <see cref="TrunkingFixture"/> in real time.
 /// </summary>
+[Collection(nameof(TrunkedSystemCollection))]
 public class TrunkedSystemTests
 {
     private static readonly Channel System = new()
