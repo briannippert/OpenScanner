@@ -1,6 +1,8 @@
 -- Transmissions per UTC hour for the @ChannelLimit busiest channels in [@Since, @Until),
 -- for the per-channel chart and the sparklines. Ranked the same way as Channels.sql.
-WITH top AS (
+-- MATERIALIZED matters: without it SQLite 3.53 re-runs the ranking for every transmission
+-- in the window, which takes minutes on a busy scanner.
+WITH top AS MATERIALIZED (
     SELECT COALESCE(alphaTag, '') AS AlphaTag, frequency AS Frequency
     FROM transmissions
     WHERE timestamp >= @Since AND timestamp < @Until
