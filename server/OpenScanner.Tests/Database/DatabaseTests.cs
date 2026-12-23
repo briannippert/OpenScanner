@@ -490,6 +490,18 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public void ChannelSeries_RanksTheChannelsOnce()
+    {
+        // As a co-routine the ranking is re-run for every transmission in the window, and the
+        // Statistics page times out.
+        using var conn = _db.GetConnection();
+        var plan = conn.Query("EXPLAIN QUERY PLAN\n" + SqlLoader.GetSql("Stats/ChannelSeries.sql"),
+            new { Since = "2026", Until = "2027", ChannelLimit = 10 }).Select(r => (string)r.detail).ToList();
+
+        Assert.Contains("MATERIALIZE top", plan);
+    }
+
+    [Fact]
     public async Task GetTransmissionStats_ShouldHonourTheTopLimit()
     {
         var now = DateTime.UtcNow.ToString("o");
