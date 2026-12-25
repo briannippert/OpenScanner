@@ -49,9 +49,9 @@ Click a marker, or a call in the list, to see its summary, address, channel and 
 Dispatch, en route and on-scene traffic about the same call are grouped into one incident, so the same address doesn't fill up with dots. Calls are grouped when the AI server recognizes one as a follow-up to another, or when they come from the same service (police, or fire/EMS) and are:
 
 - within about 100 m of each other and no more than 15 minutes apart, or
-- at the same address, of a matching call type, and no more than an hour apart.
+- at the same address, of a matching call type, and no more than an hour apart (15 minutes when they are on different channels and one couldn't be placed on the map).
 
-A police call and a fire call are grouped when they are close together and about the same event, such as a cardiac arrest or a domestic with injuries that both were sent to. Otherwise they stay separate, so you see both.
+A police call and a fire call are grouped when they are close together, or at the same address when one couldn't be placed on the map, and about the same event, such as a cardiac arrest or a domestic with injuries that both were sent to. Otherwise they stay separate, so you see both.
 
 The marker and list row show the latest status, and a **N calls** badge counts the calls in the incident. Select the incident in the list to see each call with its own play button. The heat map counts incidents, not individual transmissions.
 
