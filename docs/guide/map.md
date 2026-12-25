@@ -42,7 +42,7 @@ Markers are colored and shaped by category:
 | Blue circle | Police & traffic | Traffic stop, collision, assault, domestic, theft, burglary, suspicious activity, disturbance |
 | Grey dot | Service & other | Public assist, other |
 
-Click a marker, or a call in the list, to see its summary, address, channel and transcript. **Play recording** plays the call in the player at the bottom of the page.
+Click a marker, or a call in the list, to see its summary, address, channel and transcript. **Play recording** plays the call in the player at the bottom of the page, even while live audio is muted.
 
 ### One marker per incident
 

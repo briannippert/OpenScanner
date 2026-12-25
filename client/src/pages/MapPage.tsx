@@ -27,6 +27,7 @@ import {
 } from '../lib/callTypes';
 import type { AiCapabilities, CallLog, IncidentSummary, MapCall } from '../types';
 import { mergeById } from '../lib/mergeById';
+import { unmutedVolume } from '../lib/volume';
 
 type RelativeRange = '1h' | '6h' | '24h' | '7d' | '30d';
 type Range = RelativeRange | 'all' | 'custom';
@@ -149,14 +150,8 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
   const [typeMenu, setTypeMenu] = useState<HTMLElement | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const volume = useMemo(() => {
-    try {
-      const v = parseFloat(localStorage.getItem('scannerVolume') ?? '');
-      return Number.isFinite(v) ? v : 1;
-    } catch {
-      return 1;
-    }
-  }, []);
+  // Muting the header silences live audio, not a recording someone chose to play here.
+  const [volume, setVolume] = useState(unmutedVolume);
   const audio = useAudioPipeline(volume, { live: !embedded && listenLive });
   const stopAudio = audio.stop;
 
@@ -295,6 +290,7 @@ const MapPage: React.FC<{ embedded?: boolean; nameFor?: NameFor }> = ({ embedded
 
   const play = useCallback((call: MapCall) => {
     if (!call.audio_path) return;
+    setVolume(unmutedVolume());
     const label = `${callTypeLabel(call.callType)} · ${call.alphaTag || `${call.frequency.toFixed(4)} MHz`}`;
     void audio.playRawAudio(call.id, call.audio_path, call.duration ?? undefined, label);
   }, [audio]);

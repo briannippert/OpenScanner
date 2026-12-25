@@ -11,6 +11,7 @@ import type { SettingsFocus, SettingsSection } from '../components/settings/sett
 import { useMonitor } from './useMonitor';
 import { useSolo } from './useSolo';
 import { soloKey } from '../lib/solo';
+import { preMuteVolume, savePreMuteVolume, saveVolume } from '../lib/volume';
 import { callFromUrl, clearCallFromUrl } from '../lib/callLink';
 import { useReceiver } from './useReceiver';
 import { radioConnected } from '../lib/receivers';
@@ -18,8 +19,6 @@ import { useAppView } from './useAppView';
 import { useWakeLock } from './useWakeLock';
 import { useCallQueue } from './useCallQueue';
 import { useShortcuts } from './useShortcuts';
-
-const PRE_MUTE_KEY = 'scannerVolumeBeforeMute';
 
 /**
  * Everything the scanner dashboard needs apart from its layout: the socket, the audio
@@ -31,6 +30,7 @@ export function useScannerApp() {
     const saved = localStorage.getItem('scannerVolume');
     return saved !== null ? parseFloat(saved) : 1.0;
   });
+  useEffect(() => saveVolume(volume), [volume]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [highlightLog, setHighlightLog] = useState<{ id: string; seq: number } | null>(() => {
     const id = callFromUrl();
@@ -233,13 +233,11 @@ export function useScannerApp() {
   // Mute remembers the level to come back to, across reloads too (volume itself is persisted).
   const toggleMute = useCallback(() => {
     if (volume > 0) {
-      try { localStorage.setItem(PRE_MUTE_KEY, String(volume)); } catch { /* storage unavailable */ }
+      savePreMuteVolume(volume);
       setVolume(0);
       return;
     }
-    let previous = NaN;
-    try { previous = parseFloat(localStorage.getItem(PRE_MUTE_KEY) ?? ''); } catch { /* storage unavailable */ }
-    setVolume(previous > 0 && previous <= 1 ? previous : 1);
+    setVolume(preMuteVolume());
   }, [volume]);
 
   // The other pages have players and controls of their own.
