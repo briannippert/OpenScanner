@@ -135,6 +135,23 @@ CREATE TABLE IF NOT EXISTS incident_summaries (
     updatedAt TEXT NOT NULL
 );
 
+-- What each call said about fire and EMS units (/v2/unit-status). The latest row of a unit is where
+-- it is now; incidentId is the incident it was on, NULL when that is not known.
+CREATE TABLE IF NOT EXISTS unit_statuses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    transmissionId TEXT NOT NULL,
+    alphaTag TEXT NOT NULL,
+    frequency REAL NOT NULL,
+    unit TEXT NOT NULL,
+    status TEXT NOT NULL,        -- dispatched, en_route, on_scene, transporting, at_hospital, available
+    incidentId TEXT,
+    timestamp TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_unit_statuses_channel ON unit_statuses(alphaTag, timestamp);
+CREATE INDEX IF NOT EXISTS idx_unit_statuses_incident ON unit_statuses(incidentId);
+CREATE INDEX IF NOT EXISTS idx_unit_statuses_call ON unit_statuses(transmissionId);
+
 -- Retain the original table name so upgrades keep existing P25 reports.
 CREATE TABLE IF NOT EXISTS p25_data (
     protocol TEXT NOT NULL DEFAULT 'P25',

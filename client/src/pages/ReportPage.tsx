@@ -21,6 +21,7 @@ import EventBusyIcon from '@mui/icons-material/EventBusy';
 import NowPlayingBar from '../components/scanner/NowPlayingBar';
 import EmptyState from '../components/common/EmptyState';
 import TenCodeText from '../components/history/TenCodeText';
+import { incidentUnits } from '../components/history/logGrouping';
 import SegmentedControl from '../components/common/SegmentedControl';
 import { apiJson } from '../components/common/apiBase';
 import { useAudioPipeline } from '../hooks/useAudioPipeline';
@@ -213,7 +214,7 @@ function IncidentCard({ r, playingId, onPlay }: CardProps) {
           {s?.summary && <Typography sx={{ fontSize: '0.88rem', color: 'text.primary', mt: 0.75, lineHeight: 1.5 }}><TenCodeText text={s.summary} alphaTag={r.calls[0].alphaTag} frequency={r.calls[0].frequency} /></Typography>}
           {r.units.length > 0 && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.9 }}>
-              {r.units.map(u => (
+              {incidentUnits(s).map(u => (
                 <Box key={u} component="span" sx={{ fontFamily: MONO, fontSize: '0.7rem', fontWeight: 600, px: 0.75, py: 0.15, borderRadius: '5px', bgcolor: 'surface.raised', color: 'text.primary' }}>{u}</Box>
               ))}
             </Box>

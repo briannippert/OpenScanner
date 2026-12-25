@@ -22,6 +22,12 @@ interface SingleLogEntry {
 
 export type LogFeedEntry = IncidentGroup | SingleLogEntry;
 
+/** The incident's units, each with its latest status when the server follows them: "Rescue 2 · at hospital". */
+export const incidentUnits = (summary?: IncidentSummary | null): string[] =>
+  summary?.unitStatuses?.length
+    ? summary.unitStatuses.map(u => `${u.unit} · ${u.status.replace(/_/g, ' ')}`)
+    : summary?.units ?? [];
+
 /**
  * Groups transmissions that share an AI `incidentId` (with 2+ calls) into unified
  * incident cards positioned at the newest call's slot. Single-call entries and
@@ -80,7 +86,7 @@ export function groupCallLogs(
       headline: summary?.headline || fallbackHeadline,
       address,
       status: summary?.status || latest.insight?.incidentStatus,
-      units: summary?.units ?? [],
+      units: incidentUnits(summary),
       hasEmergency: bucket.some(c => c.detectedTone === 'EMRG'),
       toneOut,
     });
