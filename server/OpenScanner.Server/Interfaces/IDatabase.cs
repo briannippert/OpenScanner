@@ -379,6 +379,15 @@ public interface IDatabase
     /// </summary>
     Task<IEnumerable<IncidentCallRow>> GetIncidentCallsAsync(string incidentId, int limit);
 
+    /// <summary>The latest status of each unit heard on a channel between the two times.</summary>
+    Task<IReadOnlyList<UnitStatusRow>> GetUnitBoardAsync(string alphaTag, double frequency, string sinceUtc, string untilUtc);
+
+    /// <summary>The latest status of each unit on the given incidents, up to <paramref name="untilUtc"/> or now.</summary>
+    Task<IReadOnlyList<UnitStatusRow>> GetIncidentUnitsAsync(IEnumerable<string> incidentIds, string? untilUtc = null);
+
+    /// <summary>Replaces what one call said about units.</summary>
+    Task SaveUnitStatusesAsync(string transmissionId, IReadOnlyList<UnitStatusRow> rows);
+
     /// <summary>Inserts or replaces the AI summary of an incident.</summary>
     Task SaveIncidentSummaryAsync(IncidentSummary summary);
 

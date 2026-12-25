@@ -206,7 +206,44 @@ public partial class Database
                 };
             }
         }
+        foreach (var units in (await GetIncidentUnitsAsync(result.Keys)).GroupBy(u => u.IncidentId!))
+        {
+            var summary = result[units.Key];
+            summary.UnitStatuses = units.Select(u => new IncidentUnit(u.Unit, u.Status, u.Timestamp)).ToList();
+            // Police may still be there after the last fire unit leaves.
+            if (!units.First().WithPolice) summary.Status = Services.UnitBoard.IncidentStatus(summary.Status, units.ToList());
+        }
         return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UnitStatusRow>> GetUnitBoardAsync(string alphaTag, double frequency, string sinceUtc, string untilUtc)
+    {
+        using var conn = GetConnection();
+        return (await conn.QueryAsync<UnitStatusRow>(SqlLoader.GetSql("Insights/GetUnitBoard.sql"),
+            new { AlphaTag = alphaTag, Frequency = frequency, Since = sinceUtc, Until = untilUtc })).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<UnitStatusRow>> GetIncidentUnitsAsync(IEnumerable<string> incidentIds, string? untilUtc = null)
+    {
+        var result = new List<UnitStatusRow>();
+        using var conn = GetConnection();
+        // Chunked to stay well under SQLite's bound-parameter limit.
+        foreach (var ids in incidentIds.Where(id => !string.IsNullOrEmpty(id)).Distinct().Chunk(500))
+            result.AddRange(await conn.QueryAsync<UnitStatusRow>(SqlLoader.GetSql("Insights/GetIncidentUnits.sql"), new { Ids = ids, Until = untilUtc ?? "9999" }));
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task SaveUnitStatusesAsync(string transmissionId, IReadOnlyList<UnitStatusRow> rows)
+    {
+        using var conn = GetConnection();
+        using var transaction = conn.BeginTransaction();
+        await conn.ExecuteAsync("DELETE FROM unit_statuses WHERE transmissionId = @Id", new { Id = transmissionId }, transaction);
+        await conn.ExecuteAsync("INSERT INTO unit_statuses (transmissionId, alphaTag, frequency, unit, status, incidentId, timestamp) " +
+            "VALUES (@TransmissionId, @AlphaTag, @Frequency, @Unit, @Status, @IncidentId, @Timestamp)", rows, transaction);
+        transaction.Commit();
     }
 
     /// <inheritdoc />

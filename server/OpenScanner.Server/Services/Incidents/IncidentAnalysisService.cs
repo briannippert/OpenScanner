@@ -172,12 +172,14 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         if (insight == null) return null;
 
         insight.TransmissionId = log.Id;
+        var (heard, speaker) = await HearUnitsAsync(log, service, channel, ct);
         await _groupLock.WaitAsync(ct);
         try
         {
             insight.IncidentId = await ResolveIncidentAsync(insight.IsIncident, insight.RelatedCallId, new GroupingCall(
                 log.Id, log.Timestamp, log.AlphaTag, log.Transcription, insight.Service, insight.CallType,
                 insight.Address, insight.MatchedAddress, insight.Lat, insight.Lon));
+            if (heard.Count > 0) await FollowUnitsAsync(log, insight, heard, speaker);
             await _db.SaveInsightAsync(insight);
         }
         finally
@@ -197,6 +199,77 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         }
         return insight;
     }
+
+    /// <summary>
+    /// What a fire or EMS call says about its units, and the name of the unit speaking when only one
+    /// was heard. Police are left out: officers share cars, so neither radio nor number stays put.
+    /// </summary>
+    private async Task<(IReadOnlyList<UnitStatus> Heard, string? Speaker)> HearUnitsAsync(CallLog log, string? service, Models.Channel? channel, CancellationToken ct)
+    {
+        if (service != "fire" || ParseTime(log.Timestamp) is not { } when) return ([], null);
+        if (await _remote.GetConfiguredUrlAsync() is not { } url || !await _remote.HasUnitStatusRouteAsync(url, ct)) return ([], null);
+        var aliases = (await _db.GetAliasesAsync())
+            .Where(a => a.AlphaTag == log.AlphaTag && Math.Abs(a.Frequency - log.Frequency) < 0.0005).ToList();
+        string? Alias(int id) => AliasName(aliases, "SRC", id);
+        var radios = await GetChannelRadiosAsync(log.AlphaTag, log.Frequency, when, log.Id);
+        var units = UnitRadios.Units(log.SpeakerChain, log.SourceID, radios, Alias);
+        var speaker = units.Count == 1 ? Alias(units.First()) : null;
+        var towns = ((await _db.GetAllChannelsAsync()) ?? []).SelectMany(c => (c.City ?? "").Split('/'))
+            .Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return (await _remote.ReadUnitStatusAsync(log.Transcription!, speaker, channel?.City, channel?.State, towns, ct), speaker);
+    }
+
+    /// <summary>
+    /// Updates the unit board from a call and lets it correct the analysis. A call with no place of
+    /// its own that is about a unit on an incident joins that incident, even when the AI took it for
+    /// chatter ("Rescue 2, you're available"), and the incident's status follows its units.
+    /// Call with <see cref="_groupLock"/> held.
+    /// </summary>
+    private async Task FollowUnitsAsync(CallLog log, TransmissionInsight insight, IReadOnlyList<UnitStatus> heard, string? speaker)
+    {
+        var when = ParseTime(log.Timestamp)!.Value;
+        var now = when.ToString("o", CultureInfo.InvariantCulture);
+        // An earlier analysis of this same call must not count as what was known before it.
+        await _db.SaveUnitStatusesAsync(log.Id, []);
+        var board = await _db.GetUnitBoardAsync(log.AlphaTag ?? "", log.Frequency,
+            (when - UnitBoard.Window).ToString("o", CultureInfo.InvariantCulture), now);
+
+        var placeless = insight.Address is null && insight.PlaceName is null && insight.Lat is null;
+        if ((insight.IncidentId is null || insight.IncidentId == log.Id) && placeless
+            && UnitBoard.IncidentOf(heard, speaker, board, when) is { } joined
+            && await _db.GetInsightAsync(joined) is { IsIncident: true } first)
+        {
+            if (!insight.IsIncident)
+            {
+                insight.IsIncident = true;
+                insight.CallType = first.CallType;
+                insight.Service = first.Service;
+                insight.Summary = UnitBoard.Describe(heard);
+            }
+            insight.IncidentId = joined;
+        }
+        else if (insight.IncidentId is null && insight.IsIncident && heard.Any(s => s.Unit is not null))
+        {
+            // Its units need an incident to be on, so that their next calls can find it.
+            insight.IncidentId = log.Id;
+        }
+
+        var before = insight.IncidentId is { } id ? await _db.GetIncidentUnitsAsync([id], now) : [];
+        var changes = UnitBoard.Changes(insight.IncidentId, heard, board, before);
+        foreach (var row in changes)
+        {
+            row.TransmissionId = log.Id;
+            row.AlphaTag = log.AlphaTag ?? "";
+            row.Frequency = log.Frequency;
+            row.Timestamp = now;
+        }
+        await _db.SaveUnitStatusesAsync(log.Id, changes);
+        if (insight.IncidentId is { } incident)
+            insight.IncidentStatus = UnitBoard.IncidentStatus(insight.IncidentStatus, await _db.GetIncidentUnitsAsync([incident], now));
+    }
+
+    private static DateTime? ParseTime(string? value) =>
+        DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? t : null;
 
     /// <summary>
     /// The incident a call belongs to. A call the server linked to an earlier one joins that

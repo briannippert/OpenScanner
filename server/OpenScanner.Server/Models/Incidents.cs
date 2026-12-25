@@ -242,10 +242,44 @@ public class IncidentSummary
     public List<string> Units { get; set; } = new();
     /// <summary>Each transmission that added information, oldest first.</summary>
     public List<IncidentTimelineEntry> Timeline { get; set; } = new();
+    /// <summary>The latest status heard for each fire or EMS unit on the incident; not from the AI summary.</summary>
+    public List<IncidentUnit> UnitStatuses { get; set; } = new();
     /// <summary>How many unsupported statements the server dropped.</summary>
     public int Omitted { get; set; }
     /// <summary>How many calls were summarized.</summary>
     public int CallCount { get; set; }
     /// <summary>When the summary was made (round-trip UTC).</summary>
     public string UpdatedAt { get; set; } = string.Empty;
+}
+
+/// <summary>What a call said about a unit; no unit means every unit on the incident.</summary>
+public sealed record UnitStatus(string? Unit, string Status);
+
+/// <summary>A unit on an incident, its latest status and when that was heard (round-trip UTC).</summary>
+public sealed record IncidentUnit(string Unit, string Status, string Since);
+
+/// <summary>A stored unit status.</summary>
+public class UnitStatusRow
+{
+    /// <summary>The call it was heard in.</summary>
+    public string TransmissionId { get; set; } = string.Empty;
+    /// <summary>Channel name.</summary>
+    public string AlphaTag { get; set; } = string.Empty;
+    /// <summary>Channel frequency.</summary>
+    public double Frequency { get; set; }
+    /// <summary>The unit, e.g. "Engine 1".</summary>
+    public string Unit { get; set; } = string.Empty;
+    /// <summary>dispatched, en_route, on_scene, transporting, at_hospital or available.</summary>
+    public string Status { get; set; } = string.Empty;
+    /// <summary>The incident it was on, when known.</summary>
+    public string? IncidentId { get; set; }
+    /// <summary>When it was heard (round-trip UTC).</summary>
+    public string Timestamp { get; set; } = string.Empty;
+    /// <summary>When the unit was first heard on this incident (round-trip UTC).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Assigned { get; set; }
+    /// <summary>Whether police calls are part of the incident too.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool WithPolice { get; set; }
+
+    internal DateTime AssignedAt => DateTime.TryParse(Assigned ?? Timestamp, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : DateTime.MinValue;
 }

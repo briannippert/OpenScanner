@@ -321,6 +321,8 @@ export interface IncidentSummary {
     status?: string | null;
     units: string[];
     timeline: IncidentTimelineEntry[];
+    /** Latest status heard for each fire or EMS unit; absent from older servers. */
+    unitStatuses?: { unit: string; status: string; since: string }[];
     omitted: number;
     callCount: number;
     updatedAt: string;

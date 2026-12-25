@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { CallLog, IncidentSummary } from '../../types';
-import { groupCallLogs } from './logGrouping';
+import { groupCallLogs, incidentUnits } from './logGrouping';
 
 const makeLog = (id: string, timestamp: string, incidentId?: string, extra?: Partial<CallLog>): CallLog => ({
   id,
@@ -97,5 +97,15 @@ describe('groupCallLogs', () => {
       expect(entries[0].units).toEqual(['Engine 31', 'Medic 31']);
       expect(entries[0].hasEmergency).toBe(true);
     }
+  });
+
+  it('shows where each unit is when the server follows them', () => {
+    const summary = {
+      incidentId: 'inc-1', units: ['Rescue 2'], timeline: [], omitted: 0, callCount: 2, updatedAt: '',
+      unitStatuses: [{ unit: 'Rescue 2', status: 'at_hospital', since: '2026-12-08T09:50:00Z' }],
+    };
+    expect(incidentUnits(summary)).toEqual(['Rescue 2 · at hospital']);
+    expect(incidentUnits({ ...summary, unitStatuses: [] })).toEqual(['Rescue 2']);
+    expect(incidentUnits(undefined)).toEqual([]);
   });
 });

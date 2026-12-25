@@ -374,6 +374,7 @@ public partial class Database
             await conn.ExecuteAsync(@"
                 DELETE FROM transmission_insights;
                 DELETE FROM incident_summaries;
+                DELETE FROM unit_statuses;
                 UPDATE radio_events SET transmissionId = NULL WHERE transmissionId IS NOT NULL;
                 DELETE FROM transmissions;", transaction: transaction);
             transaction.Commit();

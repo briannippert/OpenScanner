@@ -244,7 +244,7 @@ public class RemoteTranscriptionClient
     private static readonly TimeSpan CapabilityCacheTtl = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<string, (Capabilities Caps, DateTime CheckedUtc)> _capabilityCache = new();
 
-    private readonly record struct Capabilities(bool V1, bool V2, bool IncidentSummary, HistoryLimits History);
+    private readonly record struct Capabilities(bool V1, bool V2, bool IncidentSummary, bool UnitStatus, HistoryLimits History);
 
     /// <summary>
     /// Whether the server at <paramref name="url"/> offers AI call analysis, detected by
@@ -269,6 +269,51 @@ public class RemoteTranscriptionClient
     public async Task<bool> HasIncidentSummaryRouteAsync(string url, CancellationToken ct = default) =>
         (await ProbeTransmissionRoutesAsync(url, ct)).IncidentSummary;
 
+    /// <summary>Whether the server at <paramref name="url"/> offers <c>POST /v2/unit-status</c>.</summary>
+    public async Task<bool> HasUnitStatusRouteAsync(string url, CancellationToken ct = default) =>
+        (await ProbeTransmissionRoutesAsync(url, ct)).UnitStatus;
+
+    /// <summary>
+    /// What a fire or EMS call says about its units, from the configured server's
+    /// <c>/v2/unit-status</c>; empty when it says nothing, the server lacks the endpoint or it failed.
+    /// <paramref name="speaker"/> names the only field radio heard, and <paramref name="towns"/> are the
+    /// other towns whose units may be heard.
+    /// </summary>
+    public async Task<IReadOnlyList<UnitStatus>> ReadUnitStatusAsync(string text, string? speaker, string? city, string? state,
+        IReadOnlyList<string> towns, CancellationToken ct = default)
+    {
+        var baseUrl = await GetConfiguredUrlAsync();
+        var cleaned = CleanField(text, MaxTransmissionTextLength);
+        if (baseUrl == null || cleaned == null || !(await ProbeTransmissionRoutesAsync(baseUrl, ct)).UnitStatus) return [];
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+            using var resp = await client.PostAsJsonAsync($"{baseUrl}/v2/unit-status", new
+            {
+                calls = new[] { new { text = cleaned, speaker = CleanField(speaker, MaxShortFieldLength) } },
+                defaultCity = CleanField(city, MaxShortFieldLength),
+                defaultState = CleanField(state, MaxShortFieldLength),
+                towns = towns.Select(t => CleanField(t, MaxShortFieldLength)).OfType<string>().Take(200),
+            }, ct);
+            resp.EnsureSuccessStatusCode();
+            var json = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            return json.GetProperty("statuses")[0].EnumerateArray()
+                .Select(s => new UnitStatus(Str(s, "unit"), Str(s, "status") ?? ""))
+                .Where(s => s.Status.Length > 0).ToList();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Unit tracking is an extra: the call is still analyzed without it.
+            _logger.LogWarning(ex, "Reading unit statuses failed at {Url}", SafeForLog(baseUrl));
+            return [];
+        }
+    }
+
     private async Task<Capabilities> ProbeTransmissionRoutesAsync(string url, CancellationToken ct)
     {
         var baseUrl = Normalize(url);
@@ -277,7 +322,7 @@ public class RemoteTranscriptionClient
             return cached.Caps;
         }
 
-        bool v1 = false, v2 = false, summary = false;
+        bool v1 = false, v2 = false, summary = false, units = false;
         var history = HistoryLimits.Default;
         try
         {
@@ -293,6 +338,7 @@ public class RemoteTranscriptionClient
                     v1 = HasPost(paths, "/transmission");
                     v2 = HasPost(paths, "/v2/transmission");
                     summary = HasPost(paths, "/v2/incident/summary");
+                    units = HasPost(paths, "/v2/unit-status");
                 }
             }
             // Servers since 0.1.57 report their history limits; older ones take the defaults.
@@ -312,7 +358,7 @@ public class RemoteTranscriptionClient
             _logger.LogDebug(ex, "Capability probe failed for {Url}", SafeForLog(baseUrl));
         }
 
-        var caps = new Capabilities(v1, v2, summary, history);
+        var caps = new Capabilities(v1, v2, summary, units, history);
         _capabilityCache[baseUrl] = (caps, DateTime.UtcNow);
         return caps;
     }
