@@ -116,7 +116,6 @@ export function useAudioPipeline(volume: number, options: { live?: boolean; solo
     if (gainNodeRef.current) {
       gainNodeRef.current.gain.setTargetAtTime(volume, window.audioCtx?.currentTime || 0, 0.05);
     }
-    localStorage.setItem('scannerVolume', volume.toString());
   }, [volume]);
 
   useEffect(() => { nowPlayingRef.current = nowPlaying; }, [nowPlaying]);

@@ -192,12 +192,12 @@ describe('the end of a recording', () => {
   });
 });
 
-it('follows the volume and remembers it', async () => {
+it('follows the volume, leaving the saved level to the header', async () => {
   const { hook } = start();
   await play(() => hook.result.current);
   hook.rerender({ volume: 0.2 });
   expect(gain.setTargetAtTime).toHaveBeenLastCalledWith(0.2, 0, 0.05);
-  expect(localStorage.getItem('scannerVolume')).toBe('0.2');
+  expect(localStorage.getItem('scannerVolume')).toBeNull();
 });
 
 describe('live audio', () => {
