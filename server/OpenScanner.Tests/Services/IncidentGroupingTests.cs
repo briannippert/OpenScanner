@@ -49,6 +49,42 @@ public class IncidentGroupingTests
         Assert.Equal("recent", IncidentGrouping.Pick(candidates, At4278, When));
     }
 
+    private static GroupingCall Unlocated(string channel, string? service, string callType, string address, string? text = null) =>
+        new("new", When.ToString("o"), channel, text, service, callType, address, null, null, null);
+
+    private static IncidentCandidate Said(string channel, string service, string callType, string address, double minutes, string? text = null, double? lat = null) => new()
+    {
+        TransmissionId = "tx", IncidentId = "inc", AlphaTag = channel, Service = service, CallType = callType, Address = address,
+        Transcription = text, Lat = lat, Lon = lat is null ? null : -71.23, Timestamp = When.AddMinutes(minutes).ToString("o"),
+    };
+
+    [Theory]
+    // EMS and fire sent to one patient on their own channels; only one address was located.
+    [InlineData("Lawrence EMS", "medical", "393 Chestnut Street", -2, true)]
+    [InlineData("Lawrence EMS", "other", "393 Chestnut St, Lawrence", -14, true)]
+    [InlineData("Lawrence EMS", "medical", "393 Chestnut Street", -16, false)] // too long ago for another channel
+    [InlineData("Lawrence Fire", "medical", "393 Chestnut Street", -50, true)] // the same channel has an hour
+    [InlineData("Lawrence EMS", "alarm", "393 Chestnut Street", -2, false)]
+    [InlineData("Lawrence EMS", "medical", "391 Chestnut Street", -2, false)]
+    public void Pick_MatchesAnUnlocatedAddressAcrossChannels(string channel, string callType, string address, double minutes, bool same) =>
+        Assert.Equal(same ? "inc" : null, IncidentGrouping.Pick([Said(channel, "fire", callType, address, minutes, lat: 42.71)],
+            Unlocated("Lawrence Fire", "fire", "medical", "393 Chestnut Street"), When));
+
+    [Fact]
+    public void Pick_LetsCoordinatesDecideBetweenTowns()
+    {
+        var call = Unlocated("Plaistow Fire", "fire", "medical", "70 Main Street") with { Lat = 42.83, Lon = -71.09 };
+        Assert.Null(IncidentGrouping.Pick([Said("Salem Fire", "fire", "medical", "70 Main Street", -1, lat: 42.78)], call, When));
+    }
+
+    [Theory]
+    [InlineData("19 Stickney Road", "19 Stickney Road for a male who fell", true)]
+    [InlineData("19 Stickney Road", "Out with a plate at 19 Stickney Road", false)] // another event
+    [InlineData("93 South", "93 South for a male who fell", false)]                  // a highway, not an address
+    public void Pick_MatchesPoliceAndFireAtAnUnlocatedAddress(string address, string policeText, bool same) =>
+        Assert.Equal(same ? "inc" : null, IncidentGrouping.Pick([Said("Plaistow Fire", "fire", "medical", address, -1, "Respond for a fall")],
+            Unlocated("Plaistow PD", "police", "other", address, policeText), When));
+
     [Theory]
     [InlineData("16 Shepherd Avenue, Salem, NH", "16 shepherd ave")]
     [InlineData("316 NORTH BROADWAY", "316 n broadway")]

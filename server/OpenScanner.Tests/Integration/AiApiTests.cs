@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using OpenScanner.Server.Interfaces;
 using OpenScanner.Server.Models;
+using OpenScanner.Server.Services;
 using Xunit;
 
 namespace OpenScanner.Tests;
@@ -43,6 +44,20 @@ public class AiApiTests(TempDbWebAppFactory factory) : IClassFixture<TempDbWebAp
         Assert.Equal(["theft"], await Ids($"/api/ai/calls?{window}&callTypes=theft,%20assault"));
         Assert.Equal(["nowhere"], await Ids($"/api/ai/incidents?{window}&limit=0")); // at least one
         Assert.DoesNotContain("fire", await Ids("/api/ai/incidents?since=" + DateTime.UtcNow.AddMinutes(-1).ToString("o")));
+    }
+
+    [Fact]
+    public async Task ACallWithoutALocationStartsTheIncidentOfALaterOneAtItsAddress()
+    {
+        var db = factory.Services.GetRequiredService<IDatabase>();
+        var when = new DateTime(2026, 4, 9, 12, 0, 0, DateTimeKind.Utc);
+        await Save("ems", when, "medical", "fire", null);
+
+        var id = await IncidentGrouping.ResolveAsync(db, new GroupingCall("fd", when.AddMinutes(2).ToString("o"), "Other FD",
+            "Squad 1 respond", "fire", "medical", "45 Main St", null, null, null));
+
+        Assert.Equal("ems", id);
+        Assert.Equal("ems", (await db.GetInsightAsync("ems"))!.IncidentId);
     }
 
     [Theory]

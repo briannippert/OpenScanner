@@ -350,13 +350,14 @@ public interface IDatabase
     Task<int> CountUnanalyzedAsync(string? sinceUtc = null);
 
     /// <summary>
-    /// Grouped calls that may be the same incident as a new call: those of any service inside a
-    /// box of <paramref name="boxDegrees"/> around the point (none when it is null), and those
-    /// with an address on the channel <paramref name="alphaTag"/>, with a transmission timestamp
+    /// Calls that may be the same incident as a new call: grouped ones inside a box of
+    /// <paramref name="boxDegrees"/> around the point (none when it is null), and any with an
+    /// address, of every service and channel, with a transmission timestamp
     /// between <paramref name="sinceUtc"/> and <paramref name="untilUtc"/> (round-trip UTC),
-    /// excluding <paramref name="excludeTransmissionId"/>.
+    /// excluding <paramref name="excludeTransmissionId"/>. A call in no incident yet is returned
+    /// with its own id as the incident it would start.
     /// </summary>
-    Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(double? lat, double? lon, double boxDegrees, string? alphaTag, string sinceUtc, string untilUtc, string excludeTransmissionId);
+    Task<IEnumerable<IncidentCandidate>> FindIncidentCandidatesAsync(double? lat, double? lon, double boxDegrees, string sinceUtc, string untilUtc, string excludeTransmissionId);
 
     /// <summary>
     /// Up to <paramref name="limit"/> transcribed calls on one channel (same alpha tag, frequency

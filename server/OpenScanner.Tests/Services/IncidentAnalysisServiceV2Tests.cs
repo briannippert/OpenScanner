@@ -366,7 +366,7 @@ public partial class IncidentAnalysisServiceTests
         Assert.Null(insight!.IncidentId);
         _db.Verify(d => d.SetIncidentIdAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         _db.Verify(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
-            It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
     // ---- Field-unit radios ----

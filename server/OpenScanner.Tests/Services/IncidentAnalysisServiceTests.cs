@@ -140,7 +140,7 @@ public partial class IncidentAnalysisServiceTests
         _handler.Responses["/transmission"] = (HttpStatusCode.OK, FireResponse);
         var log = Log();
         _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
-                "Salem FD", It.IsAny<string>(), It.IsAny<string>(), "tx1"))
+                It.IsAny<string>(), It.IsAny<string>(), "tx1"))
             .ReturnsAsync(new[]
             {
                 new IncidentCandidate { TransmissionId = "tx0", IncidentId = "first", Service = "fire", Lat = 42.7825, Lon = -71.2334, Timestamp = DateTime.UtcNow.AddMinutes(-4).ToString("o") },
@@ -176,7 +176,7 @@ public partial class IncidentAnalysisServiceTests
         });
         // "b" finds "a", which was grouped just before it.
         _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
-                It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string>(), "b"))
+                It.IsAny<string>(), It.IsAny<string>(), "b"))
             .ReturnsAsync(new[] { new IncidentCandidate { TransmissionId = "a", IncidentId = "a", Service = "fire", Lat = 42.78, Lon = -71.23, Timestamp = t0.ToString("o") } });
         var assigned = new Dictionary<string, string>();
         _db.Setup(d => d.SetIncidentIdAsync(It.IsAny<string>(), It.IsAny<string>()))

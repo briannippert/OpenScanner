@@ -12,9 +12,11 @@ namespace OpenScanner.Server.Services;
 /// <list type="bullet">
 /// <item>from the same service, within <see cref="RadiusMeters"/> and <see cref="Window"/>;</item>
 /// <item>from the same service, at the same address with a compatible call type, within
-/// <see cref="AddressWindow"/>;</item>
-/// <item>police and fire, within <see cref="RadiusMeters"/> and <see cref="Window"/>, and about the
-/// same event (see <see cref="IncidentEvents"/>).</item>
+/// <see cref="AddressWindow"/>, or <see cref="Window"/> when they are on different channels and
+/// one of them could not be located;</item>
+/// <item>police and fire, within <see cref="RadiusMeters"/> (or at the same address, when one could
+/// not be located) and <see cref="Window"/>, and about the same event (see
+/// <see cref="IncidentEvents"/>).</item>
 /// </list>
 /// Matching any call in a group lets a long incident chain along. eval/grouping_rules.py in the AI
 /// server's repository mirrors these rules to measure them.
@@ -64,6 +66,14 @@ public static class IncidentGrouping
         ["north"] = "n", ["south"] = "s", ["east"] = "e", ["west"] = "w",
     };
 
+    private static string? AddressKey(string? matched, string? spoken) => AddressKey(matched) ?? AddressKey(spoken);
+
+    /// <summary>
+    /// Whether an address key names a street, so that it says where a call is on any channel.
+    /// "93 South" is the highway: two calls there can be miles apart.
+    /// </summary>
+    internal static bool NamesStreet(string key) => key.Split(' ').Skip(1).Any(w => w is not ("n" or "s" or "e" or "w" or "northbound" or "southbound" or "eastbound" or "westbound"));
+
     /// <summary>
     /// The incident id of the matching candidate that is closest in time to <paramref name="when"/>,
     /// or null when none matches.
@@ -89,17 +99,19 @@ public static class IncidentGrouping
         bool? near = call.Lat is { } lat && call.Lon is { } lon && c.Lat is { } cLat && c.Lon is { } cLon
             ? DistanceMeters(lat, lon, cLat, cLon) <= RadiusMeters
             : null;
+        var key = AddressKey(call.MatchedAddress, call.Address);
+        var sameAddress = key is not null && key == AddressKey(c.MatchedAddress, c.Address);
+        // Several towns have a Main Street, so coordinates decide when both calls have them. Without,
+        // one house number and street said on two channels within minutes is one place: agencies
+        // are sent to the same call together. The town is not compared, as it is often misheard.
+        var sameSoon = gap <= Window && (near ?? (sameAddress && NamesStreet(key!)));
         if (c.Service == call.Service)
         {
             if (near == true && gap <= Window) return true;
-            // A channel can cover several towns with a Main Street, so coordinates decide when both
-            // calls have them. Without, the address only matches on the channel it was said on.
-            return gap <= AddressWindow && IncidentEvents.TypesCompatible(call.CallType, c.CallType) &&
-                (near ?? c.AlphaTag == call.AlphaTag) &&
-                (AddressKey(call.MatchedAddress) ?? AddressKey(call.Address)) is { } key &&
-                key == (AddressKey(c.MatchedAddress) ?? AddressKey(c.Address));
+            return gap <= AddressWindow && sameAddress && IncidentEvents.TypesCompatible(call.CallType, c.CallType) &&
+                (near ?? (c.AlphaTag == call.AlphaTag || sameSoon));
         }
-        if (near != true || gap > Window) return false;
+        if (!sameSoon) return false;
         return (call.Service, c.Service) switch
         {
             ("police", "fire") => IncidentEvents.PoliceAndFireMatch(call.Transcription, call.CallType, c.Transcription, c.CallType),
@@ -111,19 +123,23 @@ public static class IncidentGrouping
     /// <summary>
     /// The incident id for a call: a matching incident's id, or the call's own transmission id
     /// when it has a location and starts a new incident. Null for a call without a location that
-    /// matches nothing; it gets an incident when a later call continues it.
+    /// matches nothing; it gets an incident when a later call continues it, or here when a later
+    /// call is at the same address.
     /// </summary>
     public static async Task<string?> ResolveAsync(IDatabase db, GroupingCall call)
     {
         var start = call.Lat is not null && call.Lon is not null ? call.TransmissionId : null;
         if (!TryParseUtc(call.Timestamp, out var when)) return start;
         if (start is null && AddressKey(call.Address) is null) return null;
-        var candidates = await db.FindIncidentCandidatesAsync(
-            call.Lat, call.Lon, BoxDegrees, call.AlphaTag,
+        var candidates = (await db.FindIncidentCandidatesAsync(
+            call.Lat, call.Lon, BoxDegrees,
             (when - AddressWindow).ToString("o", CultureInfo.InvariantCulture),
             (when + AddressWindow).ToString("o", CultureInfo.InvariantCulture),
-            call.TransmissionId);
-        return Pick(candidates, call, when) ?? start;
+            call.TransmissionId)).ToList();
+        if (Pick(candidates, call, when) is not { } joined) return start;
+        // The matched call may have been left without an incident, having no location: it starts this one.
+        if (candidates.Any(c => c.TransmissionId == joined)) await db.SetIncidentIdAsync(joined, joined);
+        return joined;
     }
 
     private static bool TryParseUtc(string? value, out DateTime utc)
