@@ -75,7 +75,9 @@ public partial class IncidentAnalysisServiceTests
     [Fact]
     public void BuildSummaryRequest_SendsCallsOldestFirstWithTheirAnalysis()
     {
-        var call = IncidentSummaryService.ToCall(IncidentRow("c2", 4), new[]
+        var row = IncidentRow("c2", 4);
+        row.MatchedAddress = "16 SHEPHERD AVE, SALEM, NH";
+        var call = IncidentSummaryService.ToCall(row, new[]
         {
             new RadioAlias { Kind = "SRC", Value = 1201, Name = "Engine 1", AlphaTag = "Salem Fire", Frequency = 155.8875 },
         });
@@ -90,6 +92,7 @@ public partial class IncidentAnalysisServiceTests
         Assert.Equal("alarm", c2["callType"]!.GetValue<string>());
         Assert.Equal("on_scene", c2["incidentStatus"]!.GetValue<string>());
         Assert.Equal("16 Shepherd Ave", c2["address"]!.GetValue<string>());
+        Assert.Equal("16 SHEPHERD AVE, SALEM, NH", c2["matchedAddress"]!.GetValue<string>());
         Assert.Equal(IncidentStart.AddMinutes(4).ToString("o"), c2["timestamp"]!.GetValue<string>());
     }
 

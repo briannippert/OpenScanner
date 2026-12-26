@@ -46,7 +46,7 @@ Click a marker, or a call in the list, to see its summary, address, channel and 
 
 ### One marker per incident
 
-Dispatch, en route and on-scene traffic about the same call are grouped into one incident, so the same address doesn't fill up with dots. Calls are grouped when the AI server recognizes one as a follow-up to another, or when they come from the same service (police, or fire/EMS) and are:
+Dispatch, en route and on-scene traffic about the same call are grouped into one incident, so the same address doesn't fill up with dots. A call that gives no address joins the incident once the next call says where it is. Calls are grouped when the AI server recognizes one as a follow-up to another, or when they come from the same service (police, or fire/EMS) and are:
 
 - within about 100 m of each other and no more than 15 minutes apart, or
 - at the same address, of a matching call type, and no more than an hour apart (15 minutes when they are on different channels and one couldn't be placed on the map).

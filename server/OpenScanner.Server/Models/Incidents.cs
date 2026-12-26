@@ -55,6 +55,12 @@ public class TransmissionInsight
     /// related call) or null. Reported by <c>/v2/transmission</c>; not stored.
     /// </summary>
     public string? LocationSource { get; set; }
+    /// <summary>
+    /// Earlier calls that could not be placed until this one said where, from
+    /// <c>/v2/transmission</c>: they belong in this call's incident. Not stored.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> EarlierCallIds { get; set; } = [];
 }
 
 /// <summary>

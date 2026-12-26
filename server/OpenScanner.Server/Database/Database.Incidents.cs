@@ -260,4 +260,15 @@ public partial class Database
         await conn.ExecuteAsync("UPDATE transmission_insights SET incidentId = @IncidentId WHERE transmissionId = @Id",
             new { IncidentId = incidentId, Id = transmissionId });
     }
+
+    /// <inheritdoc />
+    public async Task MoveToIncidentAsync(string transmissionId, string incidentId)
+    {
+        using var conn = GetConnection();
+        using var transaction = conn.BeginTransaction();
+        var ids = new { IncidentId = incidentId, Id = transmissionId };
+        await conn.ExecuteAsync("UPDATE transmission_insights SET incidentId = @IncidentId WHERE transmissionId = @Id", ids, transaction);
+        await conn.ExecuteAsync("UPDATE unit_statuses SET incidentId = @IncidentId WHERE transmissionId = @Id", ids, transaction);
+        transaction.Commit();
+    }
 }

@@ -173,12 +173,14 @@ public class IncidentAnalysisService : IHostedService, IDisposable
 
         insight.TransmissionId = log.Id;
         var (heard, speaker) = await HearUnitsAsync(log, service, channel, ct);
+        IReadOnlyList<string> reunited;
         await _groupLock.WaitAsync(ct);
         try
         {
             insight.IncidentId = await ResolveIncidentAsync(insight.IsIncident, insight.RelatedCallId, new GroupingCall(
                 log.Id, log.Timestamp, log.AlphaTag, log.Transcription, insight.Service, insight.CallType,
                 insight.Address, insight.MatchedAddress, insight.Lat, insight.Lon));
+            reunited = await ReuniteAsync(insight);
             if (heard.Count > 0) await FollowUnitsAsync(log, insight, heard, speaker);
             await _db.SaveInsightAsync(insight);
         }
@@ -197,7 +199,33 @@ public class IncidentAnalysisService : IHostedService, IDisposable
                 insight.Lat.HasValue ? "located" : "no map location");
             OnInsightReady?.Invoke(log);
         }
+        foreach (var id in reunited)
+        {
+            if (await _db.GetTransmissionByIdAsync(id) is not { } earlier) continue;
+            earlier.Insight = await _db.GetInsightAsync(id);
+            OnInsightReady?.Invoke(earlier);
+        }
         return insight;
+    }
+
+    /// <summary>
+    /// Moves the earlier calls this one explains into its incident ("EMD pending for Madeline Court",
+    /// then the dispatch to 4 Madeline Court), and returns their ids. A call that has since been
+    /// placed or joined by another stays where it is. Call with <see cref="_groupLock"/> held.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ReuniteAsync(TransmissionInsight insight)
+    {
+        var moved = new List<string>();
+        if (!insight.IsIncident) return moved;
+        foreach (var id in insight.EarlierCallIds.Where(id => id != insight.TransmissionId).Distinct())
+        {
+            if (await _db.GetInsightAsync(id) is not { IsIncident: true, Lat: null, Address: null } earlier) continue;
+            if (earlier.IncidentId is { } own && (own != id || own == insight.IncidentId || (await _db.GetIncidentCallsAsync(id, 3)).Count() > 1)) continue;
+            insight.IncidentId ??= insight.TransmissionId;
+            await _db.MoveToIncidentAsync(id, insight.IncidentId);
+            moved.Add(id);
+        }
+        return moved;
     }
 
     /// <summary>

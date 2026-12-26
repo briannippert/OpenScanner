@@ -65,6 +65,8 @@ public sealed record IncidentSummaryCall
     public string? Summary { get; init; }
     public string? IncidentStatus { get; init; }
     public string? Address { get; init; }
+    /// <summary>The geocoder's address, which spells a misheard street right.</summary>
+    public string? MatchedAddress { get; init; }
 }
 
 /// <summary>
@@ -628,6 +630,8 @@ public class RemoteTranscriptionClient
         }
 
         insight.RelatedCallId = Str(json, "relatedCallId");
+        if (json.TryGetProperty("earlierCallIds", out var earlier) && earlier.ValueKind == JsonValueKind.Array)
+            insight.EarlierCallIds = earlier.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList();
         var locationSource = Str(json, "locationSource");
         insight.LocationSource = locationSource is "transmission" or "history" ? locationSource : null;
 
@@ -730,6 +734,7 @@ public class RemoteTranscriptionClient
             ["summary"] = CleanField(c.Call.Summary, MaxSummaryLength),
             ["incidentStatus"] = c.Call.IncidentStatus is { } s && IncidentStatuses.Contains(s) ? s : null,
             ["address"] = CleanField(c.Call.Address, MaxAddressLength),
+            ["matchedAddress"] = CleanField(c.Call.MatchedAddress, MaxAddressLength),
         }).ToArray();
 
         return new JsonObject

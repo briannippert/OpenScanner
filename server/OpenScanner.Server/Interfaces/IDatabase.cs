@@ -402,4 +402,7 @@ public interface IDatabase
 
     /// <summary>Sets the incident group of one analyzed transmission.</summary>
     Task SetIncidentIdAsync(string transmissionId, string incidentId);
+
+    /// <summary>Moves one analyzed transmission, and what it said about units, to another incident.</summary>
+    Task MoveToIncidentAsync(string transmissionId, string incidentId);
 }
