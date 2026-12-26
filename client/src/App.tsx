@@ -3,7 +3,7 @@ import { SoloChip } from './components/channels/Solo';
 import { SoloContext } from './components/channels/SoloContext';
 import { TenCodeContext } from './components/history/TenCodeContext';
 import { lazy, memo, Suspense, useEffect, useMemo } from 'react';
-import { Box, Paper, Grid, Snackbar, Alert } from '@mui/material';
+import { Box, Grid, Snackbar, Alert } from '@mui/material';
 import AppHeader from './components/app/AppHeader';
 import AppRail from './components/app/AppRail';
 import { connectedName } from './lib/receivers';
@@ -11,7 +11,7 @@ import ScannerDisplay from './components/scanner/ScannerDisplay';
 import ChannelGrid from './components/channels/ChannelGrid';
 import ZonePicker from './components/channels/ZonePicker';
 import EventLog from './components/history/EventLog';
-import TransmissionLog from './components/history/TransmissionLog';
+import DashboardMain from './components/app/DashboardMain';
 import NowPlayingBar from './components/scanner/NowPlayingBar';
 import ConnectionOverlay from './components/app/ConnectionOverlay';
 import AppDialogs from './components/app/AppDialogs';
@@ -20,34 +20,40 @@ import { useDashboardLayout } from './hooks/useDashboardLayout';
 import OpsDashboard from './components/ops/OpsDashboard';
 import type { AppView } from './hooks/useAppView';
 import type { NameFor } from './lib/aliasLabels';
+import type { Channel } from './types';
 import type { CallScope } from './lib/callScope';
 
 const RadioDataPage = lazy(() => import('./pages/RadioDataPage'));
 const MapPage = lazy(() => import('./pages/MapPage'));
+const IncidentsPage = lazy(() => import('./pages/IncidentsPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 
 // Scanner telemetry updates often; the selected page only needs to render for its own data.
-const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor, onOpenCalls }: {
+const AuxiliaryPane = memo(function AuxiliaryPane({ view, nameFor, onOpenCalls, channels, toneOutIds }: {
   view: Exclude<AppView, 'live'>; nameFor: NameFor; onOpenCalls: (scope: CallScope) => void;
+  channels: Channel[]; toneOutIds: ReadonlySet<string>;
 }) {
   return (
     <Suspense fallback={null}>
       {view === 'p25-data' || view === 'dmr-data'
         ? <RadioDataPage key={view} protocol={view === 'p25-data' ? 'P25' : 'DMR'} nameFor={nameFor} />
         : view === 'map' ? <MapPage embedded nameFor={nameFor} />
+        : view === 'incidents' ? <IncidentsPage channels={channels} toneOutIds={toneOutIds} />
         : view === 'report' ? <ReportPage embedded />
         : <StatsPage nameFor={nameFor} onOpenCalls={onOpenCalls} />}
     </Suspense>
   );
 });
 
+const classicPanel = { bgcolor: 'background.paper', borderRadius: 2, overflow: 'hidden', boxShadow: 1 } as const;
+
 function App() {
   const app = useScannerApp();
   const [layout] = useDashboardLayout();
   const {
-    volume, setVolume, isFullscreen, toggleFullscreen, highlightLog, dialog, audio, scanner,
-    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openReport, openStats, updateAvailable, resumeScan,
+    volume, setVolume, isFullscreen, toggleFullscreen, dialog, audio, scanner,
+    scannerState, manualHold, mapAvailable, view, openLiveOps, openMap, openIncidents, openReport, openStats, updateAvailable, resumeScan,
     handleHold, handleToggleAvoid, handleEventClick, dismissError, showAudioPrompt,
     toneOutIds, eventTranscriptions,
   } = app;
@@ -95,6 +101,7 @@ function App() {
           onOpenUpdate={app.openUpdate}
           onOpenPalette={dialog.palette.open}
           onOpenMap={mapAvailable ? openMap : undefined}
+          onOpenIncidents={mapAvailable ? openIncidents : undefined}
           onOpenReport={mapAvailable ? openReport : undefined}
           view={view}
           onOpenLiveOps={openLiveOps}
@@ -116,6 +123,7 @@ function App() {
             onOpenStats={openStats}
             onOpenAliases={dialog.aliases.open}
             onOpenMap={mapAvailable ? openMap : undefined}
+            onOpenIncidents={mapAvailable ? openIncidents : undefined}
             onOpenReport={mapAvailable ? openReport : undefined}
             updateAvailable={updateAvailable}
           />
@@ -123,7 +131,7 @@ function App() {
 
           <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, minWidth: 0, '@media print': { display: 'block', overflow: 'visible' } }}>
             {view !== 'live' ? (
-              <AuxiliaryPane view={view} nameFor={scanner.nameFor} onOpenCalls={app.openCalls} />
+              <AuxiliaryPane view={view} nameFor={scanner.nameFor} onOpenCalls={app.openCalls} channels={channels} toneOutIds={toneOutIds} />
             ) : layout === 'ops' ? (
             <Box sx={{
               flexGrow: 1, minHeight: 0, p: { xs: 1, sm: 1.25 }, overflowY: { xs: 'auto', lg: 'hidden' },
@@ -158,33 +166,21 @@ function App() {
                 </Grid>
 
                 {/* Right: events + transmission log */}
-                <Grid size={{ xs: 12, md: 8, lg: 9 }} sx={{ height: { xs: 500, md: '100%' }, overflow: 'hidden' }}>
-                  <Paper sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 2, overflow: 'hidden' }}>
+                <Grid size={{ xs: 12, md: 8, lg: 9 }} sx={{ height: { xs: { calls: 500, split: 976, incidents: 640 }[app.mainPanel], md: '100%' }, overflow: 'hidden' }}>
+                  {/* The calls share one panel with the tone-outs; with incidents, each has its own. */}
+                  <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', ...(app.mainPanel === 'calls' ? classicPanel : { gap: 2 }) }}>
                     {scanner.fireTones.length > 0 && (
-                      <EventLog
-                        events={scanner.radioEvents}
-                        transcriptions={eventTranscriptions}
-                        onClear={scanner.clearEvents}
-                        onEventClick={handleEventClick}
-                      />
+                      <Box sx={{ flexShrink: 0, ...(app.mainPanel !== 'calls' && classicPanel) }}>
+                        <EventLog
+                          events={scanner.radioEvents}
+                          transcriptions={eventTranscriptions}
+                          onClear={scanner.clearEvents}
+                          onEventClick={handleEventClick}
+                        />
+                      </Box>
                     )}
-                    <TransmissionLog
-                      liveLogs={scanner.callLog}
-                      playingId={audio.playingId}
-                      onPlay={app.queue.playOne}
-                      onPlayFrom={app.queue.playFrom}
-                      onCallsShown={app.queue.setCalls}
-                      onDelete={scanner.deleteEntry}
-                      highlight={highlightLog}
-                      loaded={scanner.logLoaded}
-                      toneOutIds={toneOutIds}
-                      nameFor={scanner.nameFor}
-                      aiEnabled={mapAvailable}
-                      incidentSummaries={scanner.incidentSummaries}
-                      scope={app.callScope}
-                      onClearScope={app.clearCallScope}
-                    />
-                  </Paper>
+                    <DashboardMain app={app} fillFrom="md" panelSx={app.mainPanel === 'calls' ? undefined : classicPanel} gap={2} />
+                  </Box>
                 </Grid>
               </Grid>
             </Box>

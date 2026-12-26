@@ -905,6 +905,22 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMapCalls_CarryTheTone()
+    {
+        var now = DateTime.UtcNow;
+        var toned = Tx("toned", now.AddMinutes(-2));
+        toned.DetectedTone = "Station 1";
+        await _db.SaveTransmissionAsync(toned);
+        await _db.SaveTransmissionAsync(Tx("plain", now.AddMinutes(-1)));
+        await _db.SaveInsightAsync(Incident("toned", "fire", "fire"));
+        await _db.SaveInsightAsync(Incident("plain", "fire", "fire"));
+
+        var calls = await _db.GetMapCallsAsync(new MapCallFilter(now.AddDays(-1).ToString("o"), null, null, null, 100, LocatedOnly: false));
+
+        Assert.Equal(new[] { null, "Station 1" }, calls.Select(c => c.DetectedTone));
+    }
+
+    [Fact]
     public async Task GetMapCalls_ForTheReport_KeepsIncidentsWithoutALocation()
     {
         var now = DateTime.UtcNow;

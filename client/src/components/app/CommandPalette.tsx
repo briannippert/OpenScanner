@@ -11,6 +11,7 @@ import BadgeIcon from '@mui/icons-material/Badge';
 import EditIcon from '@mui/icons-material/Edit';
 import MonitorIcon from '@mui/icons-material/Monitor';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import CrisisAlertIcon from '@mui/icons-material/CrisisAlert';
 import MapIcon from '@mui/icons-material/Map';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
@@ -64,13 +65,15 @@ interface Props {
   onOpenTransmission: (id: string) => void;
   /** Opens the call map in the app; the command is hidden when undefined (AI off). */
   onOpenMap?: () => void;
+  /** Opens the live incident board; hidden when undefined (AI off). */
+  onOpenIncidents?: () => void;
   /** Opens the daily AI report in the app; hidden when undefined (AI off). */
   onOpenReport?: () => void;
 }
 
 const CommandPalette: React.FC<Props> = ({
   open, onClose, channels, manualHold, onHold, onResume, onSkip,
-  onOpenSettings, onOpenSettingsAt, hasSdr = true, onOpenShortcuts, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenTransmission, onOpenMap, onOpenReport,
+  onOpenSettings, onOpenSettingsAt, hasSdr = true, onOpenShortcuts, onOpenFireTones, onOpenChannels, onOpenAliases, onOpenStats, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenTransmission, onOpenMap, onOpenIncidents, onOpenReport,
 }) => {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -111,6 +114,7 @@ const CommandPalette: React.FC<Props> = ({
       { id: 'aliases', label: 'Manage radio aliases', section: 'Actions', icon: <BadgeIcon fontSize="small" />, keywords: 'alias name src tg talkgroup unit id', run: run(onOpenAliases) },
       { id: 'stats', label: 'Statistics', section: 'Actions', icon: <InsightsIcon fontSize="small" />, keywords: 'stats statistics heatmap activity busiest airtime charts', run: run(onOpenStats) },
       ...(onOpenMap ? [{ id: 'map', label: 'Open call map', section: 'Actions', icon: <MapIcon fontSize="small" />, keywords: 'map incidents heat calls location ai', run: run(onOpenMap) }] : []),
+      ...(onOpenIncidents ? [{ id: 'incidents', label: 'Open incidents', section: 'Actions', icon: <CrisisAlertIcon fontSize="small" />, keywords: 'incidents cad dispatch board active units status ai', run: run(onOpenIncidents) }] : []),
       ...(onOpenReport ? [{ id: 'report', label: 'Open daily report (experimental)', section: 'Actions', icon: <SummarizeIcon fontSize="small" />, keywords: 'report daily summary incidents ai digest follow-ups', run: run(onOpenReport) }] : []),
       { id: 'settings', label: 'Open settings', section: 'Actions', icon: <SettingsIcon fontSize="small" />, keywords: 'settings preferences storage', run: run(onOpenSettings) },
       ...(onOpenDebug ? [{ id: 'debug', label: 'RF spectrum debug', section: 'Actions', icon: <MonitorIcon fontSize="small" />, keywords: 'rf spectrum debug waterfall', run: run(onOpenDebug) }] : []),
@@ -131,7 +135,7 @@ const CommandPalette: React.FC<Props> = ({
         run: run(() => onOpenSettingsAt(s.section, s.setting)),
       }));
     return [...actionCmds, ...channelCmds, ...settingCmds];
-  }, [onOpenSettingsAt, hasSdr, onOpenShortcuts, channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenMap, onOpenReport, onClose]);
+  }, [onOpenSettingsAt, hasSdr, onOpenShortcuts, channels, manualHold, onHold, onResume, onSkip, onOpenChannels, onOpenFireTones, onOpenAliases, onOpenStats, onOpenSettings, onOpenDebug, onOpenSystemDebug, onOpenUpdate, onToggleFullscreen, onOpenLiveOps, onOpenMap, onOpenIncidents, onOpenReport, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

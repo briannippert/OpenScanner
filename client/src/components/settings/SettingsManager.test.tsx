@@ -332,6 +332,16 @@ describe('SettingsManager display', () => {
     expect(within(layout).getByRole('tab', { name: 'Classic' })).toHaveAttribute('aria-selected', 'true');
     expect(localStorage.getItem('dashboardLayout')).toBe('classic');
   });
+
+  it('chooses what the main panel lists, starting on calls', async () => {
+    render(<SettingsManager open onClose={() => {}} />);
+    goTo('Display');
+    const panel = await screen.findByRole('tablist', { name: 'Main panel' });
+    expect(within(panel).getByRole('tab', { name: 'Calls' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Split' }));
+    expect(within(panel).getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
+    expect(localStorage.getItem('dashboardMainPanel')).toBe('split');
+  });
 });
 
 describe('SettingsManager saving', () => {

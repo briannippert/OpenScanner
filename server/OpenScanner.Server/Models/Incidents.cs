@@ -148,6 +148,8 @@ public class MapCall
     public double? Duration { get; set; }
     /// <summary>Transcript.</summary>
     public string? Transcription { get; set; }
+    /// <summary>The fire tone-out heard in the call, or EMRG for a radio emergency.</summary>
+    public string? DetectedTone { get; set; }
     /// <summary>Call type.</summary>
     public string? CallType { get; set; }
     /// <summary>police or fire.</summary>

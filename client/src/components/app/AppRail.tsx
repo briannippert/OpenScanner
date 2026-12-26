@@ -4,6 +4,7 @@ import { alpha } from '@mui/material/styles';
 import SensorsIcon from '@mui/icons-material/Sensors';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import MapIcon from '@mui/icons-material/Map';
+import CrisisAlertIcon from '@mui/icons-material/CrisisAlert';
 import InsightsIcon from '@mui/icons-material/Insights';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
@@ -33,6 +34,7 @@ interface Props {
   onOpenStats: () => void;
   onOpenAliases: () => void;
   onOpenMap?: () => void;
+  onOpenIncidents?: () => void;
   onOpenReport?: () => void;
   /** Highlights the Settings icon when an update is available. */
   updateAvailable?: boolean;
@@ -52,7 +54,7 @@ interface RailAction {
  */
 const AppRail: React.FC<Props> = ({
   view, onOpenLiveOps, isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
-  onOpenAliases, onOpenMap, onOpenReport, updateAvailable = false,
+  onOpenAliases, onOpenMap, onOpenIncidents, onOpenReport, updateAvailable = false,
 }) => {
   const [expanded, setExpanded] = useState(initialExpanded);
   const toggleExpanded = () => {
@@ -64,6 +66,7 @@ const AppRail: React.FC<Props> = ({
   const topActions: RailAction[] = [
     { label: 'Live Ops', icon: <DashboardIcon fontSize="small" />, onClick: onOpenLiveOps, active: view === 'live' },
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon fontSize="small" />, onClick: onOpenMap, active: view === 'map' }] : []),
+    ...(onOpenIncidents ? [{ label: 'Incidents', icon: <CrisisAlertIcon fontSize="small" />, onClick: onOpenIncidents, active: view === 'incidents' }] : []),
     { label: 'Statistics', icon: <InsightsIcon fontSize="small" />, onClick: onOpenStats, active: view === 'stats' },
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', visibleLabel: 'Daily Report', icon: <SummarizeIcon fontSize="small" />, onClick: onOpenReport, active: view === 'report' }] : []),
     {

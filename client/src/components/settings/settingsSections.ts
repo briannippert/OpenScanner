@@ -64,6 +64,7 @@ export const SETTINGS_INDEX: { section: SettingsSection; setting?: string; keywo
   { section: 'storage', setting: 'Download recordings', keywords: 'export zip audio backup' },
   { section: 'display', keywords: 'appearance' },
   { section: 'display', setting: 'Dashboard layout', keywords: 'ops classic view' },
+  { section: 'display', setting: 'Main panel', keywords: 'dashboard incidents calls split cad' },
   { section: 'display', setting: 'Hide incomplete radio ID trails', keywords: 'src unit' },
   { section: 'diagnostics', keywords: 'debug logs support' },
   { section: 'diagnostics', setting: 'P25 Data', keywords: 'packets gps' },

@@ -21,6 +21,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SystemUpdateIcon from '@mui/icons-material/SystemUpdate';
 import BadgeIcon from '@mui/icons-material/Badge';
+import CrisisAlertIcon from '@mui/icons-material/CrisisAlert';
 import MapIcon from '@mui/icons-material/Map';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import InsightsIcon from '@mui/icons-material/Insights';
@@ -61,6 +62,8 @@ interface Props {
   onOpenPalette: () => void;
   /** Opens the call map in a new tab; the action is hidden when undefined (AI off). */
   onOpenMap?: () => void;
+  /** Opens the live incident board; hidden when undefined (AI off). */
+  onOpenIncidents?: () => void;
   /** Opens the daily AI report in a new tab; hidden when undefined (AI off). */
   onOpenReport?: () => void;
 }
@@ -82,7 +85,7 @@ const AppHeader: React.FC<Props> = ({
   view, onOpenLiveOps,
   isHardwareConnected, receiverName = 'SDR', deviceName, devicePort, gps, volume, onVolumeChange, onToggleMute, manualHold, onResume,
   isFullscreen, onToggleFullscreen, onOpenFireTones, onOpenSettings, onOpenStats,
-  onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenReport,
+  onOpenAliases, updateAvailable, onOpenUpdate, onOpenPalette, onOpenMap, onOpenIncidents, onOpenReport,
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const hasFix = gps?.time && gps.fix >= 2;
@@ -96,6 +99,7 @@ const AppHeader: React.FC<Props> = ({
     { label: `Search commands (${searchKeys})`, icon: <SearchIcon />, onClick: onOpenPalette },
     ...(view !== 'live' ? [{ label: 'Live Ops', icon: <DashboardIcon />, onClick: onOpenLiveOps }] : []),
     ...(onOpenMap ? [{ label: 'Call Map', icon: <MapIcon />, onClick: onOpenMap }] : []),
+    ...(onOpenIncidents ? [{ label: 'Incidents', icon: <CrisisAlertIcon />, onClick: onOpenIncidents }] : []),
     ...(onOpenReport ? [{ label: 'Daily Report, experimental', icon: <SummarizeIcon />, onClick: onOpenReport }] : []),
     { label: 'Statistics', icon: <InsightsIcon />, onClick: onOpenStats },
     { label: 'Fire Tone Outs', icon: <NotificationsActiveIcon />, onClick: onOpenFireTones },

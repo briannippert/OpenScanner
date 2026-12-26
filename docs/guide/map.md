@@ -57,7 +57,7 @@ The marker and list row show the latest status, and a **N calls** badge counts t
 
 Once an incident has two or more calls and 30 seconds pass without another, the AI server writes a summary of the whole incident. It appears in the incident's details with a timeline. This needs an AI server version that supports incident summaries.
 
-For a day's incidents as a list, see the [daily report](daily-report.md).
+For a live list of the last 24 hours, see the [incident board](incidents.md). For a day's incidents on one page, see the [daily report](daily-report.md).
 
 ### When a new call comes in
 
