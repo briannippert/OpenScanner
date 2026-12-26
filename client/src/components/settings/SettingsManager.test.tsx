@@ -333,14 +333,28 @@ describe('SettingsManager display', () => {
     expect(localStorage.getItem('dashboardLayout')).toBe('classic');
   });
 
-  it('chooses what the main panel lists, starting on calls', async () => {
-    render(<SettingsManager open onClose={() => {}} />);
+  it('chooses what the main panel lists, only while AI call analysis is on', async () => {
+    let ai = 'true';
+    fetchMock.mockImplementation(async (url: string) => ({ ok: true, json: async () => (
+      url.endsWith('/api/settings') ? { TranscriptionBackend: 'remote', RemoteTranscriptionUrl: 'http://ai', AiFeaturesEnabled: ai }
+        : url.includes('/capabilities') ? { supported: true } : url.includes('/remote/models') ? [] : {}) }));
+    const { unmount } = render(<SettingsManager open onClose={() => {}} />);
     goTo('Display');
     const panel = await screen.findByRole('tablist', { name: 'Main panel' });
     expect(within(panel).getByRole('tab', { name: 'Calls' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(within(panel).getByRole('tab', { name: 'Split' }));
     expect(within(panel).getByRole('tab', { name: 'Split' })).toHaveAttribute('aria-selected', 'true');
     expect(localStorage.getItem('dashboardMainPanel')).toBe('split');
+    unmount();
+
+    ai = 'false';
+    fetchMock.mockClear();
+    render(<SettingsManager open onClose={() => {}} />);
+    goTo('Display');
+    await screen.findByRole('tablist', { name: 'Dashboard layout' });
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/capabilities'))).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByText('Main panel')).not.toBeInTheDocument();
   });
 });
 

@@ -124,7 +124,7 @@ const CommandPalette: React.FC<Props> = ({
       { id: 'shortcuts', label: 'Keyboard shortcuts', section: 'Actions', icon: <KeyboardIcon fontSize="small" />, keywords: 'keys help hotkeys', run: run(onOpenShortcuts) },
     ];
     const settingCmds: Command[] = SETTINGS_INDEX
-      .filter(s => (hasSdr || s.section !== 'radios') && !(isDesktopApp() && s.section === 'power'))
+      .filter(s => (!s.ai || onOpenIncidents) && (hasSdr || s.section !== 'radios') && !(isDesktopApp() && s.section === 'power'))
       .map(s => ({
         id: `setting-${s.section}-${s.setting ?? ''}`,
         label: s.setting ?? `${SETTINGS_PAGES[s.section]} settings`,

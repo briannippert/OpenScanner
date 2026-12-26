@@ -52,4 +52,14 @@ describe('CommandPalette settings search', () => {
     type('gain');
     expect(screen.queryByText('Tuner Gain')).not.toBeInTheDocument();
   });
+
+  it('finds the main panel setting only while AI call analysis is on', () => {
+    const palette = (onOpenIncidents?: () => void) =>
+      <ThemeProvider theme={theme}><CommandPalette open channels={[]} onOpenIncidents={onOpenIncidents} {...actions} /></ThemeProvider>;
+    const { rerender } = render(palette());
+    type('main panel');
+    expect(screen.queryByText('Main panel')).not.toBeInTheDocument();
+    rerender(palette(vi.fn()));
+    expect(screen.getByText('Main panel')).toBeInTheDocument();
+  });
 });

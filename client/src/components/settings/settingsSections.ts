@@ -31,7 +31,7 @@ export const SETTINGS_PAGES: Record<SettingsSection, string> = {
 export interface SettingsFocus { setting: string }
 
 /** What the command palette finds. A `setting` is the label of its row in Settings; without one the entry is the page. */
-export const SETTINGS_INDEX: { section: SettingsSection; setting?: string; keywords: string }[] = [
+export const SETTINGS_INDEX: { section: SettingsSection; setting?: string; keywords: string; /** Shown only while AI call analysis is on. */ ai?: boolean }[] = [
   { section: 'audio', keywords: 'sound' },
   { section: 'audio', setting: 'Stereo layout', keywords: 'left right ear split speakers' },
   { section: 'audio', setting: 'NFM noise reduction', keywords: 'static hiss filter' },
@@ -64,7 +64,7 @@ export const SETTINGS_INDEX: { section: SettingsSection; setting?: string; keywo
   { section: 'storage', setting: 'Download recordings', keywords: 'export zip audio backup' },
   { section: 'display', keywords: 'appearance' },
   { section: 'display', setting: 'Dashboard layout', keywords: 'ops classic view' },
-  { section: 'display', setting: 'Main panel', keywords: 'dashboard incidents calls split cad' },
+  { section: 'display', setting: 'Main panel', keywords: 'dashboard incidents calls split cad', ai: true },
   { section: 'display', setting: 'Hide incomplete radio ID trails', keywords: 'src unit' },
   { section: 'diagnostics', keywords: 'debug logs support' },
   { section: 'diagnostics', setting: 'P25 Data', keywords: 'packets gps' },

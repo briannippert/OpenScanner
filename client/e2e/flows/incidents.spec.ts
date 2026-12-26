@@ -101,6 +101,8 @@ test.describe('on the dashboard', () => {
   }
 
   test('the main panel shows calls, both, or incidents, as chosen in Settings', async ({ page }) => {
+    await page.route('**/api/settings', r => r.fulfill({ json: { TranscriptionBackend: 'remote', RemoteTranscriptionUrl: 'http://ai', AiFeaturesEnabled: 'true' } }));
+    await page.route('**/api/transcription/remote/models*', r => r.fulfill({ json: [] }));
     await page.route('**/api/ai/capabilities*', r => r.fulfill({ json: { enabled: true, supported: true } }));
     await page.route('**/api/ai/incidents*', r => r.fulfill({ json: calls }));
     await page.goto('/');

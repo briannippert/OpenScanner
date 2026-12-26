@@ -17,7 +17,7 @@ With [AI call analysis](map.md#turning-on-ai-call-analysis) on, either layout ca
 - **Split**: incidents above the call log, or beside it on a very wide screen.
 - **Incidents**: the incident board only. Opening a call, from a tone-out, a search result or a link, brings up the call log; **Back to incidents** closes it.
 
-This is saved per browser too. While AI call analysis is off, the dashboard shows calls.
+This is saved per browser too. While AI call analysis is off, the setting is hidden and the dashboard shows calls.
 
 ## Signal level
 
