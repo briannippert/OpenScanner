@@ -135,6 +135,7 @@ public sealed class IncidentSummaryService : IDisposable
             Summary = row.Summary,
             IncidentStatus = row.IncidentStatus,
             Address = row.Address ?? row.MatchedAddress ?? row.PlaceName,
+            MatchedAddress = row.MatchedAddress,
         };
     }
 

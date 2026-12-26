@@ -125,6 +125,38 @@ public sealed class UnitBoardTests : IDisposable
         Assert.Equal(1, check.ExecuteScalar<int>("SELECT COUNT(*) FROM unit_statuses"));
     }
 
+    private const string Placeless = """{"callType":"medical","service":"fire","summary":"EMD pending","location":{}}""";
+    private static string Explaining(string ids) => Dispatch.Replace("\"callType\"", $"\"earlierCallIds\":[{ids}],\"callType\"");
+
+    [Fact]
+    public async Task ACallThatSaysWhereTakesInTheOneBeforeIt()
+    {
+        await Call("c1", 0, Placeless, Unit("Rescue 2", "dispatched"));
+        var told = new List<(string, string?)>();
+        _service.OnInsightReady += log => told.Add((log.Id, log.Insight?.IncidentId));
+        var dispatch = await Call("c2", 1, Explaining("\"c1\",\"gone\""), Unit("Rescue 2", "dispatched") + "," + Unit("Engine 1", "dispatched"));
+
+        Assert.Equal("c2", dispatch.IncidentId);
+        Assert.Equal("c2", (await _db.GetInsightAsync("c1"))!.IncidentId);
+        Assert.Equal([("c2", "c2"), ("c1", "c2")], told);   // an open page moves the earlier call too
+        Assert.Equal(["Engine 1 dispatched", "Rescue 2 dispatched"], (await _db.GetIncidentUnitsAsync(["c2"])).Select(u => $"{u.Unit} {u.Status}").Order());
+        Assert.Empty(await _db.GetIncidentUnitsAsync(["c1"]));
+        Assert.Equal("c2", (await Call("c3", 9, "{}", Unit("Rescue 2", "on_scene"))).IncidentId);
+    }
+
+    [Fact]
+    public async Task AnEarlierCallThatIsPlacedOrHasCompanyStays()
+    {
+        await Call("c1", 0, Placeless, Unit("Rescue 2", "dispatched"));
+        await Call("c2", 1, "{}", Unit("Rescue 2", "on_scene"));   // joins c1
+        await Call("p1", 1, Dispatch.Replace("16 Shepherd Ave", "9 Nowell Ct"), "");
+        await Call("x1", 1, "{}", "");
+        await Call("c3", 2, Explaining("\"c1\",\"p1\",\"x1\""), Unit("Engine 1", "dispatched"));
+        Assert.Equal("c1", (await _db.GetInsightAsync("c1"))!.IncidentId);
+        Assert.NotEqual("c3", (await _db.GetInsightAsync("p1"))!.IncidentId);
+        Assert.False((await _db.GetInsightAsync("x1"))!.IsIncident);
+    }
+
     [Theory]
     [InlineData(false, "cleared")]
     [InlineData(true, "on_scene")]    // police may still be there
