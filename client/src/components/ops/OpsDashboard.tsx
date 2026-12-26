@@ -9,7 +9,7 @@ import type { Channel } from '../../types';
 import type { ScannerApp } from '../../hooks/useScannerApp';
 import { surface } from '../../theme/tokens';
 import EventLog from '../history/EventLog';
-import TransmissionLog from '../history/TransmissionLog';
+import DashboardMain from '../app/DashboardMain';
 import { useChannelActivity, useInsights } from './opsData';
 import ZonePicker from '../channels/ZonePicker';
 import OpsChannelList from './OpsChannelList';
@@ -54,24 +54,8 @@ export default function OpsDashboard({ app }: { app: ScannerApp }) {
         <NowReceiving variant={narrow ? 'card' : 'strip'} state={scannerState} analyser={audio.audioAnalyser} manualHold={manualHold}
           channelCount={scanner.channels.filter(c => !c.avoid).length} nameFor={scanner.nameFor}
           onSkip={skipShown} onHold={holdShown} onFocusChannel={app.handleHold} />
-        <Box sx={{ ...panel, flex: 1, display: 'flex', flexDirection: 'column', minHeight: { xs: 520, md: 520, lg: 0 } }}>
-          <TransmissionLog
-            dense
-            liveLogs={scanner.callLog}
-            playingId={audio.playingId}
-            onPlay={app.queue.playOne}
-            onPlayFrom={app.queue.playFrom}
-            onCallsShown={app.queue.setCalls}
-            onDelete={scanner.deleteEntry}
-            highlight={app.highlightLog}
-            loaded={scanner.logLoaded}
-            toneOutIds={app.toneOutIds}
-            nameFor={scanner.nameFor}
-            aiEnabled={app.mapAvailable}
-            incidentSummaries={scanner.incidentSummaries}
-            scope={app.callScope}
-            onClearScope={app.clearCallScope}
-          />
+        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: { xs: 520, md: 520, lg: 0 } }}>
+          <DashboardMain app={app} dense fillFrom="lg" panelSx={panel} gap={1.25} />
         </Box>
       </Box>
 

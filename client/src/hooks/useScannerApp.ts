@@ -8,6 +8,7 @@ import { apiJson } from '../components/common/apiBase';
 import { sameFrequency } from '../lib/frequency';
 import type { AiCapabilities, Channel, RadioEvent, UpdateStatus } from '../types';
 import type { SettingsFocus, SettingsSection } from '../components/settings/settingsSections';
+import { useMainPanel } from './useMainPanel';
 import { useMonitor } from './useMonitor';
 import { useSolo } from './useSolo';
 import { soloKey } from '../lib/solo';
@@ -25,7 +26,7 @@ import { useShortcuts } from './useShortcuts';
  * pipeline, dialog state, and the commands built on them.
  */
 export function useScannerApp() {
-  const { view, openLiveOps, openMap, openReport, openData, openStats, callScope, openCalls, clearCallScope } = useAppView();
+  const { view, openLiveOps, openMap, openIncidents, openReport, openData, openStats, callScope, openCalls, clearCallScope: dropCallScope } = useAppView();
   const [volume, setVolume] = useState<number>(() => {
     const saved = localStorage.getItem('scannerVolume');
     return saved !== null ? parseFloat(saved) : 1.0;
@@ -112,6 +113,24 @@ export function useScannerApp() {
     });
     return () => { cancelled = true; };
   }, [settingsOpen]);
+  // The dashboard's main panel. When it only has incidents, opening a call or a slice of the calls
+  // shows the call log until it is closed again.
+  const [chosenPanel] = useMainPanel();
+  const mainPanel = mapAvailable ? chosenPanel : 'calls';
+  const [callsWanted, setCallsWanted] = useState(() => highlightLog !== null);
+  const [lastChosen, setLastChosen] = useState(chosenPanel);
+  if (chosenPanel !== lastChosen) {
+    setLastChosen(chosenPanel);
+    setCallsWanted(false);
+  }
+  const clearCallScope = useCallback(() => {
+    setCallsWanted(true);
+    dropCallScope();
+  }, [dropCallScope]);
+  const closeCalls = useCallback(() => {
+    setCallsWanted(false);
+    dropCallScope();
+  }, [dropCallScope]);
   // Poll update availability for the ribbon indicator.
   useEffect(() => {
     let cancelled = false;
@@ -252,11 +271,14 @@ export function useScannerApp() {
 
   const handleEventClick = useCallback((e: RadioEvent) => {
     const id = e.transmissionId;
-    if (id) setHighlightLog(h => ({ id, seq: (h?.seq ?? 0) + 1 }));
+    if (!id) return;
+    setCallsWanted(true);
+    setHighlightLog(h => ({ id, seq: (h?.seq ?? 0) + 1 }));
   }, []);
 
   const openTransmission = useCallback((id: string) => {
     openLiveOps();
+    setCallsWanted(true);
     setHighlightLog(h => ({ id, seq: (h?.seq ?? 0) + 1 }));
   }, [openLiveOps]);
 
@@ -300,8 +322,9 @@ export function useScannerApp() {
     dialogs, dialog,
     settingsSection, setSettingsSection, settingsFocus, openSettingsAt, closeSettings, openUpdate, openSystemDebug,
     audio, queue, soloing, scanner, scannerState, manualHold, tenCodes,
-    mapAvailable, view, openLiveOps, openMap, openReport, openData, openStats, openTransmission,
+    mapAvailable, view, openLiveOps, openMap, openIncidents, openReport, openData, openStats, openTransmission,
     callScope, openCalls, clearCallScope,
+    mainPanel, callsOpened: callsWanted || callScope !== null, closeCalls,
     updateAvailable,
     downloadSupportPackage,
     resumeScan, tuneDebug, openDebug: receiver.hasSdr ? openDebug : undefined, closeDebug,

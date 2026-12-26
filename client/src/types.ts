@@ -286,6 +286,8 @@ export interface MapCall {
     audio_path?: string | null;
     duration?: number | null;
     transcription?: string | null;
+    /** The fire tone-out heard in the call, or EMRG for a radio emergency; absent from older servers. */
+    detectedTone?: string | null;
     callType?: string | null;
     service?: string | null;
     summary?: string | null;
@@ -300,6 +302,9 @@ export interface MapCall {
     /** The incident's AI summary, once it has 2+ calls and the AI server supports it. */
     incidentSummary?: IncidentSummary | null;
 }
+
+/** An incident call that may have no location (GET /api/ai/incidents). */
+export type IncidentCall = Omit<MapCall, 'lat' | 'lon'> & { lat?: number | null; lon?: number | null };
 
 /** One step of an incident, from the AI server. */
 interface IncidentTimelineEntry {

@@ -1,11 +1,11 @@
-import type { MapCall, TransmissionInsight } from '../types';
+import type { IncidentCall, MapCall, TransmissionInsight } from '../types';
 
 /** Call types the remote WhisperServer's /transmission endpoint can return. */
 export const CALL_TYPES = [
   'fire', 'alarm', 'hazard',
   'medical', 'rescue', 'welfare_check',
   'traffic_stop', 'traffic_collision', 'assault', 'domestic_disturbance', 'theft',
-  'burglary', 'suspicious_activity', 'disturbance',
+  'burglary', 'suspicious_activity', 'disturbance', 'security_alarm',
   'public_assistance', 'other',
 ] as const;
 
@@ -41,7 +41,7 @@ const GROUP_OF: Record<CallType, CallGroup> = {
   medical: 'medical', rescue: 'medical', welfare_check: 'medical',
   traffic_stop: 'police', traffic_collision: 'police', assault: 'police',
   domestic_disturbance: 'police', theft: 'police', burglary: 'police',
-  suspicious_activity: 'police', disturbance: 'police',
+  suspicious_activity: 'police', disturbance: 'police', security_alarm: 'police',
   public_assistance: 'other', other: 'other',
 };
 
@@ -94,13 +94,13 @@ function matchesFilter(call: MapCall, filter: MapFilter): boolean {
 export const filterMapCalls = (calls: MapCall[], filter: MapFilter): MapCall[] =>
   calls.filter(c => matchesFilter(c, filter));
 
-/** Builds a map call from a live log entry, or null when it has no incident location. */
-export function mapCallFromLog(log: {
+/** Builds an incident call from a live log entry, or null when it is not about an incident. */
+export function incidentCallFromLog(log: {
   id: string; timestamp: string; frequency: number; alphaTag: string; audio_path?: string;
-  duration?: number; transcription?: string; insight?: TransmissionInsight | null;
-}): MapCall | null {
+  duration?: number; transcription?: string; detectedTone?: string; insight?: TransmissionInsight | null;
+}): IncidentCall | null {
   const i = log.insight;
-  if (!i || !i.isIncident || i.lat == null || i.lon == null) return null;
+  if (!i || !i.isIncident) return null;
   return {
     id: log.id,
     timestamp: log.timestamp,
@@ -109,6 +109,7 @@ export function mapCallFromLog(log: {
     audio_path: log.audio_path,
     duration: log.duration,
     transcription: log.transcription,
+    detectedTone: log.detectedTone,
     callType: i.callType,
     service: i.service,
     summary: i.summary,
@@ -122,38 +123,47 @@ export function mapCallFromLog(log: {
   };
 }
 
+/** Builds a map call from a live log entry, or null when it has no incident location. */
+export function mapCallFromLog(log: Parameters<typeof incidentCallFromLog>[0]): MapCall | null {
+  const call = incidentCallFromLog(log);
+  return call?.lat != null && call.lon != null ? { ...call, lat: call.lat, lon: call.lon } : null;
+}
+
 /** The key that groups calls about one incident: its incident id, else the call's own id. */
 export const incidentKeyOf = (call: Pick<MapCall, 'id' | 'incidentId'>): string => call.incidentId || call.id;
 
 /**
- * One map marker: every call about the same incident (same service, same spot, close in
- * time, as grouped by the server). The fields of the newest call (type, status, summary,
- * position) describe the incident, while `id` is the stable incident key, so selection
- * and highlighting survive new calls joining.
+ * Every call about the same incident (same service, same spot, close in time, as grouped by
+ * the server). The fields of the newest call (type, status, summary, position) describe the
+ * incident, while `id` is the stable incident key, so selection and highlighting survive new
+ * calls joining.
  */
-export interface MapIncident extends MapCall {
+export type Grouped<T extends IncidentCall> = T & {
   /** The incident key (see incidentKeyOf). */
   id: string;
   /** Every call in the incident, newest first. calls[0] is the one described. */
-  calls: MapCall[];
+  calls: T[];
   /** Timestamp of the first call. */
   firstSeen: string;
-}
+};
 
-const timeOf = (call: MapCall) => {
+/** One map marker. */
+export type MapIncident = Grouped<MapCall>;
+
+const timeOf = (call: IncidentCall) => {
   const t = Date.parse(call.timestamp);
   return Number.isNaN(t) ? 0 : t;
 };
 
 /** Collapses calls into incidents, newest incident (by latest call) first. */
-export function groupIncidents(calls: MapCall[]): MapIncident[] {
-  const byKey = new Map<string, MapCall[]>();
+export function groupIncidents<T extends IncidentCall>(calls: T[]): Grouped<T>[] {
+  const byKey = new Map<string, T[]>();
   for (const call of calls) {
     const key = incidentKeyOf(call);
     const list = byKey.get(key);
     if (list) list.push(call); else byKey.set(key, [call]);
   }
-  const incidents: MapIncident[] = [];
+  const incidents: Grouped<T>[] = [];
   for (const [key, list] of byKey) {
     list.sort((a, b) => timeOf(b) - timeOf(a));
     const latest = list[0];

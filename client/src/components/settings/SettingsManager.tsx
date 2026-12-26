@@ -206,7 +206,7 @@ const SettingsManager: React.FC<Props> = ({
 
     const renderPage = (): React.ReactNode => {
         switch (section) {
-            case 'display': return <DisplayPage />;
+            case 'display': return <DisplayPage ai={transcription.aiSupported && transcription.aiEnabled} />;
             case 'audio': return <AudioPage {...values} />;
             case 'transcription': return <TranscriptionPage {...values} transcription={transcription} systemInfo={systemInfo} />;
             case 'radios': return <RadiosPage settings={settings} sdrs={sdrs} scannerState={scannerState} handleSdrChange={handleSdrChange} />;

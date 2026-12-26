@@ -9,6 +9,16 @@ To switch between them, open **Settings → Display → Dashboard layout**. The 
 
 ![The OpenScanner dashboard (Ops layout) with the navigation menu expanded](../assets/screenshot.png){ .screenshot }
 
+### Calls, incidents or both
+
+With [AI call analysis](map.md#turning-on-ai-call-analysis) on, either layout can show the live [incident board](incidents.md) in its main panel. Choose under **Settings → Display → Main panel**:
+
+- **Calls** (the default): the call log.
+- **Split**: incidents above the call log, or beside it on a very wide screen.
+- **Incidents**: the incident board only. Opening a call, from a tone-out, a search result or a link, brings up the call log; **Back to incidents** closes it.
+
+This is saved per browser too. While AI call analysis is off, the setting is hidden and the dashboard shows calls.
+
 ## Signal level
 
 Ops and Classic show the first active FastScan channel's measured power.
@@ -87,7 +97,7 @@ read stored reports, including locations and text. Restrict access accordingly.
 The left navigation rail opens these views and tools. Select **Expand menu** at the bottom of the rail to show labels; your choice is saved in this browser. On phones, use the header's menu, which also holds the volume slider and shows **Update available** when there is a newer release:
 
 - **Search transcripts, channels, and commands** — the [command palette](#command-palette).
-- **Call Map** and **Daily Report** — the [call map](map.md) and the experimental [daily report](daily-report.md) open in the pane beside the navigation rail. Select **Live Ops** to return to the dashboard. Shown only when AI call analysis is on.
+- **Call Map**, **Incidents** and **Daily Report** — the [call map](map.md), the live [incident board](incidents.md) and the experimental [daily report](daily-report.md) open in the pane beside the navigation rail. Select **Live Ops** to return to the dashboard. Shown only when AI call analysis is on.
 - **Statistics** — [totals, busiest channels and activity patterns](statistics.md).
 - **Fire Tone Outs** — manage [tone-out alerts](fire-tones.md).
 - **Radio Aliases** — name [radio IDs and talkgroups](aliases.md).

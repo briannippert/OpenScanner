@@ -20,7 +20,7 @@ OpenScanner turns a Raspberry Pi and one or more RTL-SDR dongles into a web-base
 - **Searchable history** by transcript text, channel or frequency, with one-click playback.
 - **Header search** for recorded transcripts, channels and commands.
 - **Statistics in the main pane** for traffic totals and activity patterns.
-- **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
+- **Optional AI server**: offload transcription to a faster machine and get a live [call map](guide/map.md), an [incident board](guide/incidents.md) and a [daily report](guide/daily-report.md). See [AI server](guide/ai-server.md).
 - **Fire tone-out alerts** when a two-tone page you care about goes out, optionally pushed to your phone.
 - **Live across devices**: holds, avoids and status stay in sync in every open browser.
 - **Expandable navigation** with labels when you want them, and a way to remove unplugged SDRs in Settings.

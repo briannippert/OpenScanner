@@ -17,6 +17,10 @@ describe('useAppView', () => {
     expect(result.current.view).toBe('report');
     expect(window.location.pathname).toBe('/report');
 
+    act(() => result.current.openIncidents());
+    expect(result.current.view).toBe('incidents');
+    expect(window.location.pathname).toBe('/incidents');
+
     act(() => result.current.openLiveOps());
     expect(result.current.view).toBe('live');
     expect(window.location.pathname).toBe('/');

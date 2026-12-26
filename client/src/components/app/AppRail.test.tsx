@@ -47,6 +47,10 @@ describe('AppRail', () => {
     expect(screen.getByRole('button', { name: 'Live Ops' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Call Map' })).not.toHaveAttribute('aria-current');
 
+    expect(screen.queryByRole('button', { name: 'Incidents' })).not.toBeInTheDocument();
+    rerender(<AppRail {...props} onOpenIncidents={vi.fn()} view="incidents" />);
+    expect(screen.getByRole('button', { name: 'Incidents' })).toHaveAttribute('aria-current', 'page');
+
     rerender(<AppRail {...props} view="stats" />);
     expect(screen.getByRole('button', { name: 'Statistics' })).toHaveAttribute('aria-current', 'page');
   });

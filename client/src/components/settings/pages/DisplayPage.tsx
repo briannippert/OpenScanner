@@ -1,13 +1,19 @@
 import { Switch } from '@mui/material';
 import ViewQuiltIcon from '@mui/icons-material/ViewQuilt';
 import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
+import HistoryIcon from '@mui/icons-material/History';
+import HorizontalSplitIcon from '@mui/icons-material/HorizontalSplit';
+import CrisisAlertIcon from '@mui/icons-material/CrisisAlert';
 import SegmentedControl from '../../common/SegmentedControl';
 import { useDashboardLayout, type DashboardLayout } from '../../../hooks/useDashboardLayout';
+import { useMainPanel, type MainPanel } from '../../../hooks/useMainPanel';
 import { useHideIncompleteRadioIds } from '../../../hooks/useRadioIdVisibility';
 import { Row, Section } from '../SettingsLayout';
 
-export default function DisplayPage() {
+/** `ai`: whether AI call analysis is on. Without it there are no incidents to choose. */
+export default function DisplayPage({ ai }: { ai: boolean }) {
     const [dashboardLayout, setDashboardLayout] = useDashboardLayout();
+    const [mainPanel, setMainPanel] = useMainPanel();
     const [hideIncompleteRadioIds, setHideIncompleteRadioIds] = useHideIncompleteRadioIds();
     return (
         <Section>
@@ -27,6 +33,25 @@ export default function DisplayPage() {
                     />
                 }
             />
+            {ai && (
+                <Row
+                    label="Main panel"
+                    description="What the dashboard lists: every call, incidents, or both. Saved for this browser only."
+                    control={
+                        <SegmentedControl<MainPanel>
+                            aria-label="Main panel"
+                            size="small"
+                            segments={[
+                                { value: 'calls', label: 'Calls', icon: <HistoryIcon /> },
+                                { value: 'split', label: 'Split', icon: <HorizontalSplitIcon /> },
+                                { value: 'incidents', label: 'Incidents', icon: <CrisisAlertIcon /> },
+                            ]}
+                            value={mainPanel}
+                            onChange={setMainPanel}
+                        />
+                    }
+                />
+            )}
             <Row
                 label="Hide incomplete radio ID trails"
                 description="In call conversations, show the participant trail only when every radio has an alias. Saved for this browser only."

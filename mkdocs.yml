@@ -71,6 +71,7 @@ nav:
       - History and playback: guide/history.md
       - Statistics: guide/statistics.md
       - Call map: guide/map.md
+      - Incidents: guide/incidents.md
       - Daily report: guide/daily-report.md
       - Transcription: guide/transcription.md
       - AI server: guide/ai-server.md
