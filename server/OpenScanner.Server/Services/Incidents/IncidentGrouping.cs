@@ -18,6 +18,8 @@ namespace OpenScanner.Server.Services;
 /// not be located) and <see cref="Window"/>, and about the same event (see
 /// <see cref="IncidentEvents"/>).</item>
 /// </list>
+/// Before any of these, and before the AI server's link, a call naming its command joins the incident
+/// on that street (see <see cref="CommandIncidentAsync"/>).
 /// Matching any call in a group lets a long incident chain along. eval/grouping_rules.py in the AI
 /// server's repository mirrors these rules to measure them.
 /// </summary>
@@ -54,10 +56,13 @@ public static class IncidentGrouping
     internal static string? AddressKey(string? address)
     {
         if (string.IsNullOrWhiteSpace(address)) return null;
-        var words = Regex.Matches(address.Split(',')[0].ToLowerInvariant().Replace("'", ""), "[a-z0-9]+").Select(m => m.Value).ToList();
-        if (words.Count < 2 || !words[0].All(char.IsAsciiDigit)) return null;
-        return string.Join(' ', words.Select(w => Abbreviations.GetValueOrDefault(w, w)));
+        var words = Words(address.Split(',')[0]);
+        return words.Length < 2 || !words[0].All(char.IsAsciiDigit) ? null : string.Join(' ', words);
     }
+
+    /// <summary>Lowercase words, with street types and directions abbreviated.</summary>
+    private static string[] Words(string text) => Regex.Matches(text.ToLowerInvariant().Replace("'", ""), "[a-z0-9]+")
+        .Select(m => Abbreviations.GetValueOrDefault(m.Value, m.Value)).ToArray();
 
     private static readonly Dictionary<string, string> Abbreviations = new()
     {
@@ -73,6 +78,57 @@ public static class IncidentGrouping
     /// "93 South" is the highway: two calls there can be miles apart.
     /// </summary>
     internal static bool NamesStreet(string key) => key.Split(' ').Skip(1).Any(w => w is not ("n" or "s" or "e" or "w" or "northbound" or "southbound" or "eastbound" or "westbound"));
+
+    /// <summary>
+    /// Whether a call names the command on an address's street: "Fire alarm to Henry Street Command"
+    /// for "11 Henry Street". Units stop giving the house number once command is established.
+    /// </summary>
+    internal static bool NamesCommand(string? transcription, string? address)
+    {
+        if (string.IsNullOrWhiteSpace(transcription) || string.IsNullOrWhiteSpace(address)) return false;
+        var street = Words(address.Split(',')[0]).SkipWhile(w => char.IsAsciiDigit(w[0])).ToArray();
+        // One word is too little: "Newington Command" is the town's, not Newington Road's.
+        if (street.Length < 2) return false;
+        var said = Words(transcription);
+        for (var i = 0; i + street.Length < said.Length; i++)
+        {
+            if (said[i + street.Length] != "command" || !said.AsSpan(i, street.Length).SequenceEqual(street)) continue;
+            // "North Main Street Command" is not on Main Street.
+            if (i == 0 || said[i - 1] is not ("n" or "s" or "e" or "w")) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The incident whose command a call names, or null: the latest one on that street, on the same
+    /// channel, within <see cref="AddressWindow"/> before the call. Call types are not compared, since
+    /// command traffic ("we're at the 20-minute mark") rarely says what the incident is.
+    /// </summary>
+    public static async Task<string?> CommandIncidentAsync(IDatabase db, GroupingCall call)
+    {
+        if (call.Transcription?.Contains("command", StringComparison.OrdinalIgnoreCase) != true
+            || !TryParseUtc(call.Timestamp, out var when)) return null;
+        var candidates = (await db.FindIncidentCandidatesAsync(
+            null, null, BoxDegrees,
+            (when - AddressWindow).ToString("o", CultureInfo.InvariantCulture),
+            when.ToString("o", CultureInfo.InvariantCulture),
+            call.TransmissionId)).ToList();
+        var match = candidates
+            .Where(c => c.AlphaTag == call.AlphaTag && !string.IsNullOrEmpty(c.IncidentId)
+                && (NamesCommand(call.Transcription, c.MatchedAddress) || NamesCommand(call.Transcription, c.Address))
+                && !GivesOtherNumber(call, c))
+            .MaxBy(c => TryParseUtc(c.Timestamp, out var t) ? t : DateTime.MinValue);
+        return match is null ? null : await JoinAsync(db, candidates, match.IncidentId);
+    }
+
+    // "On scene, 134 North Broadway, I'll have North Broadway Command" is not the call at 159.
+    private static bool GivesOtherNumber(GroupingCall call, IncidentCandidate c)
+    {
+        var mine = AddressKey(call.Address)?.Split(' ', 2);
+        var theirs = AddressKey(c.MatchedAddress, c.Address)?.Split(' ', 2);
+        return mine is not null && theirs is not null && mine[1] == theirs[1] && mine[0] != theirs[0]
+            && Words(call.Transcription!).Contains(mine[0]);
+    }
 
     /// <summary>
     /// The incident id of the matching candidate that is closest in time to <paramref name="when"/>,
@@ -136,7 +192,11 @@ public static class IncidentGrouping
             (when - AddressWindow).ToString("o", CultureInfo.InvariantCulture),
             (when + AddressWindow).ToString("o", CultureInfo.InvariantCulture),
             call.TransmissionId)).ToList();
-        if (Pick(candidates, call, when) is not { } joined) return start;
+        return Pick(candidates, call, when) is { } joined ? await JoinAsync(db, candidates, joined) : start;
+    }
+
+    private static async Task<string> JoinAsync(IDatabase db, IEnumerable<IncidentCandidate> candidates, string joined)
+    {
         // The matched call may have been left without an incident, having no location: it starts this one.
         if (candidates.Any(c => c.TransmissionId == joined)) await db.SetIncidentIdAsync(joined, joined);
         return joined;

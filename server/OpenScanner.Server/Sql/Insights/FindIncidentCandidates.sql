@@ -11,4 +11,4 @@ WHERE i.isIncident = 1
   AND t.timestamp >= @Since AND t.timestamp <= @Until
   AND i.transmissionId != @ExcludeId
   AND ((i.incidentId IS NOT NULL AND i.lat BETWEEN @MinLat AND @MaxLat AND i.lon BETWEEN @MinLon AND @MaxLon)
-       OR i.address IS NOT NULL)
+       OR i.address IS NOT NULL OR i.matchedAddress IS NOT NULL)

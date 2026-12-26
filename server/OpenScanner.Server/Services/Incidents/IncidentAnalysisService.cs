@@ -180,6 +180,15 @@ public class IncidentAnalysisService : IHostedService, IDisposable
             insight.IncidentId = await ResolveIncidentAsync(insight.IsIncident, insight.RelatedCallId, new GroupingCall(
                 log.Id, log.Timestamp, log.AlphaTag, log.Transcription, insight.Service, insight.CallType,
                 insight.Address, insight.MatchedAddress, insight.Lat, insight.Lon));
+            if (!insight.IsIncident && insight.IncidentId is { } commanded)
+            {
+                // Command traffic is part of its incident even when the AI took it for chatter.
+                var first = await _db.GetInsightAsync(commanded);
+                insight.IsIncident = true;
+                insight.CallType = first?.CallType ?? "other";
+                insight.Service = first?.Service ?? service;
+                insight.Summary = "Radio traffic with command at the scene";
+            }
             reunited = await ReuniteAsync(insight);
             if (heard.Count > 0) await FollowUnitsAsync(log, insight, heard, speaker);
             await _db.SaveInsightAsync(insight);
@@ -300,13 +309,15 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? t : null;
 
     /// <summary>
-    /// The incident a call belongs to. A call the server linked to an earlier one joins that
+    /// The incident a call belongs to. A call naming its command ("Henry Street Command") joins the
+    /// incident on that street, whatever the AI made of it. A call the server linked to an earlier one joins that
     /// call's incident directly, even when neither has coordinates (e.g. "Engine 1 on scene"
     /// after a dispatch that could not be located): the earlier call then starts the incident.
     /// Otherwise <see cref="IncidentGrouping"/> decides. Call with <see cref="_groupLock"/> held.
     /// </summary>
     private async Task<string?> ResolveIncidentAsync(bool isIncident, string? relatedCallId, GroupingCall call)
     {
+        if (await IncidentGrouping.CommandIncidentAsync(_db, call) is { } commanded) return commanded;
         if (!isIncident) return null;
         if (relatedCallId is not null && await _db.GetInsightAsync(relatedCallId) is { } related)
         {

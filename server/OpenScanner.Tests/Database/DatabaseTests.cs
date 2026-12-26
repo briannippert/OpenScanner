@@ -994,6 +994,30 @@ public class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task IncidentGrouping_StreetCommandJoinsTheIncidentOnThatStreet()
+    {
+        var t0 = DateTime.UtcNow.AddHours(-2);
+        await _db.SaveTransmissionAsync(Tx("henry", t0, "Rescue 1, Medic 1, you're responding 11 Henry Street, cardiac arrest"));
+        var dispatch = Incident("henry", "medical", "fire");
+        dispatch.Address = "11 Henry Street";
+        dispatch.MatchedAddress = "11 HENRY ST, SALEM, NH, 03079";
+        await _db.SaveInsightAsync(dispatch); // in no incident yet
+
+        GroupingCall Command(string text, double minutes, string tag = "FD Dispatch", string? address = null) =>
+            new("cmd", t0.AddMinutes(minutes).ToString("o"), tag, text, null, null, address, null, null, null);
+
+        Assert.Null(await IncidentGrouping.CommandIncidentAsync(_db, Command("Henry Street Command", 24, tag: "Other FD")));
+        Assert.Null(await IncidentGrouping.CommandIncidentAsync(_db, Command("Henry Street Command", 70)));
+        Assert.Null(await IncidentGrouping.CommandIncidentAsync(_db, Command("Henry Street Command", -5)));
+        Assert.Null(await IncidentGrouping.CommandIncidentAsync(_db,
+            Command("On scene, 40 Henry Street. I'll have Henry Street Command", 24, address: "40 Henry Street")));
+        Assert.Null((await _db.GetInsightAsync("henry"))!.IncidentId);
+
+        Assert.Equal("henry", await IncidentGrouping.CommandIncidentAsync(_db, Command("Fire alarm to Henry Street Command, 20-minute mark", 24)));
+        Assert.Equal("henry", (await _db.GetInsightAsync("henry"))!.IncidentId);
+    }
+
+    [Fact]
     public async Task UngroupedIncidents_IncludeCallsLinkedToAnIncidentCall()
     {
         var t0 = DateTime.UtcNow.AddHours(-1);
