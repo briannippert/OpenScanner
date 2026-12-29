@@ -100,6 +100,28 @@ public partial class IncidentAnalysisServiceTests
         Assert.Equal(JsonValueKind.Null, body.GetProperty("defaultCity").ValueKind);
     }
 
+    [Theory]
+    [InlineData("{}")]          // taken for chatter
+    [InlineData(FireResponse)]  // taken for a call of its own
+    public async Task Analyze_StreetCommandJoinsItsIncidentWhateverTheAiSaid(string response)
+    {
+        var service = CreateService(out _);
+        _handler.Responses["/swagger/v1/swagger.json"] = (HttpStatusCode.OK, SwaggerWithTransmission);
+        _handler.Responses["/transmission"] = (HttpStatusCode.OK, response);
+        _db.Setup(d => d.FindIncidentCandidatesAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double>(),
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync([new IncidentCandidate { TransmissionId = "dispatch", IncidentId = "dispatch", AlphaTag = "Salem FD",
+                Service = "fire", CallType = "medical", Address = "11 Henry Street", Timestamp = DateTime.UtcNow.AddMinutes(-24).ToString("o") }]);
+        _db.Setup(d => d.GetInsightAsync("dispatch")).ReturnsAsync(new TransmissionInsight
+            { TransmissionId = "dispatch", IsIncident = true, CallType = "medical", Service = "fire", IncidentId = "dispatch" });
+
+        var insight = await service.AnalyzeAsync(Log("Henry Street Command, command terminated"), CancellationToken.None);
+
+        Assert.Equal("dispatch", insight!.IncidentId);
+        Assert.True(insight.IsIncident);
+        Assert.Equal(response == "{}" ? "medical" : "fire", insight.CallType);
+    }
+
     [Fact]
     public async Task Analyze_SendsTheChannelsCityAndState()
     {

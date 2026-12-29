@@ -51,6 +51,8 @@ Dispatch, en route and on-scene traffic about the same call are grouped into one
 - within about 100 m of each other and no more than 15 minutes apart, or
 - at the same address, of a matching call type, and no more than an hour apart (15 minutes when they are on different channels and one couldn't be placed on the map).
 
+Once units are on scene they often drop the house number and use the street name for command. A call that names it, such as "Henry Street Command", joins the latest incident on that street heard on the same channel in the past hour.
+
 A police call and a fire call are grouped when they are close together, or at the same address when one couldn't be placed on the map, and about the same event, such as a cardiac arrest or a domestic with injuries that both were sent to. Otherwise they stay separate, so you see both.
 
 The marker and list row show the latest status, and a **N calls** badge counts the calls in the incident. Select the incident in the list to see each call with its own play button. The heat map counts incidents, not individual transmissions.

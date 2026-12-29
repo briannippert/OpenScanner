@@ -86,6 +86,20 @@ public class IncidentGroupingTests
             Unlocated("Plaistow PD", "police", "other", address, policeText), When));
 
     [Theory]
+    [InlineData("Fire alarm to Henry Street Command. We're at the 20-minute mark.", "11 Henry Street", true)]
+    [InlineData("Henry Street, Command, fire alarm.", "11 HENRY ST, SALEM, NH, 03079", true)]
+    [InlineData("South Broadway Command", "53 South Broadway", true)]
+    [InlineData("Henry Street Command", "Henry Street, Salem, NH", true)]
+    [InlineData("Engine 1 is on Henry Street. Command, go ahead.", "11 Main Street", false)]
+    [InlineData("Engine 1 is off at Henry Street", "11 Henry Street", false)]
+    [InlineData("North Main Street Command", "40 Main Street", false)]
+    [InlineData("Newington Command", "12 Newington Road", false)] // the town's
+    [InlineData("93 Command", "93 South", false)]
+    [InlineData("Henry Street Command", null, false)]
+    public void NamesCommand_MatchesTheStreet(string text, string? address, bool names) =>
+        Assert.Equal(names, IncidentGrouping.NamesCommand(text, address));
+
+    [Theory]
     [InlineData("16 Shepherd Avenue, Salem, NH", "16 shepherd ave")]
     [InlineData("316 NORTH BROADWAY", "316 n broadway")]
     [InlineData("Main Street", null)]
