@@ -107,23 +107,30 @@ public class WhisperTranscriptionService : ITranscriptionService, IDisposable
         if (IsValidModelName(modelName)) _models.Prepare(modelName);
     }
 
-    private int GetTargetThreadCount()
+    /// <summary>How many recordings are transcribed at once, on this device or on each AI server.</summary>
+    internal static async Task<int> ReadThreadsAsync(IDatabase db)
+    {
+        // Each local worker runs whisper with every core, so more workers than cores only
+        // adds contention; an unbounded value created workers until memory ran out.
+        return int.TryParse(await db.GetSettingAsync("TranscriptionThreads"), out var count)
+            ? Math.Clamp(count, 1, Environment.ProcessorCount)
+            : Math.Max(1, Environment.ProcessorCount / 2);
+    }
+
+    internal int GetTargetThreadCount()
     {
         try
         {
-            var val = _db.GetSettingAsync("TranscriptionThreads").GetAwaiter().GetResult();
-            if (int.TryParse(val, out var count))
-            {
-                // Each worker runs whisper with every core, so more workers than cores only
-                // adds contention; an unbounded value created workers until memory ran out.
-                return Math.Clamp(count, 1, Environment.ProcessorCount);
-            }
+            var threads = ReadThreadsAsync(_db).GetAwaiter().GetResult();
+            if (GetBackend() != "remote") return threads;
+            // Enough workers to keep every AI server busy.
+            return threads * Math.Max(1, _remoteClient.GetServerUrlsAsync().GetAwaiter().GetResult().Count);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to read TranscriptionThreads setting");
+            _logger.LogError(ex, "Failed to read how many calls to transcribe at once");
+            return Math.Max(1, Environment.ProcessorCount / 2);
         }
-        return Math.Max(1, Environment.ProcessorCount / 2);
     }
 
     private void AdjustWorkers(int targetCount)

@@ -27,7 +27,7 @@ const open = (section: SettingsSection, setting?: string) => render(
 
 it.each(SETTINGS_INDEX.filter(s => s.setting))('finds $setting on its page', async ({ section, setting }) => {
   // These show only for a remote transcription server.
-  if (/^(Server URL|AI call analysis|History calls|Analyze history|Main panel)$/.test(setting!)) settings.TranscriptionBackend = 'remote';
+  if (/^(Main server URL|Extra AI servers|AI call analysis|History calls|Analyze history|Main panel)$/.test(setting!)) settings.TranscriptionBackend = 'remote';
   open(section, setting);
   await waitFor(() => expect(document.querySelector('[data-focused]')).toHaveTextContent(setting!), { timeout: 3000 });
   expect(scrollIntoView).toHaveBeenCalledOnce();

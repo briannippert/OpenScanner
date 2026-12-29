@@ -16,8 +16,8 @@ namespace OpenScanner.Server.Services;
 /// real time.
 ///
 /// It runs only when the <c>AiFeaturesEnabled</c> setting is on, a remote server URL is
-/// set, and that server advertises <c>/transmission</c>. Work runs on its own queue with
-/// one worker, so a slow LLM never holds up transcription. An on-demand backfill
+/// set, and that server advertises <c>/transmission</c>. Work runs on its own queue, one call
+/// per AI server, so a slow LLM never holds up transcription. An on-demand backfill
 /// analyzes transmissions that were transcribed before the feature was on; it yields to
 /// the live queue the same way the transcription backfill does.
 /// </summary>
@@ -33,7 +33,12 @@ public class IncidentAnalysisService : IHostedService, IDisposable
     private readonly RemoteTranscriptionClient _remote;
     private readonly ILogger<IncidentAnalysisService> _logger;
 
-    private readonly Channel<CallLog> _queue = System.Threading.Channels.Channel.CreateUnbounded<CallLog>();
+    // Live calls waiting, and the channels with a call being analyzed; guarded by _queueLock.
+    private readonly object _queueLock = new();
+    private readonly List<CallLog> _waiting = new();
+    private readonly HashSet<(string?, double)> _busyChannels = new();
+    // Signals the dispatcher that a call arrived or finished; one pending signal is enough.
+    private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private readonly CancellationTokenSource _cts = new();
     private Task? _worker;
     private int _disposed;
@@ -68,13 +73,13 @@ public class IncidentAnalysisService : IHostedService, IDisposable
     public IncidentSummaryService Summaries { get; }
 
     /// <summary>Number of live transcripts waiting to be analyzed.</summary>
-    public int QueuedCount => _queue.Reader.CanCount ? _queue.Reader.Count : 0;
+    public int QueuedCount { get { lock (_queueLock) return _waiting.Count; } }
 
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _transcription.OnTranscriptionCompleted += OnTranscriptionCompleted;
-        _worker = Task.Run(() => WorkerLoop(_cts.Token));
+        _worker = Task.Run(() => DispatchLoop(_cts.Token));
         var token = _cts.Token;
         _ = Task.Run(async () =>
         {
@@ -98,30 +103,22 @@ public class IncidentAnalysisService : IHostedService, IDisposable
     private void OnTranscriptionCompleted(CallLog log)
     {
         if (string.IsNullOrWhiteSpace(log.Transcription)) return;
-        _queue.Writer.TryWrite(log);
+        lock (_queueLock) _waiting.Add(log);
+        _wake.Writer.TryWrite(true);
     }
 
-    private async Task WorkerLoop(CancellationToken ct)
+    /// <summary>Keeps as many live calls in analysis as there are AI servers.</summary>
+    private async Task DispatchLoop(CancellationToken ct)
     {
         try
         {
-            while (await _queue.Reader.WaitToReadAsync(ct))
+            while (await _wake.Reader.WaitToReadAsync(ct))
             {
-                while (_queue.Reader.TryRead(out var log))
-                {
-                    try
-                    {
-                        await AnalyzeAsync(log, ct);
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        return;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "AI analysis failed for {Id}", log.Id);
-                    }
-                }
+                _wake.Reader.TryRead(out _);
+                var servers = 1;
+                try { servers = Math.Max(1, (await _remote.GetServerUrlsAsync()).Count); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Could not read the AI servers"); }
+                while (TakeNext(servers) is { } log) _ = Task.Run(() => RunAsync(log, ct), CancellationToken.None);
             }
         }
         catch (OperationCanceledException)
@@ -130,22 +127,63 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         }
     }
 
+    private static (string?, double) ChannelKey(CallLog log) => (log.AlphaTag, Math.Round(log.Frequency, 4));
+
     /// <summary>
-    /// Whether AI analysis can run now: enabled in settings, a remote URL is set and the
-    /// server supports <c>/transmission</c>.
+    /// The next call to analyze, or null when <paramref name="limit"/> are running or none can start.
+    /// A channel has one call in analysis at a time and its oldest goes first, because the calls
+    /// before it are its context.
+    /// </summary>
+    private CallLog? TakeNext(int limit)
+    {
+        lock (_queueLock)
+        {
+            if (_busyChannels.Count >= limit) return null;
+            var first = _waiting.Find(l => !_busyChannels.Contains(ChannelKey(l)));
+            if (first == null) return null;
+            var key = ChannelKey(first);
+            var next = _waiting.Where(l => ChannelKey(l) == key).MinBy(l => l.Timestamp, StringComparer.Ordinal)!;
+            _waiting.Remove(next);
+            _busyChannels.Add(key);
+            return next;
+        }
+    }
+
+    private async Task RunAsync(CallLog log, CancellationToken ct)
+    {
+        try
+        {
+            await AnalyzeAsync(log, ct);
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            // Shutting down.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "AI analysis failed for {Id}", log.Id);
+        }
+        finally
+        {
+            lock (_queueLock) _busyChannels.Remove(ChannelKey(log));
+            _wake.Writer.TryWrite(true);
+        }
+    }
+
+    /// <summary>
+    /// Whether AI analysis can run now: enabled in settings, and a configured server
+    /// supports <c>/transmission</c>.
     /// </summary>
     public async Task<bool> IsActiveAsync(CancellationToken ct = default)
     {
         var enabled = await _db.GetSettingAsync(EnabledSetting);
         if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase)) return false;
-        var url = await _remote.GetConfiguredUrlAsync();
-        if (url == null) return false;
-        return await _remote.HasTransmissionRouteAsync(url, ct) || await _remote.HasTransmissionV2RouteAsync(url, ct);
+        return await _remote.FindServerAsync(_remote.CanAnalyzeAsync, ct) != null;
     }
 
     /// <summary>
     /// Analyzes one transmission if AI analysis is active and the transcript is worth
-    /// sending. Returns the stored insight, or null when it was skipped or the server
+    /// sending. Returns the stored insight, or null when it was skipped or every server
     /// failed (in which case nothing is stored, so the backfill can retry it).
     /// </summary>
     internal async Task<TransmissionInsight?> AnalyzeAsync(CallLog log, CancellationToken ct)
@@ -156,23 +194,23 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         // The channel's city/state grounds the geocoder when the call doesn't name a town.
         var channel = await _db.GetChannelByFrequencyAsync(log.Frequency);
         var service = ServiceHint(log.AlphaTag, log.Description);
-        var url = await _remote.GetConfiguredUrlAsync();
 
-        TransmissionInsight? insight;
-        if (url != null && await _remote.HasTransmissionV2RouteAsync(url, ct))
+        TransmissionInsight? insight = null;
+        IReadOnlyList<UnitStatus> heard = [];
+        string? speaker = null;
+        var tried = new HashSet<string>();
+        while (insight == null && await _remote.AcquireAnalysisAsync(_remote.CanAnalyzeAsync, tried, ct) is { } lease)
         {
-            var limits = await _remote.GetHistoryLimitsAsync(url, ct);
-            var (current, history) = await BuildV2ContextAsync(log, limits.Calls);
-            insight = await _remote.ExtractTransmissionV2Async(current, history, service, channel?.City, channel?.State, ct, limits);
-        }
-        else
-        {
-            insight = await _remote.ExtractTransmissionAsync(log.Transcription!, service, channel?.City, channel?.State, ct);
+            using (lease)
+            {
+                tried.Add(lease.Url);
+                insight = await ExtractAsync(log, service, channel, lease.Url, ct);
+                if (insight != null) (heard, speaker) = await HearUnitsAsync(log, service, channel, lease.Url, ct);
+            }
         }
         if (insight == null) return null;
 
         insight.TransmissionId = log.Id;
-        var (heard, speaker) = await HearUnitsAsync(log, service, channel, ct);
         IReadOnlyList<string> reunited;
         await _groupLock.WaitAsync(ct);
         try
@@ -217,6 +255,16 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         return insight;
     }
 
+    /// <summary>Analyzes a call on one server, with its channel's history when the server takes it. Null when it failed.</summary>
+    private async Task<TransmissionInsight?> ExtractAsync(CallLog log, string? service, Models.Channel? channel, string url, CancellationToken ct)
+    {
+        if (!await _remote.HasTransmissionV2RouteAsync(url, ct))
+            return await _remote.ExtractTransmissionAsync(log.Transcription!, service, channel?.City, channel?.State, ct, url);
+        var limits = await _remote.GetHistoryLimitsAsync(url, ct);
+        var (current, history) = await BuildV2ContextAsync(log, limits.Calls);
+        return await _remote.ExtractTransmissionV2Async(current, history, service, channel?.City, channel?.State, ct, limits, url);
+    }
+
     /// <summary>
     /// Moves the earlier calls this one explains into its incident ("EMD pending for Madeline Court",
     /// then the dispatch to 4 Madeline Court), and returns their ids. A call that has since been
@@ -241,10 +289,12 @@ public class IncidentAnalysisService : IHostedService, IDisposable
     /// What a fire or EMS call says about its units, and the name of the unit speaking when only one
     /// was heard. Police are left out: officers share cars, so neither radio nor number stays put.
     /// </summary>
-    private async Task<(IReadOnlyList<UnitStatus> Heard, string? Speaker)> HearUnitsAsync(CallLog log, string? service, Models.Channel? channel, CancellationToken ct)
+    private async Task<(IReadOnlyList<UnitStatus> Heard, string? Speaker)> HearUnitsAsync(CallLog log, string? service, Models.Channel? channel, string server, CancellationToken ct)
     {
         if (service != "fire" || ParseTime(log.Timestamp) is not { } when) return ([], null);
-        if (await _remote.GetConfiguredUrlAsync() is not { } url || !await _remote.HasUnitStatusRouteAsync(url, ct)) return ([], null);
+        // The server that analyzed the call, or another when that one is too old to read units.
+        var url = await _remote.HasUnitStatusRouteAsync(server, ct) ? server : await _remote.FindServerAsync(_remote.HasUnitStatusRouteAsync, ct);
+        if (url == null) return ([], null);
         var aliases = (await _db.GetAliasesAsync())
             .Where(a => a.AlphaTag == log.AlphaTag && Math.Abs(a.Frequency - log.Frequency) < 0.0005).ToList();
         string? Alias(int id) => AliasName(aliases, "SRC", id);
@@ -253,7 +303,7 @@ public class IncidentAnalysisService : IHostedService, IDisposable
         var speaker = units.Count == 1 ? Alias(units.First()) : null;
         var towns = ((await _db.GetAllChannelsAsync()) ?? []).SelectMany(c => (c.City ?? "").Split('/'))
             .Select(c => c.Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return (await _remote.ReadUnitStatusAsync(log.Transcription!, speaker, channel?.City, channel?.State, towns, ct), speaker);
+        return (await _remote.ReadUnitStatusAsync(log.Transcription!, speaker, channel?.City, channel?.State, towns, ct, url), speaker);
     }
 
     /// <summary>

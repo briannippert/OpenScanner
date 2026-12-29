@@ -612,6 +612,7 @@ public class SupportService : ISupportService
         // Not caught: without these values the log can't be cleaned, so there is no package.
         var privateValues = new List<string?>();
         foreach (var key in PrivateSettings) privateValues.Add(await _db.GetSettingAsync(key));
+        privateValues.AddRange(AiServerPool.ParseExtraServers(await _db.GetSettingAsync(AiServerPool.ExtraServersSetting)));
         privateValues.Add(_configuration["PowerDMS:Department"]);
         var state = _radio.GetState();
         var sdrs = state.Devices ?? Array.Empty<SdrDeviceState>();

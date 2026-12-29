@@ -1,8 +1,10 @@
-import { Alert, Box, Button, LinearProgress, MenuItem, Select, Switch, TextField } from '@mui/material';
+import { Alert, Box, Button, IconButton, LinearProgress, MenuItem, Select, Switch, TextField } from '@mui/material';
+import DeleteIcon from '@mui/icons-material/Delete';
 import NumberField from '../NumberField';
 import { Row, Section } from '../SettingsLayout';
 import type { SettingsValues } from '../settingsValues';
-import type { TranscriptionSettings } from '../useTranscriptionSettings';
+import type { TestStatus } from '../useNtfyTest';
+import { EXTRA_SERVERS_KEY, type TranscriptionSettings } from '../useTranscriptionSettings';
 
 // Whisper models offered in the UI. Larger = more accurate but slower on a Pi.
 const TRANSCRIPTION_MODELS: { value: string; label: string }[] = [
@@ -40,6 +42,44 @@ const knownSettings: { key: string; label: string; description: string }[] = [
     }
 ];
 
+const healthText = ({ status, message }: TestStatus) =>
+    status === 'ok' ? `✓ ${message}` : status === 'error' ? `✗ ${message}` : undefined;
+
+interface ServerFieldProps {
+    label: string;
+    url: string;
+    health: TestStatus;
+    onChange: (url: string) => void;
+    onTest: () => void;
+    onRemove?: () => void;
+    removeLabel?: string;
+}
+
+/** An AI server's address with a Test button. */
+function ServerField({ label, url, health, onChange, onTest, onRemove, removeLabel }: ServerFieldProps) {
+    return (
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <TextField
+                size="small"
+                variant="outlined"
+                placeholder="http://192.168.1.100:8090"
+                sx={{ width: 240, minWidth: 0, flexShrink: 1 }}
+                value={url}
+                slotProps={{ htmlInput: { 'aria-label': label } }}
+                onChange={(e) => onChange(e.target.value)}
+            />
+            <Button size="small" variant="outlined" onClick={onTest} disabled={!url || health.status === 'testing'}>
+                {health.status === 'testing' ? '…' : 'Test'}
+            </Button>
+            {onRemove && (
+                <IconButton size="small" aria-label={removeLabel} onClick={onRemove}>
+                    <DeleteIcon fontSize="small" />
+                </IconButton>
+            )}
+        </Box>
+    );
+}
+
 interface Props extends SettingsValues {
     transcription: TranscriptionSettings;
     systemInfo: Record<string, string>;
@@ -47,9 +87,10 @@ interface Props extends SettingsValues {
 
 export default function TranscriptionPage({ settings, handleToggle, handleValueChange, transcription, systemInfo }: Props) {
     const {
-        backend, remoteUrl, modelStatus, modelFailed, remoteModels, remoteHealth, testRemoteServer,
+        backend, remoteUrl, modelStatus, modelFailed, remoteModels, extraUrls, lacksModel, healthOf, testRemoteServer,
         aiSupported, aiEnabled, aiBackfill, aiBackfillRange, setAiBackfillRange, controlAiBackfill,
     } = transcription;
+    const saveExtras = (urls: string[], typed = false) => handleValueChange(EXTRA_SERVERS_KEY, JSON.stringify(urls), typed);
     return (
         <Section>
             {knownSettings.map((setting) => (
@@ -69,7 +110,7 @@ export default function TranscriptionPage({ settings, handleToggle, handleValueC
                 <>
                     <Row
                         label="Backend"
-                        description="Transcribe on this device, or offload to a remote OpenScanner.WhisperServer."
+                        description="Transcribe on this device, or offload to one or more remote AI servers."
                         control={
                             <Select
                                 size="small"
@@ -147,38 +188,52 @@ export default function TranscriptionPage({ settings, handleToggle, handleValueC
                     ) : (
                         <>
                             <Row
-                                label="Server URL"
-                                description={
-                                    remoteHealth.status === 'ok' ? `✓ ${remoteHealth.message}`
-                                    : remoteHealth.status === 'error' ? `✗ ${remoteHealth.message}`
-                                    : 'Address of the WhisperServer, e.g. http://192.168.1.100:8090'
-                                }
+                                label="Main server URL"
+                                description={healthText(healthOf(remoteUrl)) ?? 'Address of the AI server, e.g. http://192.168.1.100:8090'}
                                 control={
-                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                                        <TextField
-                                            size="small"
-                                            variant="outlined"
-                                            placeholder="http://192.168.1.100:8090"
-                                            style={{ width: '240px' }}
-                                            value={remoteUrl}
-                                            onChange={(e) => handleValueChange('RemoteTranscriptionUrl', e.target.value, true)}
-                                        />
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            onClick={testRemoteServer}
-                                            disabled={!remoteUrl || remoteHealth.status === 'testing'}
-                                        >
-                                            {remoteHealth.status === 'testing' ? '…' : 'Test'}
-                                        </Button>
-                                    </Box>
+                                    <ServerField
+                                        label="Main server URL"
+                                        url={remoteUrl}
+                                        health={healthOf(remoteUrl)}
+                                        onChange={(url) => handleValueChange('RemoteTranscriptionUrl', url, true)}
+                                        onTest={() => testRemoteServer(remoteUrl)}
+                                    />
                                 }
                             />
+                            <Row
+                                label="Extra AI servers"
+                                description="Take turns with the calls the main server is too busy for, and take over when it is down."
+                                control={
+                                    <Button size="small" variant="outlined" onClick={() => saveExtras([...extraUrls, ''])}>
+                                        Add server
+                                    </Button>
+                                }
+                            />
+                            {extraUrls.map((url, i) => (
+                                <Row
+                                    key={i}
+                                    label={`Extra server ${i + 1}`}
+                                    description={lacksModel(url)
+                                        ? `✗ The model ${settings['RemoteTranscriptionModel']} is not installed on this server, so it cannot transcribe.`
+                                        : healthText(healthOf(url))}
+                                    control={
+                                        <ServerField
+                                            label={`Extra server ${i + 1} URL`}
+                                            url={url}
+                                            health={healthOf(url)}
+                                            onChange={(next) => saveExtras(extraUrls.map((u, j) => (j === i ? next : u)), true)}
+                                            onTest={() => testRemoteServer(url)}
+                                            onRemove={() => saveExtras(extraUrls.filter((_, j) => j !== i))}
+                                            removeLabel={`Remove extra server ${i + 1}`}
+                                        />
+                                    }
+                                />
+                            ))}
                             <Row
                                 label="Model"
                                 description={
                                     remoteModels.length > 0
-                                        ? 'Models installed on the remote server.'
+                                        ? 'Models installed on the main server. Extra servers use the same model.'
                                         : 'Enter a reachable server URL to load its available models.'
                                 }
                                 control={

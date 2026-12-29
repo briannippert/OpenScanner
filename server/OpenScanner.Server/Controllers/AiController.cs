@@ -29,16 +29,16 @@ public class AiController : ControllerBase
     }
 
     /// <summary>Whether AI features can be used, and whether they are switched on.</summary>
-    /// <param name="url">Server to check; defaults to the saved remote server URL. Lets the
+    /// <param name="url">Server to check; when omitted, any of the saved servers counts. Lets the
     /// settings page check a URL before it is saved.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpGet("capabilities")]
     [ProducesResponseType(typeof(AiCapabilities), StatusCodes.Status200OK)]
     public async Task<AiCapabilities> GetCapabilities([FromQuery] string? url, CancellationToken ct)
     {
-        var target = string.IsNullOrWhiteSpace(url) ? await _remote.GetConfiguredUrlAsync() : url;
-        var supported = RemoteTranscriptionClient.IsHttpUrl(target)
-            && await _remote.HasTransmissionRouteAsync(target, ct);
+        var supported = string.IsNullOrWhiteSpace(url)
+            ? await _remote.FindServerAsync(_remote.HasTransmissionRouteAsync, ct) != null
+            : RemoteTranscriptionClient.IsHttpUrl(url) && await _remote.HasTransmissionRouteAsync(url, ct);
         var enabled = string.Equals(await _db.GetSettingAsync(IncidentAnalysisService.EnabledSetting), "true", StringComparison.OrdinalIgnoreCase);
         return new AiCapabilities(supported, enabled);
     }

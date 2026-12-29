@@ -245,11 +245,55 @@ describe('SettingsManager AI call analysis', () => {
     fetchMock.mockImplementation(respond(false));
     render(<SettingsManager open onClose={() => {}} />);
 
-    await screen.findAllByText('Server URL');
+    await screen.findAllByText('Main server URL');
     // Wait past the debounced probe.
     await new Promise(r => setTimeout(r, 800));
     expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/ai/capabilities'))).toBe(true);
     expect(screen.queryByText('AI call analysis')).not.toBeInTheDocument();
+  });
+});
+
+describe('SettingsManager extra AI servers', () => {
+  let saved: Record<string, string>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    saved = {
+      EnableTranscription: 'true', TranscriptionBackend: 'remote', RemoteTranscriptionUrl: 'http://main',
+      RemoteTranscriptionModel: 'large', ExtraAiServerUrls: '["http://a"]',
+    };
+    fetchMock.mockImplementation((url: string) => {
+      const extra = url.includes(encodeURIComponent('http://a'));
+      const body = url.endsWith('/api/settings') ? saved
+        : url.includes('/api/ai/capabilities') ? { supported: extra, enabled: false }
+        : url.includes('/remote/models') ? [extra ? { id: 'small', label: 'small' } : { id: 'large', label: 'large' }]
+        : url.includes('/remote/health') ? { ok: true, health: { acceleration: 'GPU' } }
+        : {};
+      return Promise.resolve({ ok: true, json: async () => body });
+    });
+    render(<SettingsManager open onClose={() => {}} />);
+  });
+  const expectSaved = (urls: string[]) => waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining('/api/settings/ExtraAiServerUrls'),
+    expect.objectContaining({ method: 'POST', body: JSON.stringify(JSON.stringify(urls)) })), { timeout: 3000 });
+
+  it('adds, edits and removes one', async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add server' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Extra server 2 URL' }), { target: { value: 'http://b' } });
+    await expectSaved(['http://a', 'http://b']);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove extra server 1' }));
+    await expectSaved(['http://b']);
+    expect(screen.getByRole('textbox', { name: 'Extra server 1 URL' })).toHaveValue('http://b');
+  });
+
+  it('tests one', async () => {
+    await screen.findByRole('textbox', { name: 'Extra server 1 URL' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Test' })[1]);
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/remote/health?url=${encodeURIComponent('http://a')}`))).toBe(true));
+  });
+
+  it('warns about a missing model, and offers analysis when only an extra server does', async () => {
+    expect(await screen.findByText(/The model large is not installed on this server/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('AI call analysis')).toBeInTheDocument();
   });
 });
 
