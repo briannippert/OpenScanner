@@ -23,7 +23,7 @@ public sealed class IncidentSummaryService : IDisposable
     private readonly RemoteTranscriptionClient _remote;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, ActivityTimer> _pending = new();
-    // One summary at a time: the server's LLM is shared with live call analysis.
+    // One summary at a time: the servers' LLMs are shared with live call analysis.
     private readonly SemaphoreSlim _runLock = new(1, 1);
     private readonly CancellationTokenSource _cts = new();
     private int _disposed;
@@ -89,8 +89,7 @@ public sealed class IncidentSummaryService : IDisposable
         await _runLock.WaitAsync(ct);
         try
         {
-            var url = await _remote.GetConfiguredUrlAsync();
-            if (url == null || !await _remote.HasIncidentSummaryRouteAsync(url, ct)) return null;
+            if (await _remote.FindServerAsync(_remote.HasIncidentSummaryRouteAsync, ct) == null) return null;
 
             var rows = (await _db.GetIncidentCallsAsync(incidentId, MaxCalls)).ToList();
             if (rows.Count < 2) return null;
@@ -101,7 +100,16 @@ public sealed class IncidentSummaryService : IDisposable
             var services = rows.Select(r => r.Service).Where(s => s is "police" or "fire").Distinct().ToList();
             var service = services.Count == 1 ? services[0] : null;
 
-            var summary = await _remote.SummarizeIncidentAsync(service, calls, ct);
+            IncidentSummary? summary = null;
+            var tried = new HashSet<string>();
+            while (summary == null && await _remote.AcquireAnalysisAsync(_remote.HasIncidentSummaryRouteAsync, tried, ct) is { } lease)
+            {
+                using (lease)
+                {
+                    tried.Add(lease.Url);
+                    summary = await _remote.SummarizeIncidentAsync(service, calls, ct, lease.Url);
+                }
+            }
             if (summary == null) return null;
 
             summary.IncidentId = incidentId;

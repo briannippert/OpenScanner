@@ -81,6 +81,7 @@ public class RemoteTranscriptionClient
     private readonly IDatabase _db;
     private readonly IConfiguration _config;
     private readonly ILogger<RemoteTranscriptionClient> _logger;
+    private readonly AiServerPool _pool;
 
     public RemoteTranscriptionClient(IHttpClientFactory httpClientFactory, IDatabase db, IConfiguration config, ILogger<RemoteTranscriptionClient> logger)
     {
@@ -88,6 +89,7 @@ public class RemoteTranscriptionClient
         _db = db;
         _config = config;
         _logger = logger;
+        _pool = new AiServerPool(db);
     }
 
     private Task<TimeSpan> GetTimeoutAsync() => TranscriptionTimeout.RemoteAsync(_db, _config);
@@ -114,8 +116,40 @@ public class RemoteTranscriptionClient
         return string.IsNullOrWhiteSpace(url) ? null : Normalize(url);
     }
 
+    /// <summary>Every configured server, the main one first.</summary>
+    public Task<IReadOnlyList<string>> GetServerUrlsAsync() => _pool.GetUrlsAsync();
+
+    /// <summary>The first configured server that <paramref name="supports"/> something, or null.</summary>
+    public async Task<string?> FindServerAsync(Func<string, CancellationToken, Task<bool>> supports, CancellationToken ct = default)
+    {
+        foreach (var url in await _pool.GetUrlsAsync())
+        {
+            if (await supports(url, ct)) return url;
+        }
+        return null;
+    }
+
+    /// <summary>Whether the server analyzes calls, with or without history.</summary>
+    public async Task<bool> CanAnalyzeAsync(string url, CancellationToken ct = default) =>
+        await ProbeTransmissionRoutesAsync(url, ct) is { V1: true } or { V2: true };
+
     /// <summary>
-    /// Send a (16 kHz mono) WAV to the configured remote server and return the transcript.
+    /// Waits for a server to analyze or summarize on, leaving out those in <paramref name="tried"/>.
+    /// Each does one at a time, as its LLM would only queue more. Null when no server is left.
+    /// </summary>
+    public Task<AiServerPool.Lease?> AcquireAnalysisAsync(Func<string, CancellationToken, Task<bool>> supports,
+        IReadOnlySet<string> tried, CancellationToken ct = default) =>
+        _pool.AcquireAsync(AiWork.Analysis, 1, url => supports(url, ct), tried, ct);
+
+    // A 4xx is about the request, so the server is not rested for it.
+    private void ReportStatus(AiWork work, string url, System.Net.HttpStatusCode code)
+    {
+        if ((int)code >= 500) _pool.ReportFailure(work, url);
+    }
+
+    /// <summary>
+    /// Send a (16 kHz mono) WAV to an AI server and return the transcript: the main one when it has a
+    /// free slot, otherwise an extra one. When a server fails, the others are tried.
     /// Returns null on any failure or empty/blank result so the caller can fall through.
     /// <paramref name="recordedAt"/> is when the call was heard: the server writes a spoken time
     /// ("your timeout is 1030") as a clock time only when it is close to it, and otherwise
@@ -123,13 +157,25 @@ public class RemoteTranscriptionClient
     /// </summary>
     public async Task<string?> TranscribeAsync(string wavPath, string model, string prompt, DateTimeOffset? recordedAt = null, CancellationToken ct = default)
     {
-        var baseUrl = await GetConfiguredUrlAsync();
-        if (baseUrl == null)
+        var slots = await WhisperTranscriptionService.ReadThreadsAsync(_db);
+        var tried = new HashSet<string>();
+        while (await _pool.AcquireAsync(AiWork.Transcription, slots, null, tried, ct) is { } lease)
         {
-            _logger.LogError("Remote transcription selected but RemoteTranscriptionUrl is not set.");
-            return null;
+            using (lease)
+            {
+                tried.Add(lease.Url);
+                var (answered, text) = await TranscribeOnAsync(lease.Url, wavPath, model, prompt, recordedAt, ct);
+                if (answered) return text;
+            }
+            ct.ThrowIfCancellationRequested();
         }
+        if (tried.Count == 0) _logger.LogError("Remote transcription selected but no valid AI server URL is set.");
+        return null;
+    }
 
+    /// <summary>Transcribes on one server. Not answered means it failed; an answer without speech has no text.</summary>
+    private async Task<(bool Answered, string? Text)> TranscribeOnAsync(string baseUrl, string wavPath, string model, string prompt, DateTimeOffset? recordedAt, CancellationToken ct)
+    {
         try
         {
             using var content = new MultipartFormDataContent();
@@ -150,19 +196,21 @@ public class RemoteTranscriptionClient
             {
                 var body = await resp.Content.ReadAsStringAsync(ct);
                 _logger.LogError("Remote transcription failed (HTTP {Code}): {Body}", (int)resp.StatusCode, body);
-                return null;
+                ReportStatus(AiWork.Transcription, baseUrl, resp.StatusCode);
+                return (false, null);
             }
 
             var json = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
             var text = json.TryGetProperty("text", out var t) ? t.GetString()?.Trim() : null;
-            if (string.IsNullOrEmpty(text)) return null;
-            if (text.StartsWith('[') && text.EndsWith(']')) return null;
-            return text;
+            if (string.IsNullOrEmpty(text)) return (true, null);
+            if (text.StartsWith('[') && text.EndsWith(']')) return (true, null);
+            return (true, text);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error calling remote transcription server at {Url}", SafeForLog(baseUrl));
-            return null;
+            if (!ct.IsCancellationRequested) _pool.ReportFailure(AiWork.Transcription, baseUrl);
+            return (false, null);
         }
     }
 
@@ -282,9 +330,9 @@ public class RemoteTranscriptionClient
     /// other towns whose units may be heard.
     /// </summary>
     public async Task<IReadOnlyList<UnitStatus>> ReadUnitStatusAsync(string text, string? speaker, string? city, string? state,
-        IReadOnlyList<string> towns, CancellationToken ct = default)
+        IReadOnlyList<string> towns, CancellationToken ct = default, string? server = null)
     {
-        var baseUrl = await GetConfiguredUrlAsync();
+        var baseUrl = server ?? await GetConfiguredUrlAsync();
         var cleaned = CleanField(text, MaxTransmissionTextLength);
         if (baseUrl == null || cleaned == null || !(await ProbeTransmissionRoutesAsync(baseUrl, ct)).UnitStatus) return [];
         try
@@ -395,10 +443,11 @@ public class RemoteTranscriptionClient
     /// <see cref="TransmissionInsight.TransmissionId"/> is left for the caller to fill in.
     /// <paramref name="defaultCity"/>/<paramref name="defaultState"/> (from the channel the
     /// call came in on) ground geocoding; blank leaves it to the server's default area.
+    /// <paramref name="server"/> is the server to ask; the main one when null.
     /// </summary>
-    public async Task<TransmissionInsight?> ExtractTransmissionAsync(string text, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default)
+    public async Task<TransmissionInsight?> ExtractTransmissionAsync(string text, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default, string? server = null)
     {
-        var baseUrl = await GetConfiguredUrlAsync();
+        var baseUrl = server ?? await GetConfiguredUrlAsync();
         if (baseUrl == null) return null;
         if (string.IsNullOrWhiteSpace(text)) return null;
 
@@ -418,6 +467,7 @@ public class RemoteTranscriptionClient
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 _logger.LogWarning("Transmission analysis failed (HTTP {Code}): {Body}", (int)resp.StatusCode, err);
+                ReportStatus(AiWork.Analysis, baseUrl, resp.StatusCode);
                 return null;
             }
 
@@ -431,6 +481,7 @@ public class RemoteTranscriptionClient
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error calling transmission analysis at {Url}", SafeForLog(baseUrl));
+            _pool.ReportFailure(AiWork.Analysis, baseUrl);
             return null;
         }
     }
@@ -442,9 +493,9 @@ public class RemoteTranscriptionClient
     /// and <see cref="TransmissionInsight.LocationSource"/>. <paramref name="history"/> is
     /// oldest first; it is trimmed to the server's limits rather than risk a 400.
     /// </summary>
-    public async Task<TransmissionInsight?> ExtractTransmissionV2Async(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default, HistoryLimits? limits = null)
+    public async Task<TransmissionInsight?> ExtractTransmissionV2Async(TransmissionV2Call current, IReadOnlyList<TransmissionV2Call> history, string? service, string? defaultCity = null, string? defaultState = null, CancellationToken ct = default, HistoryLimits? limits = null, string? server = null)
     {
-        var baseUrl = await GetConfiguredUrlAsync();
+        var baseUrl = server ?? await GetConfiguredUrlAsync();
         if (baseUrl == null) return null;
 
         var request = BuildTransmissionV2Request(current, history, service, defaultCity, defaultState, limits);
@@ -460,6 +511,7 @@ public class RemoteTranscriptionClient
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 _logger.LogWarning("Transmission v2 analysis failed (HTTP {Code}): {Body}", (int)resp.StatusCode, err);
+                ReportStatus(AiWork.Analysis, baseUrl, resp.StatusCode);
                 return null;
             }
 
@@ -481,6 +533,7 @@ public class RemoteTranscriptionClient
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error calling transmission v2 analysis at {Url}", SafeForLog(baseUrl));
+            _pool.ReportFailure(AiWork.Analysis, baseUrl);
             return null;
         }
     }
@@ -649,9 +702,9 @@ public class RemoteTranscriptionClient
     /// null when nothing could be sent or the server failed; the text is returned as the server
     /// gave it. <see cref="IncidentSummary.IncidentId"/> is left for the caller to fill in.
     /// </summary>
-    public async Task<IncidentSummary?> SummarizeIncidentAsync(string? service, IReadOnlyList<IncidentSummaryCall> calls, CancellationToken ct = default)
+    public async Task<IncidentSummary?> SummarizeIncidentAsync(string? service, IReadOnlyList<IncidentSummaryCall> calls, CancellationToken ct = default, string? server = null)
     {
-        var baseUrl = await GetConfiguredUrlAsync();
+        var baseUrl = server ?? await GetConfiguredUrlAsync();
         if (baseUrl == null) return null;
 
         var request = BuildIncidentSummaryRequest(service, calls);
@@ -667,6 +720,7 @@ public class RemoteTranscriptionClient
             {
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 _logger.LogWarning("Incident summary failed (HTTP {Code}): {Body}", (int)resp.StatusCode, err);
+                ReportStatus(AiWork.Analysis, baseUrl, resp.StatusCode);
                 return null;
             }
 
@@ -683,6 +737,7 @@ public class RemoteTranscriptionClient
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error calling incident summary at {Url}", SafeForLog(baseUrl));
+            _pool.ReportFailure(AiWork.Analysis, baseUrl);
             return null;
         }
     }

@@ -56,6 +56,16 @@ journalctl -u openscanner-ai -f
 
 Audio is sent to the AI server and transcripts come back. Nothing leaves your network except the geocoding lookups for call locations.
 
+## Using more than one server
+
+On a busy night, such as during a storm, one AI server can fall behind. To share the work, install the AI server on another machine and add it under **Settings → Transcription → Extra AI servers**.
+
+- **The main server goes first.** It gets every call while it has room. Only when it is busy do calls go to the extra servers, which take turns.
+- **Transcription and AI call analysis are both shared.** Each server transcribes up to **Transcription Threads** calls at once (shown when **Backend** is **Local**; by default half of this device's CPU cores) and analyzes one. Calls on the same channel are always analyzed one at a time, so follow-ups are still linked to their incident. Analysis therefore speeds up only when several channels are busy.
+- **A server that fails is skipped** for 30 seconds, and its call goes to the next one.
+
+Install the same Whisper **Model** on every server: the setting applies to all of them, and Settings warns when an extra server lacks it. Keep the servers on the same version too, as an older one may analyze calls without their history.
+
 ## Updating
 
 Rerun the installer on the AI server. It pulls the latest code, rebuilds and restarts the service:

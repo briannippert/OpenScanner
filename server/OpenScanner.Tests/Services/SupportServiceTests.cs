@@ -57,9 +57,10 @@ public class SupportServiceTests
             await db.SaveTransmissionAsync(new CallLog("t1", DateTime.UtcNow.ToString("o"), 151.2, "Tag", "Desc", 41.98765, -71.98765, "a.mp3", 5.0, "private-transcript", 1, 2));
             await db.SetSettingAsync("NtfyToken", "tk_private");
             await db.SetSettingAsync("RemoteTranscriptionUrl", "http://private-host.lan:9000");
+            await db.SetSettingAsync("ExtraAiServerUrls", """["http://stormbox.lan:9000"]""");
 
             var logs = new MemoryLoggerProvider();
-            logs.CreateLogger("Test").LogWarning("Failed with tk_private at private-host.lan:9000 (192.168.7.20) on sn:private-serial");
+            logs.CreateLogger("Test").LogWarning("Failed with tk_private at private-host.lan:9000 and stormbox.lan:9000 (192.168.7.20) on sn:private-serial");
             _radioMock.Setup(r => r.GetState()).Returns(new ScannerState("RECEIVING", 0, CurrentChannel: channel,
                 Gps: new GpsData(41.98765, -71.98765, 0, 0, "", 3, 8), LastTranscription: "private-transcript", DeviceName: "private-label",
                 Devices: [new SdrDeviceState("sn:private-serial", "private-label", "RTL2838UHIDIR", "private-serial", true, true, "Hop", "SCANNING", true, "Digital", 20, null, 151.2, [151.2])]));
@@ -77,7 +78,7 @@ public class SupportServiceTests
                 text[entry.Name] = await reader.ReadToEndAsync();
             }
 
-            foreach (var secret in new[] { "private", "A1B2C3D4E5F60718", "98765", "192.168." })
+            foreach (var secret in new[] { "private", "stormbox", "A1B2C3D4E5F60718", "98765", "192.168." })
                 Assert.All(text, f => Assert.DoesNotContain(secret, f.Value));
 
             Assert.Contains("medium.en", text["config_summary.json"]);
